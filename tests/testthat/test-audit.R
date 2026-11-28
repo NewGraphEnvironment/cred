@@ -800,3 +800,71 @@ test_that("crd_aud_verify_abstract clears the score of each row it changes", {
   rescored <- suppressMessages(crd_aud_score(audit_file))
   expect_equal(rescored$review_flag[1], "no_match_abstract_ok")
 })
+
+# --- code-check round 1 ------------------------------------------------------
+
+test_that("crd_aud_verify_abstract(check_no_match = FALSE) copes with an NA row lacking an abstract", {
+  audit_file <- tempfile("audit_", fileext = ".csv")
+  on.exit(unlink(audit_file))
+  readr::write_csv(tibble::tibble(
+    section = "intro", citation_key = c("nosuch2000NoAbstract", "doe2021NoFile"),
+    verified = NA_character_, notes = NA_character_,
+    paraphrase = c("Spawning substrate embeddedness limits chinook salmon habitat quality.",
+                   "Elevated summer stream temperatures limit rearing area for juvenile chinook salmonids."),
+    quote = NA_character_, claim_type = NA_character_, page_or_section = NA_character_,
+    row_id = 1:2
+  ), audit_file, na = "")
+
+  res <- suppressWarnings(suppressMessages(crd_aud_verify_abstract(
+    audit_file, zotero_dir = toy_zotero_dir(), library = "user", check_no_match = FALSE
+  )))
+
+  expect_equal(res$verified, c(NA, "abstract_match"))
+  expect_false("abstract_check" %in% names(res))
+})
+
+# Two old rows, one per line a key sat on, become one row for the paragraph
+setup_two_line_upd <- function(verdicts, notes) {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  lines <- c(
+    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "from roads was the main source [@smith2020SalmonHabitat]."
+  )
+  writeLines(c("# Intro {#intro}", "", lines), file.path(rmd_dir, "0100-intro.Rmd"))
+  audit_file <- tempfile("audit_", fileext = ".csv")
+  readr::write_csv(tibble::tibble(
+    section = "intro", citation_key = "smith2020SalmonHabitat",
+    verified = verdicts, notes = notes,
+    paraphrase = vapply(lines, crd_sent_ext_key, "", key = "smith2020SalmonHabitat",
+                        USE.NAMES = FALSE),
+    quote = c("passage one", "passage two"), claim_type = NA_character_,
+    page_or_section = c("3", "4"), row_id = 1:2
+  ), audit_file, na = "")
+  list(rmd_dir = rmd_dir, audit_file = audit_file)
+}
+
+test_that("crd_aud_upd does not pick between conflicting reviews of one merged paragraph", {
+  env <- setup_two_line_upd(c("yes", "no"), c(NA, "gravel claim not in source"))
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+
+  expect_warning(
+    res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir)),
+    "conflicting"
+  )
+
+  expect_equal(nrow(res), 1L)
+  expect_true(is.na(res$verified))
+  expect_true(is.na(res$quote))
+  expect_match(res$notes, "gravel claim not in source", fixed = TRUE)
+})
+
+test_that("crd_aud_upd carries agreeing reviews of one merged paragraph", {
+  env <- setup_two_line_upd(c("yes", "yes"), c("first", "second"))
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+
+  res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir))
+
+  expect_equal(res$verified, "yes")
+  expect_equal(res$notes, "first | second")
+})

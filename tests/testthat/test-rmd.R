@@ -114,14 +114,20 @@ test_that("crd_cit_ext_rmd reports the line each key sits on", {
 })
 
 test_that("crd_cit_ext_rmd does not join block elements to their neighbours", {
+  # Pandoc needs a blank line before a list, quote or table, but not after a
+  # heading, and list items follow one another directly.
   tmp <- write_tmp_rmd(c(
     "# A heading about habitat @headingkey2020",
     "Prose under the heading that has no blank line before it [@smith2020SalmonHabitat].",
+    "",
     "- a list item citing one source [@jones2019BeaverEcology]",
     "- a second list item citing another [@doe2021NoFile]",
+    "",
     "| col | ref |",
     "| a | @tablekey2020 |",
+    "",
     "> A quoted sentence from elsewhere [@quotekey2020].",
+    "",
     "1. A numbered item [@numberkey2020]"
   ))
   on.exit(unlink(tmp))
@@ -215,4 +221,28 @@ test_that("YAML front matter is not read as prose", {
   on.exit(unlink(tmp))
   res <- crd_cit_ext_rmd(tmp)
   expect_equal(res$citation_key, "jones2019BeaverEcology")
+})
+
+test_that("a marker-like start inside a wrapped paragraph does not split it", {
+  tmp <- write_tmp_rmd(c(
+    "Spawner counts declined by half [@smith2020SalmonHabitat] by",
+    "2019. Later surveys were not comparable.",
+    "",
+    "Beaver dams were common at the surveyed sites (n =",
+    "12) and raised water tables [@jones2019BeaverEcology].",
+    "",
+    "Turbidity readings exceeded",
+    "> 5 NTU on few days [@doe2021NoFile].",
+    "",
+    "The heading convention is",
+    "# a comment, not a heading [@headingkey2020]."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  para <- function(k) res$paraphrase[res$citation_key == k]
+  expect_match(para("smith2020SalmonHabitat"), "by 2019", fixed = TRUE)
+  expect_equal(para("jones2019BeaverEcology"),
+    "Beaver dams were common at the surveyed sites (n = 12) and raised water tables [@jones2019BeaverEcology].")
+  expect_equal(para("doe2021NoFile"), "Turbidity readings exceeded > 5 NTU on few days [@doe2021NoFile].")
+  expect_match(para("headingkey2020"), "^The heading convention is # a comment")
 })

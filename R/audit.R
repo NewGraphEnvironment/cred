@@ -191,19 +191,38 @@ crd_aud_upd <- function(
   # notes, claim_type) but not a machine verdict: that was matched against a
   # fragment, so the row is left for crd_aud_verify_all() to match again.
   n_migrated <- 0L
+  conflicts  <- character()
   for (i in which(is.na(merged$.row))) {
     hit <- which(same_claim(i) & !is.na(existing$paraphrase) &
-                   existing$paraphrase == merged$.legacy[i])
+                   existing$paraphrase %in% merged$.legacy[[i]])
     if (length(hit) == 0L) next
-    e <- existing[hit[1L], , drop = FALSE]
-    keep <- intersect(c("notes", "claim_type"), names(e))
-    if (!is.na(e$verified) && e$verified %in% human_reviewed) {
-      keep <- c(keep, intersect(c("verified", "quote", "page_or_section",
-                                  "candidate_quotes"), names(e)))
+    # A key cited on two lines of one paragraph had a row per line; they all
+    # become this row. Carry a verdict only when the human ones agree.
+    e <- existing[hit, , drop = FALSE]
+    human <- which(!is.na(e$verified) & e$verified %in% human_reviewed)
+    if (length(unique(e$verified[human])) > 1L) {
+      conflicts <- c(conflicts, paste0(merged$section[i], ": ", merged$citation_key[i]))
+    } else if (length(human) > 0L) {
+      for (col in intersect(c("verified", "quote", "page_or_section",
+                              "candidate_quotes"), names(e))) {
+        merged[[col]][i] <- e[[col]][human[1L]]
+      }
     }
-    for (col in c(keep, ".old_group", ".row")) merged[[col]][i] <- e[[col]]
+    if ("notes" %in% names(e) && any(!is.na(e$notes))) {
+      merged$notes[i] <- paste(unique(e$notes[!is.na(e$notes)]), collapse = " | ")
+    }
+    if ("claim_type" %in% names(e)) merged$claim_type[i] <- e$claim_type[1L]
+    merged$.old_group[i] <- e$.old_group[1L]
+    merged$.row[i] <- e$.row[1L]
     used <- c(used, e$.row)
     n_migrated <- n_migrated + 1L
+  }
+  if (length(conflicts) > 0L) {
+    warning(
+      "Rows written from separate lines of one paragraph had conflicting reviews, ",
+      "so the joined row is left unreviewed (their notes are kept): ",
+      paste(conflicts, collapse = "; "), call. = FALSE
+    )
   }
 
   # --- Fuzzy fallback for rows still unmatched ---
@@ -1018,7 +1037,7 @@ crd_aud_verify_abstract <- function(audit_file,
     key_nomatch <- which(nomatch_rows & audit$citation_key == key)
     if (nrow(abs_row) == 0L || is.na(abs_row$abstract)) {
       n_no_abstract <- n_no_abstract + 1L
-      audit$abstract_check[key_nomatch] <- "no_abstract"
+      if (check_no_match) audit$abstract_check[key_nomatch] <- "no_abstract"
       next
     }
     abstract_text <- abs_row$abstract

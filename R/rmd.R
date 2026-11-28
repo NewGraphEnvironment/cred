@@ -34,12 +34,14 @@ crd_chnk_strip <- function(lines) {
 #' paraphrase. Joining first means a sentence hard-wrapped over several lines
 #' is returned whole, not as the one line the key sits on.
 #'
-#' A paragraph is a run of non-blank lines. A code chunk, a horizontal rule or
-#' a fenced div (`:::`) ends one, and a heading, list item, numbered item,
-#' table row or the first line of a blockquote starts a new one; a heading,
-#' table row or fenced div is a block of its own, and a blockquote's lines are
-#' joined without their `>` markers. A leading YAML front matter block is
-#' skipped. Each unique (paragraph, key) combination
+#' A paragraph is a run of non-blank lines, read as pandoc reads it. A blank
+#' line, a code chunk or a horizontal rule ends one. A heading, table row or
+#' fenced div (`:::`) after a blank line is a block of its own; a list or
+#' blockquote after a blank line starts a block, each list item its own, and a
+#' blockquote's lines are joined without their `>` markers. In the middle of a
+#' paragraph none of these markers starts anything, so a wrapped line that
+#' opens with `2019. ` or `> 5` stays in its sentence. A leading YAML front
+#' matter block is skipped. Each unique (paragraph, key) combination
 #' produces one row; a key cited in two sentences of one paragraph gets both
 #' sentences in one paraphrase, as [crd_sent_ext_key()] returns them.
 #'
@@ -68,9 +70,11 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   rows
 }
 
-# crd_cit_ext_rmd() plus `legacy_paraphrase`: what the line-by-line extractor
-# before cred 0.11.0 wrote for the key, crd_sent_ext_key() of the line it sits
-# on. crd_aud_upd() joins on it so an audit written then keeps its reviews.
+# crd_cit_ext_rmd() plus `legacy_paraphrase`, a list column: what the
+# line-by-line extractor before cred 0.11.0 wrote for the key, one
+# crd_sent_ext_key() per line of the paragraph the key sits on (that extractor
+# wrote a row per line). crd_aud_upd() joins on it so an audit written then
+# keeps its reviews.
 .cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   lines <- readLines(rmd_file, warn = FALSE, encoding = "UTF-8")
   lines <- crd_chnk_strip(lines)
@@ -92,12 +96,14 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
     if (length(keys) == 0L) next
 
     for (key in unique(keys)) {
-      line_num <- p$line[findInterval(pos[match(key, keys)], p$offset)]
+      key_lines <- unique(p$line[findInterval(pos[keys == key], p$offset)])
       rows[[length(rows) + 1L]] <- tibble::tibble(
-        line_num          = line_num,
+        line_num          = key_lines[1L],
         citation_key      = key,
         paraphrase        = crd_sent_ext_key(p$text, key),
-        legacy_paraphrase = crd_sent_ext_key(lines[line_num], key)
+        legacy_paraphrase = list(unique(vapply(
+          key_lines, function(l) crd_sent_ext_key(lines[l], key), character(1L)
+        )))
       )
     }
   }
@@ -107,7 +113,7 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
       line_num          = integer(),
       citation_key      = character(),
       paraphrase        = character(),
-      legacy_paraphrase = character()
+      legacy_paraphrase = list()
     ))
   }
   dplyr::bind_rows(rows)
@@ -130,30 +136,40 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 #' match position maps back to its line with `findInterval()`.
 #' @noRd
 .rmd_paragraphs <- function(lines) {
-  is_break  <- !nzchar(trimws(lines)) |
+  is_break   <- !nzchar(trimws(lines)) |
     grepl("^\\s*(-{3,}|\\*{3,}|_{3,})\\s*$", lines)
-  is_alone  <- grepl("^\\s*(#|\\||:::)", lines)
-  # A blockquote starts a block at its first `>` line; later ones continue it.
-  is_quote  <- grepl("^\\s*>", lines)
-  is_start  <- is_alone | grepl("^\\s*([-*+]\\s|[0-9]+[.)]\\s)", lines) |
-    (is_quote & !c(FALSE, is_quote[-length(is_quote)]))
+  is_alone   <- grepl("^\\s*(#|\\||:::)", lines)
+  is_list    <- grepl("^\\s*([-*+]\\s|[0-9]+[.)]\\s)", lines)
+  is_quote   <- grepl("^\\s*>", lines)
 
-  # Assign each line a paragraph id; breaks get NA.
-  id  <- rep(NA_integer_, length(lines))
-  cur <- 0L
-  open <- FALSE
+  # As pandoc reads it: a heading, table row, fenced div, list or blockquote
+  # starts a block only after a blank line (or a heading), so a wrapped line
+  # that happens to open with "2019. ", "12) ", "> 5" or "#" stays in its
+  # paragraph. Inside a list a list marker starts the next item, and inside a
+  # blockquote a `>` line continues it.
+  id    <- rep(NA_integer_, length(lines))
+  kind  <- character()
+  cur   <- 0L
+  open  <- FALSE
   for (i in seq_along(lines)) {
     if (is_break[i]) {
       open <- FALSE
       next
     }
-    if (!open || is_start[i]) cur <- cur + 1L
+    k <- if (is_alone[i]) "alone" else if (is_list[i]) "list" else
+      if (is_quote[i]) "quote" else "para"
+    starts <- !open || (k == "list" && kind[cur] == "list")
+    if (starts) {
+      cur <- cur + 1L
+      kind[cur] <- k
+    }
     id[i] <- cur
-    open  <- !is_alone[i]
+    open  <- !(starts && k == "alone")
   }
 
   lapply(split(seq_along(lines), id), function(idx) {
-    parts <- sub("^>\\s?", "", trimws(lines[idx]))
+    parts <- trimws(lines[idx])
+    if (kind[id[idx[1L]]] == "quote") parts <- sub("^>\\s?", "", parts)
     list(
       text   = paste(parts, collapse = " "),
       line   = idx,

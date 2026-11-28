@@ -1,0 +1,25 @@
+## Checklist read
+
+- code-check.md: the prose of every H3 under `## Mechanisms` (14), table rows skipped. 0 of the stand-alone/Security/Spreadsheet headings read.
+- code-check-r.md: "A database driver's value is not a base R type — and it fails twice", "`match()` treats NA as a matchable VALUE, so two unknowns join to each other", "`paste()` with a zero-length argument returns length ONE, not zero". The rest (about 150 headings) were not read.
+- code-check-shell.md: none read (the diff has no shell).
+- code-check-spatial.md: none read (the diff has no spatial code).
+- Index, diff and changed files read from file.
+
+Each finding below was reproduced in a detached scratch worktree at HEAD, which has since been removed.
+
+## Findings
+
+- **[severity: bug]** R/audit.R:1021: `crd_aud_verify_abstract(check_no_match = FALSE)` errors on any audit with no `abstract_check` column as soon as one target key has no abstract in Zotero (or no Zotero item). The column is only created inside `if (check_no_match)`, but `audit$abstract_check[key_nomatch] <- "no_abstract"` runs on every no-abstract key whatever the flag is. With the flag FALSE, `key_nomatch` is `integer(0)`, so this evaluates `NULL[integer(0)] <- "no_abstract"`, which gives `character(0)`, and then assigns that to the tibble. Reproduced on a 2-row audit (one NA row whose key has no abstract, `library = "user"`, toy DB): `Can't recycle input of size 0 to size 2` from `$<-.tbl_df`. That aborts the run before the CSV is written. `check_no_match = FALSE` is documented as restoring the old behaviour, and the old code had no such line. The existing test misses it because its only no-abstract key (`nosuch2000NoAbstract`) is a `no_match` row, not an NA row, so with the flag FALSE that key is never a target. Fix: guard the assignment (`if (check_no_match)`), or always create the column when it is absent.
+  - **Rule:** code-check.md "Zero-length, empty, and unset are three different things"
+
+- **[severity: bug]** R/audit.R:195 (the old-paraphrase migration loop), with R/rmd.R `.cit_ext_rmd`: when one key is cited on two lines of one hard-wrapped paragraph, the old audit holds two rows, one per line, and they can carry different human verdicts. `.cit_ext_rmd` builds one row per (paragraph, key), and its `legacy_paraphrase` comes only from the line of the key's first occurrence. So the migration carries the first old row and silently drops the second, protected verdict included. Reproduced with two lines in one paragraph, each citing `smith2020SalmonHabitat`, and an old audit of `yes` (line 1) and `no` with the note "gravel claim not in source" (line 2). After `crd_aud_upd()` there is one row, `verified = yes`, notes NA, and its paraphrase holds both sentences. The update message reports "1 carried" and says nothing about the dropped review. So a human `no` is lost, and the claim it rejected now sits under a `yes`. That overrides a protected status, which no automated function may do. The accepted "one row holding both sentences" decision covers the shape of the new row, not dropping a conflicting review. At minimum, when more than one old row maps to the same new row, the migration should refuse to pick, or combine the reviews (for example, keep any `no`, concatenate the notes) and say so in the message.
+  - **Rule:** code-check.md "Written data outlives the fix"
+
+- **[severity: bug]** R/rmd.R:138 (`.rmd_paragraphs`, `is_start`/`is_quote`): any line that begins with `N. `, `N) `, `- `, `+ `, `* `, `> ` or `#` starts a new paragraph even when the previous line is prose. A hard-wrapped sentence that happens to break before a year, a parenthesised number or a comparison is therefore cut in two, which is exactly the fragment failure #36 fixes. Pandoc does not start a list, blockquote or heading without a blank line before it (its defaults include `blank_before_blockquote` and `blank_before_header`, and do not include `lists_without_preceding_blankline`), so the rendered report reads those lines as one paragraph. Reproduced through `crd_cit_ext_rmd()`:
+  - "...declined by half [@smith2020SalmonHabitat] by" / "2019. Later surveys..." gives the paraphrase "...declined by half [@smith2020SalmonHabitat] by". The year, the numeric claim, is lost.
+  - "...sites (n =" / "12) and raised water tables [@jones2019BeaverEcology]." gives "12) and raised water tables [@jones2019BeaverEcology]."
+  - "...turbidity readings exceeded" / "> 5 NTU on few days [@jones...]." gives "5 NTU on few days [@jones...].", with the `>` stripped as a blockquote marker, so the claim's meaning changes as well.
+
+  These fragments then go to `crd_aud_verify_all()` and can be filed `auto` against unrelated passages. Numeric claims are where token scoring leans hardest, and they are the ones most exposed. Fix: treat these patterns as block starts only after a break, or when the previous line is itself a list item or blockquote line, not in the middle of a prose paragraph.
+  - **Rule:** code-check.md "A proxy is not the property"

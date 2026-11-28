@@ -25,12 +25,14 @@ paraphrase. Joining first means a sentence hard-wrapped over several lines
 is returned whole, not as the one line the key sits on.
 }
 \details{
-A paragraph is a run of non-blank lines. A code chunk, a horizontal rule or
-a fenced div (\code{:::}) ends one, and a heading, list item, numbered item,
-table row or the first line of a blockquote starts a new one; a heading,
-table row or fenced div is a block of its own, and a blockquote's lines are
-joined without their \code{>} markers. A leading YAML front matter block is
-skipped. Each unique (paragraph, key) combination
+A paragraph is a run of non-blank lines, read as pandoc reads it. A blank
+line, a code chunk or a horizontal rule ends one. A heading, table row or
+fenced div (\code{:::}) after a blank line is a block of its own; a list or
+blockquote after a blank line starts a block, each list item its own, and a
+blockquote's lines are joined without their \code{>} markers. In the middle of a
+paragraph none of these markers starts anything, so a wrapped line that
+opens with \code{2019. } or \verb{> 5} stays in its sentence. A leading YAML front
+matter block is skipped. Each unique (paragraph, key) combination
 produces one row; a key cited in two sentences of one paragraph gets both
 sentences in one paraphrase, as \code{\link[=crd_sent_ext_key]{crd_sent_ext_key()}} returns them.
 }
