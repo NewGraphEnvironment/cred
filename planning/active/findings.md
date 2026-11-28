@@ -64,3 +64,15 @@ Why here: one review-app module; `claim_group` also flows through `crd_aud_write
 - Numbers of dropped claims are never reused (new ones start above the existing maximum).
 - The app's ordering and group label are pure helpers (`.review_sort()`, `.review_group_label()`
   in `R/review.R`), unit-tested in `tests/testthat/test-review.R` ahead of Phase 4's server tests.
+
+## Phase 4: reload (#18), 2026-11-28
+
+- shiny 1.14's `MockShinySession` accepts `showModal()` without recording it, so the server keeps a
+  `pending()` reactiveVal ("reload" / "save" / NULL) that tests read; confirm and cancel are driven
+  with `session$setInputs()`. `reactivePoll()` runs on the mock clock (`session$elapse()`).
+- The change check compares a stamp of the file's own mtime and size, recorded at each load and
+  each save, never the clock. After the app's own Save the "changed on disk" notice can linger
+  until the next poll (1 s).
+- Two existing defects fixed in passing, both in code this phase rewrote: the detail panel warned
+  on every audit with no `paraphrase_eval` column (`row$paraphrase_eval` on a tibble), and Reload
+  of a deleted file would have crashed the session.

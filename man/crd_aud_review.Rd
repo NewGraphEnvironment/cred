@@ -32,6 +32,12 @@ of truth — git history is preserved.
 \item Add a \code{notes} entry if the claim needs correction or explanation.
 \item Click \strong{Update row} to apply, then \strong{Save to CSV} when done.
 }
+
+The app notices when another session rewrites the CSV (for example
+\code{\link[=crd_aud_verify_all]{crd_aud_verify_all()}} or \code{\link[=crd_aud_score]{crd_aud_score()}} run in a terminal) and says so
+in the top bar. \strong{Reload CSV} reads it again, asking first if you have
+unsaved edits, and \strong{Save to CSV} asks before overwriting a file that
+changed since it was loaded.
 }
 
 \examples{

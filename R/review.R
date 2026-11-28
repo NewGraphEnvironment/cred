@@ -15,6 +15,12 @@
 #' 4. Add a `notes` entry if the claim needs correction or explanation.
 #' 5. Click **Update row** to apply, then **Save to CSV** when done.
 #'
+#' The app notices when another session rewrites the CSV (for example
+#' [crd_aud_verify_all()] or [crd_aud_score()] run in a terminal) and says so
+#' in the top bar. **Reload CSV** reads it again, asking first if you have
+#' unsaved edits, and **Save to CSV** asks before overwriting a file that
+#' changed since it was loaded.
+#'
 #' @param audit_file `character(1)` path to the audit CSV produced by
 #'   [crd_aud_write()].
 #' @param launch_browser `logical(1)` open the app in the system browser.
@@ -32,25 +38,6 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       stop("Package '", pkg, "' is required. Install with: pak::pak('", pkg, "')")
     }
   }
-
-  status_colours <- c(
-    auto           = "#FFF2CC",
-    abstract_match = "#D0E4F7",
-    yes            = "#D9EAD3",
-    no             = "#F4CCCC",
-    corrected      = "#FCE5CD",
-    no_match       = "#E2EFDA",
-    context        = "#CFE2F3"
-  )
-
-  score_colours <- c(
-    "1" = "#F4CCCC",
-    "2" = "#FCE5CD",
-    "3" = "#FFF2CC",
-    "4" = "#D9EAD3",
-    "5" = "#B6D7A8",
-    "6" = "#f0f0f0"
-  )
 
   ui <- shiny::fluidPage(
     shiny::tags$head(shiny::tags$style(shiny::HTML("
@@ -81,7 +68,10 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     shiny::div(class = "topbar",
       shiny::actionButton("save_btn", "Save to CSV",
         class = "btn-success btn-sm"),
+      shiny::actionButton("reload_btn", "Reload CSV",
+        class = "btn-default btn-sm"),
       shiny::uiOutput("save_msg"),
+      shiny::uiOutput("disk_msg"),
       shiny::div(class = "prog", shiny::textOutput("progress", inline = TRUE))
     ),
 
@@ -132,13 +122,102 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     shiny::uiOutput("detail")
   )
 
-  server <- function(input, output, session) {
+  shiny::runApp(shiny::shinyApp(ui, .crd_aud_review_server(audit_file)), launch.browser = launch_browser)
+}
+
+.review_status_colours <- c(
+  auto           = "#FFF2CC",
+  abstract_match = "#D0E4F7",
+  yes            = "#D9EAD3",
+  no             = "#F4CCCC",
+  corrected      = "#FCE5CD",
+  no_match       = "#E2EFDA",
+  context        = "#CFE2F3"
+  )
+
+.review_score_colours <- c(
+  "1" = "#F4CCCC",
+  "2" = "#FCE5CD",
+  "3" = "#FFF2CC",
+  "4" = "#D9EAD3",
+  "5" = "#B6D7A8",
+  "6" = "#f0f0f0"
+  )
+
+# The app's server, built for one audit file. Separate from crd_aud_review()
+# so it can be driven by shiny::testServer().
+.crd_aud_review_server <- function(audit_file) {
+  function(input, output, session) {
 
     dat     <- shiny::reactiveVal(
       readr::read_csv(audit_file, show_col_types = FALSE)
     )
     unsaved   <- shiny::reactiveVal(FALSE)
     last_save <- shiny::reactiveVal(NULL)
+    # The file as it stood when last read or written, and as it stands now
+    # (polled), so a rewrite by another session is noticed.
+    loaded    <- shiny::reactiveVal(.review_file_stamp(audit_file))
+    on_disk   <- shiny::reactivePoll(1000, session,
+      checkFunc = function() .review_file_stamp(audit_file),
+      valueFunc = function() .review_file_stamp(audit_file)
+    )
+    disk_changed <- shiny::reactive(!identical(on_disk(), loaded()))
+    # The action a modal is waiting to confirm: "reload", "save" or NULL
+    pending   <- shiny::reactiveVal(NULL)
+
+    do_reload <- function() {
+      if (!file.exists(audit_file)) {
+        shiny::showNotification(paste("Cannot reload:", audit_file, "is gone."),
+                                type = "error")
+        return(invisible())
+      }
+      dat(readr::read_csv(audit_file, show_col_types = FALSE))
+      loaded(.review_file_stamp(audit_file))
+      unsaved(FALSE)
+    }
+    do_save <- function() {
+      readr::write_csv(dat(), audit_file, na = "")
+      loaded(.review_file_stamp(audit_file))
+      unsaved(FALSE)
+      last_save(Sys.time())
+      message("Saved ", nrow(dat()), " rows to ", audit_file)
+    }
+    ask <- function(action, text, confirm_id, confirm_label) {
+      pending(action)
+      shiny::showModal(shiny::modalDialog(
+        text,
+        footer = shiny::tagList(
+          shiny::actionButton("modal_cancel", "Cancel"),
+          shiny::actionButton(confirm_id, confirm_label, class = "btn-danger")
+        )
+      ))
+    }
+    shiny::observeEvent(input$modal_cancel, {
+      pending(NULL)
+      shiny::removeModal()
+    })
+
+    output$disk_msg <- shiny::renderUI({
+      if (disk_changed()) {
+        shiny::span(class = "savemsg", style = "color:#ffcc00;",
+          "CSV changed on disk \u2014 Reload to see it")
+      }
+    })
+
+    # Reload from disk, asking first when edits are unsaved
+    shiny::observeEvent(input$reload_btn, {
+      if (unsaved()) {
+        ask("reload", "Reloading discards your unsaved edits.",
+            "reload_confirm", "Discard and reload")
+      } else {
+        do_reload()
+      }
+    })
+    shiny::observeEvent(input$reload_confirm, {
+      pending(NULL)
+      shiny::removeModal()
+      do_reload()
+    })
 
     # Populate filter dropdowns from data
     shiny::observe({
@@ -245,7 +324,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       ) |>
         DT::formatStyle("verified",
           backgroundColor = DT::styleEqual(
-            names(status_colours), unname(status_colours)
+            names(.review_status_colours), unname(.review_status_colours)
           )
         )
 
@@ -253,7 +332,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         dt <- dt |>
           DT::formatStyle("review_score",
             backgroundColor = DT::styleEqual(
-              names(score_colours), unname(score_colours)
+              names(.review_score_colours), unname(.review_score_colours)
             ),
             fontWeight = "bold",
             textAlign  = "center"
@@ -341,7 +420,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
           shiny::column(6,
             shiny::div(class = "col-lbl", "Paraphrase \u2014 what the report claims"),
             shiny::div(class = "detail-box",
-              if (!is.null(row$paraphrase_eval) && !is.na(row$paraphrase_eval) && row$paraphrase_eval != "")
+              if ("paraphrase_eval" %in% names(row) && !is.na(row$paraphrase_eval) && row$paraphrase_eval != "")
                 row$paraphrase_eval
               else
                 row$paraphrase
@@ -401,19 +480,32 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       unsaved(TRUE)
     })
 
-    # Save to CSV
+    # Save to CSV, asking first when another session rewrote it since load
     shiny::observeEvent(input$save_btn, {
-      readr::write_csv(dat(), audit_file, na = "")
-      unsaved(FALSE)
-      last_save(Sys.time())
-      message("Saved ", nrow(dat()), " rows to ", audit_file)
+      if (disk_changed()) {
+        ask("save", paste(
+          "The CSV changed on disk since it was loaded, perhaps by",
+          "crd_aud_verify_all() or crd_aud_score() in another session.",
+          "Saving overwrites those changes; Reload first to keep them."
+        ), "save_confirm", "Overwrite")
+      } else {
+        do_save()
+      }
+    })
+    shiny::observeEvent(input$save_confirm, {
+      pending(NULL)
+      shiny::removeModal()
+      do_save()
     })
   }
-
-  shiny::runApp(shiny::shinyApp(ui, server), launch.browser = launch_browser)
 }
 
 # --- review helpers ----------------------------------------------------------
+
+# A file's modification time and size, compared to notice a rewrite.
+.review_file_stamp <- function(path) {
+  paste(as.numeric(file.mtime(path)), file.size(path))
+}
 
 # Order rows so each claim's citations sit together, claims in document order:
 # by the first row_id of the claim's group in the full audit `full`, then by

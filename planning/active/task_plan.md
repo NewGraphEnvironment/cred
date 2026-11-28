@@ -110,16 +110,16 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
 
 ## Phase 4: Batch 6b: reload the CSV (#18)
 
-- [ ] Move the server out of `crd_aud_review()` into an internal `.crd_aud_review_server(audit_file)`
+- [x] Move the server out of `crd_aud_review()` into an internal `.crd_aud_review_server(audit_file)`
   so it can be tested. The launch function is otherwise unchanged.
-- [ ] Failing tests in a new `tests/testthat/test-review.R`, using `shiny::testServer()` and skipping
+- [x] Failing tests in a new `tests/testthat/test-review.R`, using `shiny::testServer()` and skipping
   when shiny/DT are absent:
   - Reload picks up a CSV rewritten on disk;
   - Reload with unsaved edits asks first and keeps them on cancel;
   - the changed-on-disk flag rises after an external write;
   - Save onto a changed file asks first instead of overwriting;
   - grouped order and the claim_group header from Phase 3.
-- [ ] `R/review.R`:
+- [x] `R/review.R`:
   - Reload button in the top bar;
   - `shiny::reactivePoll()` on the file's mtime drives the notice;
   - modals for reload-with-unsaved and save-over-changed;
