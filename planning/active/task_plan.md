@@ -42,19 +42,19 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
 
 ## Phase 1: Batch 5a: unwrap paragraphs (#36)
 
-- [ ] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 59 59-backlog-move-2-audit-accuracy-and-review --batch 5` (T from `soul_published_tree`). If it exits non-zero or prints any line but `FREE`, build nothing in this batch: write the line under `## Open decisions` and stop.
-- [ ] Failing tests in `tests/testthat/test-rmd.R`:
+- [x] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 59 59-backlog-move-2-audit-accuracy-and-review --batch 5` (T from `soul_published_tree`). If it exits non-zero or prints any line but `FREE`, build nothing in this batch: write the line under `## Open decisions` and stop.
+- [x] Failing tests in `tests/testthat/test-rmd.R`:
   - a hard-wrapped paragraph returns the whole sentence for each key, including a key on the
     paragraph's second line (#36's fragment case);
   - headings, list items, table rows and blockquotes are not joined to their neighbours;
   - code chunks still split paragraphs;
   - `line_num` is the line the key sits on.
-- [ ] `R/rmd.R`: an internal `.rmd_paragraphs(lines)`. It joins consecutive non-blank lines after
+- [x] `R/rmd.R`: an internal `.rmd_paragraphs(lines)`. It joins consecutive non-blank lines after
   `crd_chnk_strip()` and starts a new block at a blank line or at a line opening with `#`,
   `[-*+] `, `\d+\. `, `|` or `>`. `crd_cit_ext_rmd()` hands each paragraph to `crd_sent_ext_key()`.
-- [ ] `R/sentence.R`: docs say the input is a paragraph of prose, not a line. Add a test in
+- [x] `R/sentence.R`: docs say the input is a paragraph of prose, not a line. Add a test in
   `test-sentence.R` for a multi-sentence paragraph.
-- [ ] **Migration guard (written data outlives the fix):** after the upgrade, an existing CSV built
+- [x] **Migration guard (written data outlives the fix):** after the upgrade, an existing CSV built
   from wrapped Rmd holds line-fragment paraphrases. `crd_aud_upd()`'s fuzzy fallback scores only the
   share of *new* tokens found in the *old* paraphrase, so a whole sentence measured against its old
   fragment can fall under 0.4. Human reviews would then be dropped with the row.

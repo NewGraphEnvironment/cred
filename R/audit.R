@@ -99,8 +99,11 @@ crd_aud_write <- function(
 #' @param min_similarity `numeric(1)` minimum token-overlap score (0–1) for
 #'   fuzzy matching when a paraphrase changes between updates. Rows that fail
 #'   the exact join are matched to existing rows with the same
-#'   `(section, citation_key)` by token similarity. Set to `1` to disable
-#'   fuzzy matching. Default `0.4`.
+#'   `(section, citation_key)` by token similarity, or, failing that, to an
+#'   existing row whose paraphrase appears word for word inside the new one
+#'   (an audit written from hard-wrapped Rmd before cred joined paragraphs
+#'   holds the line, not the sentence). Set to `1` to disable fuzzy matching.
+#'   Default `0.4`.
 #' @inheritParams crd_aud_write
 #' @return Invisibly returns the updated [tibble][tibble::tibble].
 #' @export
@@ -173,15 +176,19 @@ crd_aud_upd <- function(
       if (nrow(cand) == 0L) next
 
       tokens <- .paraphrase_tokens(merged$paraphrase[i])
-      if (length(tokens) == 0L) next
-
-      scores <- vapply(cand$paraphrase, function(p) {
-        if (is.na(p)) return(0)
-        .token_score(p, tokens)
-      }, numeric(1L))
-
-      best <- which.max(scores)
-      if (scores[best] >= min_similarity) {
+      best <- NA_integer_
+      if (length(tokens) > 0L) {
+        scores <- vapply(cand$paraphrase, function(p) {
+          if (is.na(p)) return(0)
+          .token_score(p, tokens)
+        }, numeric(1L))
+        if (max(scores) >= min_similarity) best <- which.max(scores)
+      }
+      # An audit written before paragraphs were joined holds the one line a
+      # key sat on, which reappears word for word inside the whole sentence.
+      if (is.na(best)) best <- .paraphrase_contained(cand$paraphrase,
+                                                     merged$paraphrase[i])
+      if (!is.na(best)) {
         for (col in manual_cols) {
           if (col %in% names(cand)) {
             merged[[col]][i] <- cand[[col]][best]
@@ -1061,6 +1068,20 @@ crd_aud_fmt_xlsx <- function(audit_file, out_file = NULL) {
 }
 
 # --- internal helpers --------------------------------------------------------
+
+# Index of the first `old` paraphrase found word for word inside `new`, or NA.
+# Whitespace is collapsed and a trailing period dropped on both sides, since
+# a sentence split consumes the period between sentences. An `old` under 20
+# characters is too short to identify a claim this way.
+.paraphrase_contained <- function(old, new) {
+  norm <- function(x) gsub("\\s+", " ", trimws(sub("\\.\\s*$", "", x)))
+  o <- norm(old)
+  n <- norm(new)
+  if (is.na(n)) return(NA_integer_)
+  ok <- !is.na(o) & nchar(o) >= 20L &
+    vapply(o, function(x) grepl(x, n, fixed = TRUE), logical(1L))
+  which(ok)[1L]
+}
 
 .section_name <- function(f) {
   sub("^[0-9]+-(.+)\\.Rmd$", "\\1", basename(f))

@@ -33,3 +33,18 @@ Why here: one review-app module; `claim_group` also flows through `crd_aud_write
 
 | Error | Resolution |
 |-------|------------|
+
+## Phase 1: paragraph joining (#36), 2026-11-28
+
+- `crd_sent_ext_key()` drops the period where it splits two sentences, and always has. Kept: stored
+  paraphrases depend on it, and changing it would break every exact join in `crd_aud_upd()`.
+- The plan proposed a bidirectional fuzzy score for the migration guard. Rejected while building:
+  in the reverse direction a short old paraphrase matches any new sentence that holds its few
+  words, which would carry a human `yes` to a different claim. The fallback is **containment**
+  instead: an old paraphrase of 20 characters or more that appears word for word (whitespace
+  collapsed, trailing period dropped) inside the new one. That is exactly how an old wrapped line
+  looks inside its joined sentence. It runs only when the forward token score fails.
+- The existing forward fuzzy score (0.4) already matches a sentence sharing 5 of 12 words in a
+  different order, so the negative test uses a sentence sharing 3 of 12.
+- A key cited in two sentences of one paragraph now gives one row with both sentences, as one line
+  holding both always did; it used to give two rows when the sentences sat on different lines.

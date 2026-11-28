@@ -52,3 +52,17 @@ test_that("crd_sent_ext_key type checks", {
   expect_error(crd_sent_ext_key(123, "key"))
   expect_error(crd_sent_ext_key("line", 123))
 })
+
+test_that("crd_sent_ext_key isolates a sentence inside a joined paragraph", {
+  para <- paste(
+    "Sediment loading increased after the road was built in the upper basin.",
+    "Spawning gravel quality declined in the years that followed [@smith2020SalmonHabitat].",
+    "Beaver dams were common on the tributaries."
+  )
+  expect_equal(
+    crd_sent_ext_key(para, "smith2020SalmonHabitat"),
+    "Spawning gravel quality declined in the years that followed [@smith2020SalmonHabitat]"
+  )
+  # The split consumes the period between sentences, as it always has: stored
+  # paraphrases depend on it, so a mid-paragraph sentence carries none.
+})

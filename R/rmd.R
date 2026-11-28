@@ -29,23 +29,33 @@ crd_chnk_strip <- function(lines) {
 
 #' Extract citations with paraphrase context from an Rmd file
 #'
-#' Reads an Rmd file, strips code chunks, then finds every `@citekey`
-#' occurrence and returns the surrounding sentence as a paraphrase.
-#' Each unique (line, key) combination produces one row; duplicate
-#' (key, paraphrase) pairs within a file are dropped.
+#' Reads an Rmd file, strips code chunks, joins each paragraph's lines, then
+#' finds every `@citekey` occurrence and returns the surrounding sentence as a
+#' paraphrase. Joining first means a sentence hard-wrapped over several lines
+#' is returned whole, not as the one line the key sits on.
+#'
+#' A paragraph is a run of non-blank lines. A code chunk, a horizontal rule or
+#' a fenced div (`:::`) ends one, and a heading, list item, numbered item,
+#' table row or blockquote line starts a new one; a heading, table row or
+#' fenced div is a block of its own. Each unique (paragraph, key) combination
+#' produces one row; a key cited in two sentences of one paragraph gets both
+#' sentences in one paraphrase, as [crd_sent_ext_key()] returns them.
 #'
 #' @param rmd_file `character(1)` path to an `.Rmd` file.
 #' @param min_key_chars `integer(1)` minimum citation key length to keep.
 #'   Shorter matches are likely false positives (e.g. stray `@r`).
 #'   Default `8L`.
 #' @return A [tibble][tibble::tibble] with columns `line_num`
-#'   (`integer`), `citation_key` (`character`), `paraphrase`
-#'   (`character`).
+#'   (`integer`, the line of the key's first occurrence in its paragraph),
+#'   `citation_key` (`character`), `paraphrase` (`character`).
 #' @export
 #' @examples
-#' \dontrun{
-#' crd_cit_ext_rmd("0300-exploitation.Rmd")
-#' }
+#' rmd <- tempfile(fileext = ".Rmd")
+#' writeLines(c(
+#'   "Beaver dams raise summer water tables and slow",
+#'   "the flow of small streams [@jones2019BeaverEcology]."
+#' ), rmd)
+#' crd_cit_ext_rmd(rmd)
 crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   chk::chk_file(rmd_file)
   chk::chk_whole_number(min_key_chars)
@@ -53,25 +63,28 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 
   lines <- readLines(rmd_file, warn = FALSE, encoding = "UTF-8")
   lines <- crd_chnk_strip(lines)
+  paras <- .rmd_paragraphs(lines)
 
   key_pat <- "@([A-Za-z][A-Za-z0-9_:./-]+)"
   rows <- list()
 
-  for (i in seq_along(lines)) {
-    line <- lines[i]
-    m <- stringr::str_match_all(line, key_pat)[[1]]
+  for (p in paras) {
+    m <- stringr::str_match_all(p$text, key_pat)[[1]]
     if (nrow(m) == 0L) next
+    pos <- stringr::str_locate_all(p$text, key_pat)[[1]][, "start"]
 
-    keys <- m[, 2L]
-    keys <- gsub("[.,:;!?]+$", "", keys)
-    keys <- keys[nchar(keys) >= min_key_chars]
+    keys <- gsub("[.,:;!?]+$", "", m[, 2L])
+    keep <- nchar(keys) >= min_key_chars
+    keys <- keys[keep]
+    pos  <- pos[keep]
     if (length(keys) == 0L) next
 
     for (key in unique(keys)) {
+      first <- pos[match(key, keys)]
       rows[[length(rows) + 1L]] <- tibble::tibble(
-        line_num     = i,
+        line_num     = p$line[findInterval(first, p$offset)],
         citation_key = key,
-        paraphrase   = crd_sent_ext_key(line, key)
+        paraphrase   = crd_sent_ext_key(p$text, key)
       )
     }
   }
@@ -84,6 +97,43 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
     ))
   }
   dplyr::bind_rows(rows)
+}
+
+#' Split Rmd lines into paragraphs, joining hard-wrapped lines
+#'
+#' Returns a list with one element per paragraph: `text` (its lines trimmed
+#' and joined by single spaces), `line` (the line numbers it spans) and
+#' `offset` (the character position in `text` where each line starts), so a
+#' match position maps back to its line with `findInterval()`.
+#' @noRd
+.rmd_paragraphs <- function(lines) {
+  is_break  <- !nzchar(trimws(lines)) |
+    grepl("^\\s*(-{3,}|\\*{3,}|_{3,})\\s*$", lines)
+  is_alone  <- grepl("^\\s*(#|\\||:::)", lines)
+  is_start  <- is_alone | grepl("^\\s*([-*+]\\s|[0-9]+[.)]\\s|>)", lines)
+
+  # Assign each line a paragraph id; breaks get NA.
+  id  <- rep(NA_integer_, length(lines))
+  cur <- 0L
+  open <- FALSE
+  for (i in seq_along(lines)) {
+    if (is_break[i]) {
+      open <- FALSE
+      next
+    }
+    if (!open || is_start[i]) cur <- cur + 1L
+    id[i] <- cur
+    open  <- !is_alone[i]
+  }
+
+  lapply(split(seq_along(lines), id), function(idx) {
+    parts <- trimws(lines[idx])
+    list(
+      text   = paste(parts, collapse = " "),
+      line   = idx,
+      offset = cumsum(c(1L, nchar(parts[-length(parts)]) + 1L))
+    )
+  })
 }
 
 #' Replace scalar inline R expressions in a string

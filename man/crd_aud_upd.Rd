@@ -27,8 +27,11 @@ Default skips references, session-info, and change-log chapters.}
 \item{min_similarity}{\code{numeric(1)} minimum token-overlap score (0–1) for
 fuzzy matching when a paraphrase changes between updates. Rows that fail
 the exact join are matched to existing rows with the same
-\verb{(section, citation_key)} by token similarity. Set to \code{1} to disable
-fuzzy matching. Default \code{0.4}.}
+\verb{(section, citation_key)} by token similarity, or, failing that, to an
+existing row whose paraphrase appears word for word inside the new one
+(an audit written from hard-wrapped Rmd before cred joined paragraphs
+holds the line, not the sentence). Set to \code{1} to disable fuzzy matching.
+Default \code{0.4}.}
 }
 \value{
 Invisibly returns the updated \link[tibble:tibble]{tibble}.

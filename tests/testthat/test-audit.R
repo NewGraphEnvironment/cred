@@ -418,3 +418,52 @@ test_that("crd_aud_fill_src type checks", {
   expect_error(crd_aud_fill_src(tmp_csv, tibble::tibble(x = 1L), "key"))
   unlink(tmp_csv)
 })
+
+# --- upgrading an audit built from hard-wrapped Rmd (#36) --------------------
+
+# An audit written before paragraphs were joined holds the one line a key sat
+# on. After the upgrade the same Rmd yields the whole sentence; the review
+# done against the old line must survive the update.
+setup_wrapped_upd_test <- function(old_paraphrase) {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  writeLines(c(
+    "# Intro {#intro}",
+    "",
+    "Agriculture is a primary driver of degraded spawning gravel quality and altered",
+    "hydrology across the lower basin [@smith2020SalmonHabitat]."
+  ), file.path(rmd_dir, "0100-intro.Rmd"))
+  audit_file <- tempfile("audit_", fileext = ".csv")
+  readr::write_csv(tibble::tibble(
+    section = "intro", citation_key = "smith2020SalmonHabitat",
+    verified = "yes", notes = "checked against p. 12",
+    paraphrase = old_paraphrase, quote = NA_character_,
+    claim_type = NA_character_, page_or_section = "12", row_id = 1L
+  ), audit_file, na = "")
+  list(rmd_dir = rmd_dir, audit_file = audit_file)
+}
+
+test_that("crd_aud_upd keeps a review made against a hard-wrapped line", {
+  env <- setup_wrapped_upd_test(
+    "hydrology across the lower basin [@smith2020SalmonHabitat]."
+  )
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+
+  result <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir))
+
+  expect_equal(nrow(result), 1L)
+  expect_match(result$paraphrase, "^Agriculture is a primary driver")
+  expect_equal(result$verified, "yes")
+  expect_equal(result$notes, "checked against p. 12")
+})
+
+test_that("crd_aud_upd does not carry a review to a sentence that only shares words", {
+  env <- setup_wrapped_upd_test(
+    "Agriculture in the lower basin is described elsewhere [@smith2020SalmonHabitat]."
+  )
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+
+  result <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir))
+
+  expect_true(is.na(result$verified))
+})

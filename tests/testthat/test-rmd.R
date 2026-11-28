@@ -64,3 +64,89 @@ test_that("crd_cit_ext_rmd returns empty tibble for file with no citations", {
   expect_equal(nrow(result), 0L)
   unlink(tmp)
 })
+
+# --- hard-wrapped paragraphs (#36) -------------------------------------------
+
+write_tmp_rmd <- function(lines) {
+  tmp <- tempfile(fileext = ".Rmd")
+  writeLines(lines, tmp)
+  tmp
+}
+
+test_that("crd_cit_ext_rmd returns the whole sentence from a hard-wrapped paragraph", {
+  tmp <- write_tmp_rmd(c(
+    "The one-standard-error rule picks the simplest model within one",
+    "standard error of the best cross-validated models [@hastie2009Elements; @breiman1984Classification].",
+    "It is a convention",
+    "fixed before the run, not a line below which rules are",
+    "wrong [@efron2016Computer]."
+  ))
+  on.exit(unlink(tmp))
+  result <- crd_cit_ext_rmd(tmp)
+  first <- paste(
+    "The one-standard-error rule picks the simplest model within one",
+    "standard error of the best cross-validated models",
+    "[@hastie2009Elements; @breiman1984Classification]"
+  )
+  expect_equal(result$paraphrase[result$citation_key == "hastie2009Elements"], first)
+  expect_equal(result$paraphrase[result$citation_key == "breiman1984Classification"], first)
+  expect_equal(
+    result$paraphrase[result$citation_key == "efron2016Computer"],
+    paste(
+      "It is a convention fixed before the run, not a line below which rules are",
+      "wrong [@efron2016Computer]."
+    )
+  )
+})
+
+test_that("crd_cit_ext_rmd reports the line each key sits on", {
+  tmp <- write_tmp_rmd(c(
+    "# Heading",
+    "",
+    "A first sentence that runs over",
+    "two lines [@smith2020SalmonHabitat]. A second sentence cites",
+    "another source [@jones2019BeaverEcology]."
+  ))
+  on.exit(unlink(tmp))
+  result <- crd_cit_ext_rmd(tmp)
+  expect_equal(result$line_num[result$citation_key == "smith2020SalmonHabitat"], 4L)
+  expect_equal(result$line_num[result$citation_key == "jones2019BeaverEcology"], 5L)
+})
+
+test_that("crd_cit_ext_rmd does not join block elements to their neighbours", {
+  tmp <- write_tmp_rmd(c(
+    "# A heading about habitat @headingkey2020",
+    "Prose under the heading that has no blank line before it [@smith2020SalmonHabitat].",
+    "- a list item citing one source [@jones2019BeaverEcology]",
+    "- a second list item citing another [@doe2021NoFile]",
+    "| col | ref |",
+    "| a | @tablekey2020 |",
+    "> A quoted sentence from elsewhere [@quotekey2020].",
+    "1. A numbered item [@numberkey2020]"
+  ))
+  on.exit(unlink(tmp))
+  result <- crd_cit_ext_rmd(tmp)
+  para <- function(k) result$paraphrase[result$citation_key == k]
+  expect_false(grepl("Prose", para("headingkey2020")))
+  expect_false(grepl("heading about", para("smith2020SalmonHabitat")))
+  expect_false(grepl("list item", para("smith2020SalmonHabitat")))
+  expect_false(grepl("second list item", para("jones2019BeaverEcology")))
+  expect_false(grepl("first|one source", para("doe2021NoFile")))
+  expect_false(grepl("second list item", para("tablekey2020")))
+  expect_false(grepl("col", para("quotekey2020")))
+  expect_false(grepl("quoted", para("numberkey2020")))
+})
+
+test_that("crd_cit_ext_rmd treats a code chunk as a paragraph break", {
+  tmp <- write_tmp_rmd(c(
+    "Text before the chunk that cites a source [@smith2020SalmonHabitat].",
+    "```{r}",
+    "x <- 1",
+    "```",
+    "Text after the chunk that cites another [@jones2019BeaverEcology]."
+  ))
+  on.exit(unlink(tmp))
+  result <- crd_cit_ext_rmd(tmp)
+  expect_false(grepl("after", result$paraphrase[result$citation_key == "smith2020SalmonHabitat"]))
+  expect_false(grepl("before", result$paraphrase[result$citation_key == "jones2019BeaverEcology"]))
+})
