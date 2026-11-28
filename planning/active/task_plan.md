@@ -149,19 +149,19 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
 
 ## Phase 5: Docs, follow-up issue, release notes
 
-- [ ] File a follow-up issue for review G9: reload and re-apply unsaved edits, so Save over a
+- [x] File a follow-up issue for review G9: reload and re-apply unsaved edits, so Save over a
   changed file has a lossless choice.
-- [ ] File the Tier 3 issue: the grouped view, batch actions and group risk flags, with #21's mockup
+- [x] File the Tier 3 issue: the grouped view, batch actions and group risk flags, with #21's mockup
   and the gate decisions, naming move 2 (#59). Name it only in the `**Verified:**` paragraph or
   move 2's state cell of `planning/backlog.md`.
-- [ ] `CLAUDE.md`:
+- [x] `CLAUDE.md`:
   - the taxonomy section gains `abstract_check` and `claim_group`;
   - the Architecture line for `audit.R`/`review.R`;
   - the Open Issues list (drop #9, #18 and #21; add the Tier 3 issue).
-- [ ] Vignette `vignettes/citation-audit.Rmd`: fix the sentences this makes false (step 4's "For
+- [x] Vignette `vignettes/citation-audit.Rmd`: fix the sentences this makes false (step 4's "For
   remaining NA rows", the status table) and show `abstract_check` on the Pacific Salmon Treaty
   `no_match` row. Its own rewrite is batch 9.
-- [ ] `NEWS.md` bullets under the development heading, and `Bump: minor` in the PR body.
+- [x] `NEWS.md` bullets under the development heading, and `Bump: minor` in the PR body.
 
 ## Validation
 

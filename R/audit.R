@@ -108,7 +108,7 @@ crd_aud_write <- function(
 #' Re-extracts citations from Rmd files and merges with an existing audit CSV,
 #' preserving any manually filled `quote`, `claim_type`, `page_or_section`,
 #' `verified`, and `notes` values. New rows are appended with blank manual
-#' columns; rows no longer present in the Rmd are retained but flagged.
+#' columns; rows no longer present in the Rmd are dropped.
 #'
 #' A claim keeps its `claim_group` number: each claim takes the number its
 #' matched rows carried, and a new claim gets the next number above any used

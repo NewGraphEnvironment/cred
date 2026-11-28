@@ -38,7 +38,7 @@ Invisibly returns the updated \link[tibble:tibble]{tibble}.
 Re-extracts citations from Rmd files and merges with an existing audit CSV,
 preserving any manually filled \code{quote}, \code{claim_type}, \code{page_or_section},
 \code{verified}, and \code{notes} values. New rows are appended with blank manual
-columns; rows no longer present in the Rmd are retained but flagged.
+columns; rows no longer present in the Rmd are dropped.
 }
 \details{
 A claim keeps its \code{claim_group} number: each claim takes the number its
