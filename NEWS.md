@@ -1,4 +1,4 @@
-# cred (development version)
+# cred 0.10.0
 
 * **`crd_search(method = "hybrid")` now stops when it cannot embed the query**, instead of
   returning BM25 rows ([#47](https://github.com/NewGraphEnvironment/cred/issues/47)). The
