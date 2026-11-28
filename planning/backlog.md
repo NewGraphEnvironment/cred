@@ -24,7 +24,7 @@ counts them): run `/backlog-sweep` again, the backlog is not finished.
 
 | move | umbrella | batches | state | lane | waits on | model |
 |---|---|---|---|---|---|---|
-| - [ ] 1 | #58 | 1, 2, 3, 4: check clean, ingest reporting, push manifest, search fallback (7 issues) | open: start here | A | — | sonnet |
+| - [x] 1 | #58 | 1, 2, 3, 4: check clean, ingest reporting, push manifest, search fallback (7 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/62 | A | — | sonnet |
 | - [ ] 2 | #59 | 5, 6: audit match accuracy, review app grouping (4 issues) | open | B | 1 | opus |
 | - [ ] 3 | #60 | 7, 8: store document identity and page, WAL-safe Zotero read (3 issues) | open | A | 1 | fable then opus |
 | - [ ] 4 | #61 | 9, 10: docs, pre-commit hook (3 issues) | open | B | 2, 3 | sonnet |
@@ -48,7 +48,7 @@ Tracks are separate efforts, not moves: none in this repo.
 
 ### 1. Check clean
 
-- [ ] Carried by move 1, #58
+- [x] Carried by move 1, #58 (merged in https://github.com/NewGraphEnvironment/cred/pull/62)
 
 **Touches:** `DESCRIPTION`, `R/store.R`, `R/audit.R`, `.github/workflows/R-CMD-check.yaml`
 
@@ -59,7 +59,7 @@ Tracks are separate efforts, not moves: none in this repo.
 
 ### 2. Ingest reporting on ragnar 0.4.0
 
-- [ ] Carried by move 1, #58
+- [x] Carried by move 1, #58 (merged in https://github.com/NewGraphEnvironment/cred/pull/62)
 
 **Touches:** `R/store.R`, `tests/testthat/test-store-build.R`, `CLAUDE.md`
 
@@ -69,7 +69,7 @@ on for builds and updates if 0.4.0 prints file names safely, or records what sti
 
 ### 3. Push manifest output
 
-- [ ] Carried by move 1, #58
+- [x] Carried by move 1, #58 (merged in https://github.com/NewGraphEnvironment/cred/pull/62)
 
 **Touches:** `R/store.R`, `tests/testthat/test-store-push.R`
 
@@ -79,7 +79,7 @@ preserved by the merge when not.
 
 ### 4. Search fallback
 
-- [ ] Carried by move 1, #58
+- [x] Carried by move 1, #58 (merged in https://github.com/NewGraphEnvironment/cred/pull/62)
 
 **Touches:** `R/store.R`, `tests/testthat/test-store.R`
 
