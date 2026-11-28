@@ -55,3 +55,12 @@ Why here: one review-app module; `claim_group` also flows through `crd_aud_write
   abstract, not as unresolved, so its `no_match` rows get `abstract_check = "no_abstract"`, as the
   existing message already counted such keys under "no abstract".
 - A paraphrase with no tokens leaves `abstract_check` `NA` (not checked), as it leaves an `NA` row.
+
+## Phase 3: claim_group (#21), 2026-11-28
+
+- The stable mapping only carries a number through rows that were matched: exactly, or by the
+  fuzzy fallback, whose candidates are existing rows with manual work. An unreviewed claim whose
+  sentence was reworded therefore gets a new number (max + 1). Nothing else is renumbered.
+- Numbers of dropped claims are never reused (new ones start above the existing maximum).
+- The app's ordering and group label are pure helpers (`.review_sort()`, `.review_group_label()`
+  in `R/review.R`), unit-tested in `tests/testthat/test-review.R` ahead of Phase 4's server tests.

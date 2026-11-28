@@ -8,7 +8,8 @@
 #' of truth — git history is preserved.
 #'
 #' @section Workflow:
-#' 1. Filter to `"auto"` rows (default on open).
+#' 1. Filter to `"auto"` rows (default on open). Rows that share one claim
+#'    (`claim_group`, see [crd_aud_write()]) sit together, in document order.
 #' 2. Click a row — full paraphrase and quote appear below.
 #' 3. Read both, set `verified` to `yes` / `no` / `corrected` / `context`.
 #' 4. Add a `notes` entry if the claim needs correction or explanation.
@@ -73,6 +74,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
                    padding:6px 10px; margin-bottom:6px; font-size:12px; }
       .cand-meta { color:#888; font-size:11px; margin-bottom:3px; }
       .cand-text { white-space:pre-wrap; word-break:break-word; line-height:1.5; }
+      .group-lbl { font-size:12px; font-weight:700; color:#555; margin-bottom:6px; }
     "))),
 
     # Top bar
@@ -186,7 +188,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
                  !is.na(d$quote), ]
       }
 
-      d
+      .review_sort(d, dat())
     })
 
     # Progress counter in top bar
@@ -214,11 +216,13 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
 
     output$tbl <- DT::renderDT({
       d <- filtered()
-      show_cols <- intersect(
-        c("row_id", "section", "citation_key", "review_score", "review_flag",
-          "paraphrase", "quote", "verified", "page_or_section", "notes"),
-        names(d)
+      col_widths <- c(
+        row_id = "40px", claim_group = "40px", section = "80px",
+        citation_key = "150px", review_score = "45px", review_flag = "140px",
+        paraphrase = "270px", quote = "270px", verified = "75px",
+        page_or_section = "50px", notes = "150px"
       )
+      show_cols <- intersect(names(col_widths), names(d))
       d_show <- d[, show_cols, drop = FALSE]
       d_show$paraphrase  <- trunc_chr(d_show$paraphrase)
       d_show$quote       <- trunc_chr(d_show$quote)
@@ -233,18 +237,10 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
           pageLength = 10,
           scrollX    = TRUE,
           dom        = "tip",
-          columnDefs = list(
-            list(width = "40px",  targets = 0),   # row_id
-            list(width = "80px",  targets = 1),   # section
-            list(width = "150px", targets = 2),   # citation_key
-            list(width = "45px",  targets = 3),   # review_score
-            list(width = "140px", targets = 4),   # review_flag
-            list(width = "270px", targets = 5),   # paraphrase
-            list(width = "270px", targets = 6),   # quote
-            list(width = "75px",  targets = 7),   # verified
-            list(width = "50px",  targets = 8),   # page_or_section
-            list(width = "150px", targets = 9)    # notes
-          )
+          # Keyed by name, so a column absent from this audit shifts nothing
+          columnDefs = lapply(seq_along(show_cols), function(j) {
+            list(width = col_widths[[show_cols[j]]], targets = j - 1L)
+          })
         )
       ) |>
         DT::formatStyle("verified",
@@ -337,7 +333,10 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         }
       }
 
+      group_label <- .review_group_label(row, dat())
+
       shiny::tagList(
+        if (!is.null(group_label)) shiny::div(class = "group-lbl", group_label),
         shiny::fluidRow(
           shiny::column(6,
             shiny::div(class = "col-lbl", "Paraphrase \u2014 what the report claims"),
@@ -412,4 +411,29 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
   }
 
   shiny::runApp(shiny::shinyApp(ui, server), launch.browser = launch_browser)
+}
+
+# --- review helpers ----------------------------------------------------------
+
+# Order rows so each claim's citations sit together, claims in document order:
+# by the first row_id of the claim's group in the full audit `full`, then by
+# row_id. A row with no claim_group stands at its own row_id.
+.review_sort <- function(d, full) {
+  if (nrow(d) == 0L || !"row_id" %in% names(d)) return(d)
+  g <- d$row_id
+  if ("claim_group" %in% names(d) && "claim_group" %in% names(full)) {
+    first <- tapply(full$row_id, full$claim_group, min)
+    at <- first[as.character(d$claim_group)]
+    g[!is.na(at)] <- at[!is.na(at)]
+  }
+  d[order(g, d$row_id), , drop = FALSE]
+}
+
+# "Group N, k citations" for a row whose claim cites more than one source in
+# the full audit `full`; NULL otherwise.
+.review_group_label <- function(row, full) {
+  if (!"claim_group" %in% names(row) || is.na(row$claim_group[1L])) return(NULL)
+  k <- sum(full$claim_group == row$claim_group[1L], na.rm = TRUE)
+  if (k < 2L) return(NULL)
+  sprintf("Group %d, %d citations", as.integer(row$claim_group[1L]), k)
 }

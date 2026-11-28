@@ -86,8 +86,8 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
 
 ## Phase 3: Batch 6a: claim_group (#21, Tiers 1-2)
 
-- [ ] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 59 59-backlog-move-2-audit-accuracy-and-review --batch 6`, same rule as Phase 1.
-- [ ] Failing tests in `test-audit.R`:
+- [x] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 59 59-backlog-move-2-audit-accuracy-and-review --batch 6`, same rule as Phase 1.
+- [x] Failing tests in `test-audit.R`:
   - `crd_aud_write()` gives the rows of one `[@a; @b; @c]` sentence one `claim_group` and a
     single-citation sentence its own;
   - the same sentence in two sections forms two groups;
@@ -97,12 +97,12 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
   - a group whose paraphrase was fuzzily matched keeps its ID, and all rows of one fresh group share
     one ID;
   - a CSV written before this column existed gets IDs on its first update.
-- [ ] `R/audit.R`:
+- [x] `R/audit.R`:
   - `crd_aud_write()` assigns `claim_group` by `(section, paraphrase)` in document order.
   - `crd_aud_upd()` builds the stable mapping: each fresh group takes the existing ID its matched
     rows carry, unless another fresh group already took it; otherwise max + 1.
   - Add the column to `.audit_col_order`.
-- [ ] `R/review.R` (Tier 2 visibility):
+- [x] `R/review.R` (Tier 2 visibility):
   - `claim_group` column in the table;
   - default order by each group's first `row_id`;
   - detail panel headed "Group N, k citations" when k > 1;

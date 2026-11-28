@@ -3,7 +3,7 @@
 # Canonical column order for audit CSVs. Human-edited columns first for
 # readable git diffs; long text and JSON columns last.
 .audit_col_order <- c(
-  "section", "citation_key", "verified", "notes",
+  "section", "claim_group", "citation_key", "verified", "notes",
   "review_score", "review_flag", "abstract_check", "claim_type",
   "paraphrase", "paraphrase_eval", "quote",
   "page_or_section", "candidate_quotes", "row_id"
@@ -21,6 +21,11 @@
 #' Scans all chapter Rmd files (those beginning with four digits), extracts
 #' every inline citation with paraphrase context, and writes a CSV with blank
 #' columns for manual verification.
+#'
+#' Rows that share one claim, a sentence citing several sources such as
+#' `[@a; @b; @c]`, share a `claim_group`: an integer numbered in document
+#' order, one per `(section, paraphrase)`, so the claim can be reviewed once
+#' against each of its sources. [crd_aud_upd()] keeps the numbers stable.
 #'
 #' @param rmd_dir `character(1)` directory containing Rmd files.
 #'   Default `"."`.
@@ -72,6 +77,7 @@ crd_aud_write <- function(
     dplyr::distinct(.data$section, .data$citation_key, .data$paraphrase) |>
     dplyr::select("section", "citation_key", "paraphrase") |>
     dplyr::mutate(
+      claim_group     = .claim_group_ids(.data$section, .data$paraphrase),
       quote           = NA_character_,
       claim_type      = NA_character_,
       page_or_section = NA_character_,
@@ -92,6 +98,13 @@ crd_aud_write <- function(
 #' preserving any manually filled `quote`, `claim_type`, `page_or_section`,
 #' `verified`, and `notes` values. New rows are appended with blank manual
 #' columns; rows no longer present in the Rmd are retained but flagged.
+#'
+#' A claim keeps its `claim_group` number: each claim takes the number its
+#' matched rows carried, and a new claim gets the next number above any used
+#' before, so inserting a sentence does not renumber the rest. When two claims
+#' would take one number (a claim split in two), the first in document order
+#' keeps it. An audit written before `claim_group` existed is numbered in
+#' document order.
 #'
 #' @param out_file `character(1)` path to the existing audit CSV.
 #' @param rmd_dir `character(1)` directory containing Rmd files.
@@ -122,6 +135,13 @@ crd_aud_upd <- function(
   chk::chk_dir(rmd_dir)
 
   existing <- readr::read_csv(out_file, show_col_types = FALSE)
+  # The group each existing row belonged to, carried through the joins below
+  # so a claim keeps its number.
+  existing$.old_group <- if ("claim_group" %in% names(existing)) {
+    as.integer(existing$claim_group)
+  } else {
+    rep(NA_integer_, nrow(existing))
+  }
   manual_cols <- c("quote", "claim_type", "page_or_section", "verified", "notes",
                    "candidate_quotes", "abstract_check")
 
@@ -139,7 +159,7 @@ crd_aud_upd <- function(
   merged <- dplyr::left_join(
     fresh_keys,
     dplyr::select(existing, "section", "citation_key", "paraphrase",
-                  dplyr::any_of(manual_cols)),
+                  dplyr::any_of(manual_cols), ".old_group"),
     by = c("section", "citation_key", "paraphrase")
   )
   # Ensure all manual columns exist (NA for new rows)
@@ -189,7 +209,7 @@ crd_aud_upd <- function(
       if (is.na(best)) best <- .paraphrase_contained(cand$paraphrase,
                                                      merged$paraphrase[i])
       if (!is.na(best)) {
-        for (col in manual_cols) {
+        for (col in c(manual_cols, ".old_group")) {
           if (col %in% names(cand)) {
             merged[[col]][i] <- cand[[col]][best]
           }
@@ -198,6 +218,12 @@ crd_aud_upd <- function(
       }
     }
   }
+
+  merged$claim_group <- .claim_group_stable(
+    merged$section, merged$paraphrase, merged$.old_group,
+    max(c(0L, existing$.old_group), na.rm = TRUE)
+  )
+  merged$.old_group <- NULL
 
   merged <- .reorder_cols(merged)
   readr::write_csv(merged, out_file, na = "")
@@ -1125,6 +1151,41 @@ crd_aud_fmt_xlsx <- function(audit_file, out_file = NULL) {
 }
 
 # --- internal helpers --------------------------------------------------------
+
+# One integer per distinct (section, paraphrase), numbered in order of first
+# appearance.
+.claim_group_ids <- function(section, paraphrase) {
+  key <- paste(section, paraphrase, sep = "\r")
+  match(key, unique(key))
+}
+
+# Stable claim numbers for crd_aud_upd(). `old` is the number each row's
+# matched existing row carried (NA when new); `max_old` the largest number the
+# existing audit used. Each claim, in order of first appearance, takes the
+# number most of its rows carried (the smaller on a tie) unless an earlier
+# claim took it; otherwise the next unused number above `max_old`.
+.claim_group_stable <- function(section, paraphrase, old, max_old) {
+  key <- paste(section, paraphrase, sep = "\r")
+  out <- integer(length(key))
+  taken <- integer()
+  next_id <- as.integer(max_old)
+  for (k in unique(key)) {
+    rows <- key == k
+    cand <- old[rows]
+    cand <- cand[!is.na(cand) & !cand %in% taken]
+    id <- if (length(cand) > 0L) {
+      tab <- table(cand)
+      as.integer(names(tab)[order(-tab, as.integer(names(tab)))][1L])
+    } else {
+      next_id <- next_id + 1L
+      next_id
+    }
+    out[rows] <- id
+    taken <- c(taken, id)
+  }
+  out
+}
+
 
 # Index of the first `old` paraphrase found word for word inside `new`, or NA.
 # Whitespace is collapsed and a trailing period dropped on both sides, since

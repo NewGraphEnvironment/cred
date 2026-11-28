@@ -553,3 +553,109 @@ test_that("crd_aud_upd keeps abstract_check", {
   expect_equal(result$abstract_check[match(d$citation_key, result$citation_key)],
                c("ok", "fail"))
 })
+
+# --- claim_group (#21) -------------------------------------------------------
+
+write_group_rmd <- function(rmd_dir, intro, methods = NULL) {
+  writeLines(c("# Intro", "", intro), file.path(rmd_dir, "0100-intro.Rmd"))
+  if (!is.null(methods))
+    writeLines(c("# Methods", "", methods), file.path(rmd_dir, "0200-methods.Rmd"))
+}
+
+test_that("crd_aud_write groups the rows of one multi-citation sentence", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  shared <- "Agriculture degrades spawning gravel [@remington1996; @remington2001; @rabnett2005]."
+  write_group_rmd(rmd_dir,
+    c("Beaver dams reduce stream temperatures [@jones2019].", "", shared),
+    methods = shared)
+
+  res <- suppressMessages(crd_aud_write(rmd_dir, out_file = out))
+
+  expect_type(res$claim_group, "integer")
+  expect_equal(res$claim_group, c(1L, 2L, 2L, 2L, 3L, 3L, 3L))
+  expect_equal(res$section, rep(c("intro", "methods"), c(4L, 3L)))
+  d <- readr::read_csv(out, show_col_types = FALSE)
+  expect_equal(names(d)[1:2], c("section", "claim_group"))
+})
+
+test_that("crd_aud_upd keeps existing claim_group ids and numbers new groups after them", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  a <- "Beaver dams reduce stream temperatures [@jones2019; @smith2020]."
+  b <- "Embeddedness exceeded 25% at most sites [@smith2020]."
+  write_group_rmd(rmd_dir, c(a, "", b))
+  suppressMessages(crd_aud_write(rmd_dir, out_file = out))
+
+  # A new claim lands before both existing ones
+  write_group_rmd(rmd_dir, c("Road density predicts sediment load [@doe2021x].", "", a, "", b))
+  res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir))
+
+  grp <- function(p) unique(res$claim_group[startsWith(res$paraphrase, p)])
+  expect_equal(grp("Beaver"), 1L)
+  expect_equal(grp("Embeddedness"), 2L)
+  expect_equal(grp("Road"), 3L)
+  expect_type(res$claim_group, "integer")
+})
+
+test_that("crd_aud_upd keeps a reworded group's id when its review is fuzzy-matched", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  write_group_rmd(rmd_dir, c(
+    "Embeddedness exceeded 25% at most sites [@smith2020].", "",
+    "Beaver dams reduce summer stream temperatures [@jones2019; @smith2020]."
+  ))
+  suppressMessages(crd_aud_write(rmd_dir, out_file = out))
+  d <- readr::read_csv(out, show_col_types = FALSE)
+  d$verified[d$claim_group == 2L] <- "yes"
+  readr::write_csv(d, out, na = "")
+
+  write_group_rmd(rmd_dir, c(
+    "Embeddedness exceeded 25% at most sites [@smith2020].", "",
+    "Beaver dams reduce summer water temperatures [@jones2019; @smith2020]."
+  ))
+  res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir))
+
+  beaver <- res[startsWith(res$paraphrase, "Beaver"), ]
+  expect_equal(beaver$verified, c("yes", "yes"))
+  expect_equal(beaver$claim_group, c(2L, 2L))
+})
+
+test_that("crd_aud_upd gives one id per fresh group when an old group splits", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  write_group_rmd(rmd_dir, "Beaver dams reduce summer stream temperatures [@jones2019; @smith2020].")
+  suppressMessages(crd_aud_write(rmd_dir, out_file = out))
+  d <- readr::read_csv(out, show_col_types = FALSE)
+  d$verified <- "yes"
+  readr::write_csv(d, out, na = "")
+
+  # Each citation now sits on its own, slightly reworded, sentence
+  write_group_rmd(rmd_dir, c(
+    "Beaver dams reduce summer stream temperatures in small creeks [@jones2019].", "",
+    "Beaver dams reduce summer stream temperatures in large rivers [@smith2020]."
+  ))
+  res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir))
+
+  expect_equal(res$claim_group, c(1L, 2L))
+})
+
+test_that("crd_aud_upd numbers groups in an audit written before claim_group existed", {
+  env <- setup_upd_test()
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+  d <- readr::read_csv(env$audit_file, show_col_types = FALSE)
+  d$claim_group <- NULL
+  readr::write_csv(d, env$audit_file, na = "")
+
+  res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir))
+
+  expect_equal(res$claim_group, c(1L, 2L))
+})

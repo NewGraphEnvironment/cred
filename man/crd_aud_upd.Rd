@@ -42,6 +42,14 @@ preserving any manually filled \code{quote}, \code{claim_type}, \code{page_or_se
 \code{verified}, and \code{notes} values. New rows are appended with blank manual
 columns; rows no longer present in the Rmd are retained but flagged.
 }
+\details{
+A claim keeps its \code{claim_group} number: each claim takes the number its
+matched rows carried, and a new claim gets the next number above any used
+before, so inserting a sentence does not renumber the rest. When two claims
+would take one number (a claim split in two), the first in document order
+keeps it. An audit written before \code{claim_group} existed is numbered in
+document order.
+}
 \examples{
 \dontrun{
 crd_aud_upd("background/citation_audit.csv")
