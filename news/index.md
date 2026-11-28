@@ -1,6 +1,6 @@
 # Changelog
 
-## cred (development version)
+## cred 0.10.0
 
 - **`crd_search(method = "hybrid")` now stops when it cannot embed the
   query**, instead of returning BM25 rows
