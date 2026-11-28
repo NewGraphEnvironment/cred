@@ -1,0 +1,35 @@
+# Findings — Backlog move 2: audit accuracy and review grouping (#59)
+
+## Issue context
+
+**If we do it:** an `auto` row on hard-wrapped Rmd means the passage bears on the claim, a `no_match` row says whether the abstract at least fits, and a claim with several citations is reviewed once, in a review app that reloads its CSV. **If we never do:** `auto` rows keep reading as verified when they aren't, and multi-citation claims are reviewed N times.
+
+Planned from `planning/backlog.md`; waits on move 1, which also edits `R/audit.R`. Run `/planning-init <this issue>`: one phase per batch, one PR. If the plan finds a batch, or one of its members, is more than one PR's work, it carries the first piece and files each other piece as its own issue naming move 2.
+
+## Batch 5: Audit match accuracy
+Why here: both change what an automated verdict means, and both meet in `crd_aud_score()`. Touches: `R/rmd.R`, `R/sentence.R`, `R/audit.R`, `tests/testthat/test-rmd.R`, `tests/testthat/test-sentence.R`, `tests/testthat/test-score.R`. Gate: a new `weak` status and/or new `review_flag` values, which are stored in every audit CSV.
+
+| issue | title |
+|---|---|
+| #36 | crd_cit_ext_rmd() returns the wrapped line, not the sentence |
+| #9 | Abstract fallback for no_match rows after full-text search |
+
+## Batch 6: Review app grouping
+Why here: one review-app module; `claim_group` also flows through `crd_aud_write`, `crd_aud_upd` and `crd_aud_score`. Touches: `R/review.R`, `R/audit.R`, `tests/testthat/test-audit.R`. Gate: the `claim_group` column (stored in the CSV) and which of #21's tiers are in scope.
+
+| issue | title |
+|---|---|
+| #21 | Group multi-citation claims for batch review |
+| #18 | Reload CSV button in review app |
+
+## Observed while planning (2026-11-28)
+
+- `crd_aud_upd()` keeps only `manual_cols`, so `review_score` and `review_flag` are dropped on every update and must be re-scored. Pre-existing, not in scope.
+- The roxygen block of `crd_aud_verify_abstract()` is split around `crd_aud_eval_inline()`'s: `man/crd_aud_eval_inline.Rd` carries verify_abstract's title. Fixed in Phase 2.
+- The review app's Save writes `dat()` without `.reorder_cols()`.
+- The toy DB has an abstract for `smith2020SalmonHabitat`, so the vignette's Pacific Salmon Treaty `no_match` row will get an `abstract_check`.
+
+## Errors Encountered
+
+| Error | Resolution |
+|-------|------------|
