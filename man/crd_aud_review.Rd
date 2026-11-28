@@ -26,7 +26,9 @@ of truth — git history is preserved.
 
 \enumerate{
 \item Filter to \code{"auto"} rows (default on open). Rows that share one claim
-(\code{claim_group}, see \code{\link[=crd_aud_write]{crd_aud_write()}}) sit together, in document order.
+(\code{claim_group}, see \code{\link[=crd_aud_write]{crd_aud_write()}}) sit together, in document order,
+and the detail panel lists every source the claim cites, with its
+verdict and quote, whatever the filter hides.
 \item Click a row — full paraphrase and quote appear below.
 \item Read both, set \code{verified} to \code{yes} / \code{no} / \code{corrected} / \code{context}.
 \item Add a \code{notes} entry if the claim needs correction or explanation.

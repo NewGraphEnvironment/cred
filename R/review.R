@@ -9,7 +9,9 @@
 #'
 #' @section Workflow:
 #' 1. Filter to `"auto"` rows (default on open). Rows that share one claim
-#'    (`claim_group`, see [crd_aud_write()]) sit together, in document order.
+#'    (`claim_group`, see [crd_aud_write()]) sit together, in document order,
+#'    and the detail panel lists every source the claim cites, with its
+#'    verdict and quote, whatever the filter hides.
 #' 2. Click a row — full paraphrase and quote appear below.
 #' 3. Read both, set `verified` to `yes` / `no` / `corrected` / `context`.
 #' 4. Add a `notes` entry if the claim needs correction or explanation.
@@ -62,6 +64,11 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       .cand-meta { color:#888; font-size:11px; margin-bottom:3px; }
       .cand-text { white-space:pre-wrap; word-break:break-word; line-height:1.5; }
       .group-lbl { font-size:12px; font-weight:700; color:#555; margin-bottom:6px; }
+      .group-tbl { font-size:12px; margin-bottom:10px; border-collapse:collapse; width:100%; }
+      .group-tbl th, .group-tbl td { border-bottom:1px solid #e0e0e0; padding:3px 8px;
+                                     text-align:left; vertical-align:top; }
+      .group-tbl th { color:#777; font-size:10px; text-transform:uppercase; }
+      .group-sel { background:#fff8e1; }
     "))),
 
     # Top bar
@@ -413,9 +420,33 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       }
 
       group_label <- .review_group_label(row, dat())
+      group_rows  <- .review_group_rows(row, dat())
+      group_panel <- if (!is.null(group_rows)) {
+        shiny::tags$table(class = "group-tbl",
+          shiny::tags$tr(lapply(c("Citation key", "Verified", "Score", "Quote"),
+                                shiny::tags$th)),
+          lapply(seq_len(nrow(group_rows)), function(j) {
+            g <- group_rows[j, , drop = FALSE]
+            shiny::tags$tr(
+              class = if (identical(g$row_id, row$row_id)) "group-sel",
+              shiny::tags$td(g$citation_key),
+              shiny::tags$td(.review_verdict_label(g)),
+              shiny::tags$td(if ("review_score" %in% names(g) && !is.na(g$review_score))
+                               g$review_score else ""),
+              shiny::tags$td(if (is.na(g$quote)) "" else trunc_chr(g$quote, n = 160))
+            )
+          })
+        )
+      }
+
+      abstract_note <- if (!identical(.review_verdict_label(row),
+                                      if (is.na(row$verified)) "(NA)" else row$verified)) {
+        shiny::div(class = "cand-meta", paste("abstract check:", row$abstract_check))
+      }
 
       shiny::tagList(
         if (!is.null(group_label)) shiny::div(class = "group-lbl", group_label),
+        group_panel,
         shiny::fluidRow(
           shiny::column(6,
             shiny::div(class = "col-lbl", "Paraphrase \u2014 what the report claims"),
@@ -430,6 +461,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
             shiny::div(class = "col-lbl",
               paste0("Quote from source", loc, " \u2014 ", row$citation_key)),
             quote_content,
+            abstract_note,
             cand_panel
           )
         ),
@@ -437,7 +469,8 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         shiny::fluidRow(
           shiny::column(3,
             shiny::selectInput("edit_verified", "Set verified:",
-              choices  = c("auto", "yes", "no", "corrected", "no_match", "context", "(NA)" = ""),
+              choices  = c("auto", "abstract_match", "yes", "no", "corrected",
+                           "no_match", "context", "(NA)" = ""),
               selected = ifelse(is.na(row$verified), "", row$verified),
               width    = "100%")
           ),
@@ -519,6 +552,26 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     g[!is.na(at)] <- at[!is.na(at)]
   }
   d[order(g, d$row_id), , drop = FALSE]
+}
+
+# A row's verdict as shown in the app: `no_match` carries its abstract check
+# (see crd_aud_verify_abstract()) when there is one.
+.review_verdict_label <- function(row) {
+  v <- if (is.na(row$verified[1L])) "(NA)" else row$verified[1L]
+  if (v == "no_match" && "abstract_check" %in% names(row) &&
+        !is.na(row$abstract_check[1L])) {
+    v <- paste0(v, " (abstract check: ", row$abstract_check[1L], ")")
+  }
+  v
+}
+
+# Every row of the selected row's claim in the full audit `full`, in row
+# order, when the claim cites more than one source; NULL otherwise.
+.review_group_rows <- function(row, full) {
+  if (is.null(.review_group_label(row, full))) return(NULL)
+  g <- full[!is.na(full$claim_group) & full$claim_group == row$claim_group[1L], ,
+            drop = FALSE]
+  g[order(g$row_id), , drop = FALSE]
 }
 
 # "Group N, k citations" for a row whose claim cites more than one source in

@@ -52,6 +52,20 @@ crd_aud_write <- function(
   chk::chk_string(pattern)
   chk::chk_string(exclude)
 
+  result <- .aud_scan(rmd_dir, pattern, exclude)
+  if (is.null(result)) return(invisible(NULL))
+  result$.legacy <- NULL
+
+  result <- .reorder_cols(result)
+  readr::write_csv(result, out_file, na = "")
+  message("Wrote ", nrow(result), " rows to ", out_file)
+  invisible(result)
+}
+
+# The rows crd_aud_write() writes, plus `.legacy`: the paraphrase the
+# line-by-line extractor before cred 0.11.0 wrote for each row, which
+# crd_aud_upd() joins on. NULL, with a warning, when no Rmd file matches.
+.aud_scan <- function(rmd_dir, pattern, exclude) {
   rmd_files <- list.files(rmd_dir, pattern = pattern, full.names = TRUE)
   rmd_files <- rmd_files[!grepl(exclude, rmd_files)]
   rmd_files <- rmd_files[order(.chapter_order(rmd_files))]
@@ -63,7 +77,7 @@ crd_aud_write <- function(
 
   all_rows <- lapply(rmd_files, function(f) {
     message("Scanning: ", basename(f))
-    rows <- crd_cit_ext_rmd(f)
+    rows <- .cit_ext_rmd(f)
     if (nrow(rows) == 0L) return(NULL)
     dplyr::mutate(rows,
       section       = .section_name(f),
@@ -72,10 +86,12 @@ crd_aud_write <- function(
     )
   })
 
-  result <- dplyr::bind_rows(all_rows) |>
+  dplyr::bind_rows(all_rows) |>
     dplyr::arrange(.data$chapter_order, .data$line_num) |>
-    dplyr::distinct(.data$section, .data$citation_key, .data$paraphrase) |>
-    dplyr::select("section", "citation_key", "paraphrase") |>
+    dplyr::distinct(.data$section, .data$citation_key, .data$paraphrase,
+                    .keep_all = TRUE) |>
+    dplyr::select("section", "citation_key", "paraphrase",
+                  .legacy = "legacy_paraphrase") |>
     dplyr::mutate(
       claim_group     = .claim_group_ids(.data$section, .data$paraphrase),
       quote           = NA_character_,
@@ -85,11 +101,6 @@ crd_aud_write <- function(
       notes           = NA_character_,
       row_id      = seq_len(dplyr::n())
     )
-
-  result <- .reorder_cols(result)
-  readr::write_csv(result, out_file, na = "")
-  message("Wrote ", nrow(result), " rows to ", out_file)
-  invisible(result)
 }
 
 #' Update an existing audit CSV preserving manual columns
@@ -112,11 +123,9 @@ crd_aud_write <- function(
 #' @param min_similarity `numeric(1)` minimum token-overlap score (0–1) for
 #'   fuzzy matching when a paraphrase changes between updates. Rows that fail
 #'   the exact join are matched to existing rows with the same
-#'   `(section, citation_key)` by token similarity, or, failing that, to an
-#'   existing row whose paraphrase appears word for word inside the new one
-#'   (an audit written from hard-wrapped Rmd before cred joined paragraphs
-#'   holds the line, not the sentence). Set to `1` to disable fuzzy matching.
-#'   Default `0.4`.
+#'   `(section, citation_key)` by token similarity. Only rows that failed every
+#'   exact join take part, and each existing row is used once. Set to `1` to
+#'   disable fuzzy matching. Default `0.4`.
 #' @inheritParams crd_aud_write
 #' @return Invisibly returns the updated [tibble][tibble::tibble].
 #' @export
@@ -136,84 +145,97 @@ crd_aud_upd <- function(
 
   existing <- readr::read_csv(out_file, show_col_types = FALSE)
   # The group each existing row belonged to, carried through the joins below
-  # so a claim keeps its number.
+  # so a claim keeps its number, and each row's position, so no existing row
+  # is matched twice.
   existing$.old_group <- if ("claim_group" %in% names(existing)) {
     as.integer(existing$claim_group)
   } else {
     rep(NA_integer_, nrow(existing))
   }
+  existing$.row <- seq_len(nrow(existing))
   manual_cols <- c("quote", "claim_type", "page_or_section", "verified", "notes",
                    "candidate_quotes", "abstract_check")
+  human_reviewed <- c("yes", "no", "corrected", "context")
 
-  fresh <- crd_aud_write(
-    rmd_dir  = rmd_dir,
-    out_file = tempfile(fileext = ".csv"),
-    pattern  = pattern,
-    exclude  = exclude
-  )
+  fresh <- .aud_scan(rmd_dir, pattern, exclude)
+  if (is.null(fresh)) stop("No Rmd files matched in ", rmd_dir, call. = FALSE)
 
   # Drop manual columns from fresh so existing values take precedence on join
   fresh_keys <- dplyr::select(fresh, "section", "citation_key", "paraphrase",
-                              "row_id")
+                              "row_id", ".legacy")
 
   merged <- dplyr::left_join(
     fresh_keys,
     dplyr::select(existing, "section", "citation_key", "paraphrase",
-                  dplyr::any_of(manual_cols), ".old_group"),
+                  dplyr::any_of(manual_cols), ".old_group", ".row"),
     by = c("section", "citation_key", "paraphrase")
   )
   # Ensure all manual columns exist (NA for new rows)
   for (col in manual_cols) {
     if (!col %in% names(merged)) merged[[col]] <- NA_character_
   }
+  used <- merged$.row[!is.na(merged$.row)]
 
+  # Existing rows with the same (section, citation_key) not yet matched
+  same_claim <- function(i) {
+    !existing$.row %in% used &
+      !is.na(existing$section) & existing$section == merged$section[i] &
+      !is.na(existing$citation_key) &
+      existing$citation_key == merged$citation_key[i]
+  }
 
-  # --- Fuzzy fallback for unmatched rows ---
-  # Rows that failed the exact join have all manual columns as NA.
-  # Try to recover manual work from existing rows with the same
+  # --- Rows written before paragraphs were joined ---
+  # An audit written from hard-wrapped Rmd by cred before 0.11.0 holds the
+  # paraphrase taken from the one line a key sat on. Match it exactly, and
+  # carry what a person decided (a human verdict with its quote and location,
+  # notes, claim_type) but not a machine verdict: that was matched against a
+  # fragment, so the row is left for crd_aud_verify_all() to match again.
+  n_migrated <- 0L
+  for (i in which(is.na(merged$.row))) {
+    hit <- which(same_claim(i) & !is.na(existing$paraphrase) &
+                   existing$paraphrase == merged$.legacy[i])
+    if (length(hit) == 0L) next
+    e <- existing[hit[1L], , drop = FALSE]
+    keep <- intersect(c("notes", "claim_type"), names(e))
+    if (!is.na(e$verified) && e$verified %in% human_reviewed) {
+      keep <- c(keep, intersect(c("verified", "quote", "page_or_section",
+                                  "candidate_quotes"), names(e)))
+    }
+    for (col in c(keep, ".old_group", ".row")) merged[[col]][i] <- e[[col]]
+    used <- c(used, e$.row)
+    n_migrated <- n_migrated + 1L
+  }
 
-  # (section, citation_key) by token similarity on the paraphrase text.
-  unmatched_idx <- which(
-    is.na(merged$verified) & is.na(merged$quote) & is.na(merged$notes)
-  )
+  # --- Fuzzy fallback for rows still unmatched ---
+  # Recover manual work from an existing row with the same
+  # (section, citation_key) by token similarity on the paraphrase text. Only
+  # rows the joins above did not match take part, and each existing row is
+  # used once, so an unreviewed row never inherits a neighbour's review.
   n_fuzzy <- 0L
-  if (length(unmatched_idx) > 0L && min_similarity < 1) {
-    # Build lookup of existing rows that have any manual work
+  if (min_similarity < 1) {
     has_manual <- !is.na(existing$verified) | !is.na(existing$quote) |
       !is.na(existing$notes)
-    existing_manual <- existing[has_manual, , drop = FALSE]
 
-    for (i in unmatched_idx) {
-      sec <- merged$section[i]
-      key <- merged$citation_key[i]
-      # Candidates: same section + citation_key in existing manual rows
-      cand <- existing_manual[
-        !is.na(existing_manual$section) & existing_manual$section == sec &
-          !is.na(existing_manual$citation_key) &
-          existing_manual$citation_key == key, ,
-        drop = FALSE
-      ]
+    for (i in which(is.na(merged$.row))) {
+      cand <- existing[has_manual & same_claim(i), , drop = FALSE]
       if (nrow(cand) == 0L) next
 
       tokens <- .paraphrase_tokens(merged$paraphrase[i])
-      best <- NA_integer_
-      if (length(tokens) > 0L) {
-        scores <- vapply(cand$paraphrase, function(p) {
-          if (is.na(p)) return(0)
-          .token_score(p, tokens)
-        }, numeric(1L))
-        if (max(scores) >= min_similarity) best <- which.max(scores)
-      }
-      # An audit written before paragraphs were joined holds the one line a
-      # key sat on, which reappears word for word inside the whole sentence.
-      if (is.na(best)) best <- .paraphrase_contained(cand$paraphrase,
-                                                     merged$paraphrase[i])
-      if (!is.na(best)) {
-        for (col in c(manual_cols, ".old_group")) {
+      if (length(tokens) == 0L) next
+
+      scores <- vapply(cand$paraphrase, function(p) {
+        if (is.na(p)) return(0)
+        .token_score(p, tokens)
+      }, numeric(1L))
+
+      best <- which.max(scores)
+      if (scores[best] >= min_similarity) {
+        for (col in c(manual_cols, ".old_group", ".row")) {
           if (col %in% names(cand)) {
             merged[[col]][i] <- cand[[col]][best]
           }
         }
+        used <- c(used, cand$.row[best])
         n_fuzzy <- n_fuzzy + 1L
       }
     }
@@ -224,12 +246,18 @@ crd_aud_upd <- function(
     max(c(0L, existing$.old_group), na.rm = TRUE)
   )
   merged$.old_group <- NULL
+  merged$.row <- NULL
+  merged$.legacy <- NULL
 
   merged <- .reorder_cols(merged)
   readr::write_csv(merged, out_file, na = "")
   n_new <- sum(is.na(merged$verified))
   parts <- paste0(nrow(merged), " rows (", n_new, " new/unverified")
   if (n_fuzzy > 0L) parts <- paste0(parts, ", ", n_fuzzy, " fuzzy-matched")
+  if (n_migrated > 0L) {
+    parts <- paste0(parts, ", ", n_migrated,
+                    " carried from paraphrases written before paragraphs were joined")
+  }
   message("Updated ", out_file, " \u2014 ", parts, ")")
   invisible(merged)
 }
@@ -898,6 +926,9 @@ crd_aud_score <- function(audit_file,
 #' not, and `"no_abstract"` when Zotero holds none. `NA` means not checked
 #' (including a key left unresolved). [crd_aud_score()] scores a `no_match`
 #' row whose abstract fits as less suspect than one whose abstract does not.
+#' The column means something only on a `no_match` row; scoring ignores it
+#' elsewhere. Each row this function changes has its `review_score` and
+#' `review_flag` cleared, so the next [crd_aud_score()] scores it afresh.
 #'
 #' Abstract matching confirms the citation is plausibly in the right domain
 #' but cannot verify a specific quote from the body of the paper. A hit means
@@ -974,6 +1005,10 @@ crd_aud_verify_abstract <- function(audit_file,
   n_no_abstract <- 0L
   n_checked_ok   <- 0L
   n_checked_fail <- 0L
+  # Rows whose verdict or abstract check this call changes; their review
+  # score no longer describes them.
+  before_v  <- audit$verified
+  before_ac <- if (check_no_match) audit$abstract_check else NULL
   # Unresolved is not "no abstract": the item may well have one, and the
   # warning above says why it was not read.
   unresolved   <- intersect(target_keys, attr(abstracts, "unresolved"))
@@ -1010,6 +1045,11 @@ crd_aud_verify_abstract <- function(audit_file,
       }
     }
   }
+
+  changed <- !.same_value(audit$verified, before_v)
+  if (check_no_match) changed <- changed | !.same_value(audit$abstract_check, before_ac)
+  if ("review_score" %in% names(audit)) audit$review_score[changed] <- NA
+  if ("review_flag" %in% names(audit)) audit$review_flag[changed] <- NA
 
   audit <- .reorder_cols(audit)
   readr::write_csv(audit, audit_file, na = "")
@@ -1152,6 +1192,11 @@ crd_aud_fmt_xlsx <- function(audit_file, out_file = NULL) {
 
 # --- internal helpers --------------------------------------------------------
 
+# Element-wise equality that treats two NAs as equal and NA vs a value as not.
+.same_value <- function(x, y) {
+  (is.na(x) & is.na(y)) | (!is.na(x) & !is.na(y) & x == y)
+}
+
 # One integer per distinct (section, paraphrase), numbered in order of first
 # appearance.
 .claim_group_ids <- function(section, paraphrase) {
@@ -1184,21 +1229,6 @@ crd_aud_fmt_xlsx <- function(audit_file, out_file = NULL) {
     taken <- c(taken, id)
   }
   out
-}
-
-
-# Index of the first `old` paraphrase found word for word inside `new`, or NA.
-# Whitespace is collapsed and a trailing period dropped on both sides, since
-# a sentence split consumes the period between sentences. An `old` under 20
-# characters is too short to identify a claim this way.
-.paraphrase_contained <- function(old, new) {
-  norm <- function(x) gsub("\\s+", " ", trimws(sub("\\.\\s*$", "", x)))
-  o <- norm(old)
-  n <- norm(new)
-  if (is.na(n)) return(NA_integer_)
-  ok <- !is.na(o) & nchar(o) >= 20L &
-    vapply(o, function(x) grepl(x, n, fixed = TRUE), logical(1L))
-  which(ok)[1L]
 }
 
 .section_name <- function(f) {

@@ -27,8 +27,10 @@ is returned whole, not as the one line the key sits on.
 \details{
 A paragraph is a run of non-blank lines. A code chunk, a horizontal rule or
 a fenced div (\code{:::}) ends one, and a heading, list item, numbered item,
-table row or blockquote line starts a new one; a heading, table row or
-fenced div is a block of its own. Each unique (paragraph, key) combination
+table row or the first line of a blockquote starts a new one; a heading,
+table row or fenced div is a block of its own, and a blockquote's lines are
+joined without their \code{>} markers. A leading YAML front matter block is
+skipped. Each unique (paragraph, key) combination
 produces one row; a key cited in two sentences of one paragraph gets both
 sentences in one paraphrase, as \code{\link[=crd_sent_ext_key]{crd_sent_ext_key()}} returns them.
 }

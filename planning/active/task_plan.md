@@ -50,8 +50,11 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
   - code chunks still split paragraphs;
   - `line_num` is the line the key sits on.
 - [x] `R/rmd.R`: an internal `.rmd_paragraphs(lines)`. It joins consecutive non-blank lines after
-  `crd_chnk_strip()` and starts a new block at a blank line or at a line opening with `#`,
-  `[-*+] `, `\d+\. `, `|` or `>`. `crd_cit_ext_rmd()` hands each paragraph to `crd_sent_ext_key()`.
+  `crd_chnk_strip()`. A blank line, a horizontal rule or `:::` ends a block. A heading, a table
+  row or `:::` is a block of its own. A list item, a numbered item or a blockquote's first line
+  starts a new block, and a blockquote's lines join without their `>` markers. A leading YAML
+  block is skipped. `crd_cit_ext_rmd()` hands each paragraph to `crd_sent_ext_key()`. (Revised
+  after the plan review, G3/G12.)
 - [x] `R/sentence.R`: docs say the input is a paragraph of prose, not a line. Add a test in
   `test-sentence.R` for a multi-sentence paragraph.
 - [x] **Migration guard (written data outlives the fix):** after the upgrade, an existing CSV built
@@ -60,7 +63,12 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
   fragment can fall under 0.4. Human reviews would then be dropped with the row.
   - Failing test in `test-audit.R`: a `verified = "yes"` row whose paraphrase is the old fragment
     survives `crd_aud_upd()` on the same Rmd once unwrapped.
-  - Fix: the fuzzy score takes the larger of the two directions (old in new, new in old).
+  - Fix, as revised (plan review G1/B1): extraction also computes the paraphrase the old
+    line-by-line code wrote (`crd_sent_ext_key()` of the key's line), and `crd_aud_upd()`
+    exact-joins on it. A row matched this way carries a human verdict with its quote, notes
+    and `claim_type`. A machine verdict is cleared so `crd_aud_verify_all()` matches the whole
+    sentence. The two-direction score was dropped: in reverse, a short old paraphrase matches
+    any sentence that holds its few words.
   - Check that the existing "completely different text" and `min_similarity` tests still hold.
 
 ## Phase 2: Batch 5b: abstract check on no_match rows (#9)
@@ -125,8 +133,24 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
   - modals for reload-with-unsaved and save-over-changed;
   - the load time is recorded at each load and save.
 
+## Plan review fixes (review-plan.md)
+
+- [x] B1: a migrated row keeps human verdicts only; machine verdict, quote and candidates cleared
+- [x] G1: old-style paraphrase exact join replaces word-for-word containment
+- [x] G2: fuzzy pass skips exact matches and uses each existing row once
+- [x] G3/G12: blockquotes joined without markers; leading YAML skipped
+- [x] G5: `crd_aud_verify_abstract()` clears the score of each row it changes
+- [x] G11: wrapped equals unwrapped; two sentences in one paragraph; two-line blockquote
+- [x] G4: merge test for `claim_group`
+- [x] G8/AC1/S1/S2: detail panel lists the group's sources with verdicts (abstract check on
+  `no_match`); `abstract_match` in the edit dropdown
+- [x] `test-matching.R`'s fixture separates its claims into paragraphs (consecutive lines are
+  one paragraph now)
+
 ## Phase 5: Docs, follow-up issue, release notes
 
+- [ ] File a follow-up issue for review G9: reload and re-apply unsaved edits, so Save over a
+  changed file has a lossless choice.
 - [ ] File the Tier 3 issue: the grouped view, batch actions and group risk flags, with #21's mockup
   and the gate decisions, naming move 2 (#59). Name it only in the `**Verified:**` paragraph or
   move 2's state cell of `planning/backlog.md`.

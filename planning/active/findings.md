@@ -76,3 +76,20 @@ Why here: one review-app module; `claim_group` also flows through `crd_aud_write
 - Two existing defects fixed in passing, both in code this phase rewrote: the detail panel warned
   on every audit with no `paraphrase_eval` column (`row$paraphrase_eval` on a tibble), and Reload
   of a deleted file would have crashed the session.
+
+## Plan review, 2026-11-28
+
+The review (`planning/active/review-plan.md`) found one blocker, B1. Five findings were confirmed
+by tests that failed first: B1, G1, G2, use-each-review-once, and G5.
+
+- **B1:** the migration carried `auto` verdicts matched against fragments.
+- **G1:** containment missed a wrapped line that runs on into the next sentence.
+- **G2:** an unreviewed row that matched exactly also took part in the fuzzy pass and inherited a
+  neighbour's `yes`. This predates the branch.
+
+The fix replaced containment with an exact join on the paraphrase the old extractor produced,
+which reproduces old output by construction.
+
+Joining paragraphs changed `test-matching.R`: its fixture wrote two claims on consecutive lines,
+which Markdown reads as one paragraph, so a key cited in both became one row. That is the
+behaviour soft-wrapped Rmd always had. The fixture now separates its paragraphs.

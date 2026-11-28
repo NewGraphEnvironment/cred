@@ -659,3 +659,144 @@ test_that("crd_aud_upd numbers groups in an audit written before claim_group exi
 
   expect_equal(res$claim_group, c(1L, 2L))
 })
+
+# --- plan review: migration and fuzzy-join fixes -----------------------------
+
+test_that("crd_aud_upd keeps a review made against a line that ran on into the next sentence", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  audit_file <- tempfile("audit_", fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, audit_file), recursive = TRUE))
+  key_line <- "hydrology across the lower basin [@smith2020SalmonHabitat]. Beaver dams were"
+  writeLines(c(
+    "# Intro {#intro}", "",
+    "Agriculture is a primary driver of degraded spawning gravel quality and altered",
+    key_line,
+    "common on the tributaries."
+  ), file.path(rmd_dir, "0100-intro.Rmd"))
+  # What the line-by-line extractor wrote before paragraphs were joined
+  old <- crd_sent_ext_key(key_line, "smith2020SalmonHabitat")
+  expect_equal(old, key_line)
+  readr::write_csv(tibble::tibble(
+    section = "intro", citation_key = "smith2020SalmonHabitat", verified = "yes",
+    notes = "checked", paraphrase = old, quote = "a passage", claim_type = NA_character_,
+    page_or_section = "12", row_id = 1L
+  ), audit_file, na = "")
+
+  res <- suppressMessages(crd_aud_upd(audit_file, rmd_dir = rmd_dir))
+
+  expect_match(res$paraphrase, "^Agriculture")
+  expect_equal(res$verified, "yes")
+  expect_equal(res$notes, "checked")
+  expect_equal(res$quote, "a passage")
+})
+
+test_that("crd_aud_upd clears a machine verdict carried from a hard-wrapped line", {
+  env <- setup_wrapped_upd_test(
+    "hydrology across the lower basin [@smith2020SalmonHabitat]."
+  )
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+  d <- readr::read_csv(env$audit_file, show_col_types = FALSE)
+  d$verified <- "auto"
+  d$notes <- "look again"
+  d$quote <- "an unrelated passage matched against the fragment"
+  d$candidate_quotes <- "[{\"rank\":1}]"
+  readr::write_csv(d, env$audit_file, na = "")
+
+  res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir))
+
+  expect_match(res$paraphrase, "^Agriculture")
+  expect_true(is.na(res$verified))
+  expect_true(is.na(res$quote))
+  expect_true(is.na(res$page_or_section))
+  expect_true(is.na(res$candidate_quotes))
+  expect_equal(res$notes, "look again")
+})
+
+test_that("crd_aud_upd does not hand one row's review to an unreviewed neighbour", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  writeLines(c("# Intro", "",
+    "Beaver dams cool small streams in summer [@jones2019].", "",
+    "Beaver dams cool small streams in winter [@jones2019]."
+  ), file.path(rmd_dir, "0100-intro.Rmd"))
+  suppressMessages(crd_aud_write(rmd_dir, out_file = out))
+  d <- readr::read_csv(out, show_col_types = FALSE)
+  d$verified[1] <- "yes"
+  d$notes[1] <- "summer only"
+  readr::write_csv(d, out, na = "")
+
+  res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir))
+
+  expect_equal(res$verified, c("yes", NA))
+  expect_equal(res$notes, c("summer only", NA))
+})
+
+test_that("crd_aud_upd uses each existing review once", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  writeLines(c("# Intro", "", "Beaver dams cool small streams in summer [@jones2019]."),
+             file.path(rmd_dir, "0100-intro.Rmd"))
+  suppressMessages(crd_aud_write(rmd_dir, out_file = out))
+  d <- readr::read_csv(out, show_col_types = FALSE)
+  d$verified <- "yes"
+  readr::write_csv(d, out, na = "")
+
+  # The sentence is reworded twice over: both could fuzzy-match the one review
+  writeLines(c("# Intro", "",
+    "Beaver dams cool small streams in late summer [@jones2019].", "",
+    "Beaver dams cool small streams in early summer [@jones2019]."
+  ), file.path(rmd_dir, "0100-intro.Rmd"))
+  res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir))
+
+  expect_equal(sum(res$verified == "yes", na.rm = TRUE), 1L)
+})
+
+test_that("crd_aud_upd gives a merged claim the number most of its rows carried", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  writeLines(c("# Intro", "",
+    "Beaver dams cool small streams in summer [@jones2019; @smith2020].", "",
+    "Beaver dams cool small streams in summer months [@doe2021x]."
+  ), file.path(rmd_dir, "0100-intro.Rmd"))
+  suppressMessages(crd_aud_write(rmd_dir, out_file = out))
+  d <- readr::read_csv(out, show_col_types = FALSE)
+  d$claim_group <- c(12L, 12L, 3L)
+  d$verified <- "yes"
+  readr::write_csv(d, out, na = "")
+
+  # The two claims become one sentence citing all three sources
+  writeLines(c("# Intro", "",
+    "Beaver dams cool small streams in summer [@jones2019; @smith2020; @doe2021x]."
+  ), file.path(rmd_dir, "0100-intro.Rmd"))
+  res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir))
+
+  expect_equal(res$claim_group, c(12L, 12L, 12L))
+  expect_type(res$claim_group, "integer")
+})
+
+test_that("crd_aud_verify_abstract clears the score of each row it changes", {
+  audit_file <- write_abstract_audit()
+  on.exit(unlink(audit_file))
+  suppressMessages(crd_aud_score(audit_file))
+  before <- readr::read_csv(audit_file, show_col_types = FALSE)
+  expect_false(anyNA(before$review_score))
+
+  suppressWarnings(suppressMessages(
+    crd_aud_verify_abstract(audit_file, zotero_dir = toy_zotero_dir(), library = "user")
+  ))
+  after <- readr::read_csv(audit_file, show_col_types = FALSE)
+  changed <- c(1L, 2L, 4L, 5L)   # three no_match rows checked, one NA row matched
+  expect_true(all(is.na(after$review_score[changed])))
+  expect_true(all(is.na(after$review_flag[changed])))
+  expect_equal(after$review_score[3], before$review_score[3])   # human row
+
+  rescored <- suppressMessages(crd_aud_score(audit_file))
+  expect_equal(rescored$review_flag[1], "no_match_abstract_ok")
+})

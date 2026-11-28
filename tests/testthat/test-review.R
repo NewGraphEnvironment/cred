@@ -154,3 +154,49 @@ test_that("Reload of a deleted CSV keeps the rows already loaded", {
     expect_equal(nrow(dat()), 5L)
   })
 })
+
+# --- plan review: the group's sources side by side (#21 Tier 2) --------------
+
+test_that(".review_group_rows lists every row of the claim from the full audit", {
+  d <- review_rows()
+  d$verified <- c("auto", "no_match", "yes", "auto", NA)
+  sib <- cred:::.review_group_rows(d[1L, ], d)
+  expect_equal(sib$row_id, c(1L, 3L))
+  expect_equal(sib$verified, c("auto", "yes"))
+  expect_null(cred:::.review_group_rows(d[4L, ], d))
+})
+
+test_that("the detail panel lists the group's sources whatever the status filter", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  d <- review_rows()
+  d$verified <- c("auto", "auto", "no_match", "auto", "auto")
+  d$abstract_check <- c(NA, NA, "fail", NA, NA)
+  readr::write_csv(d, f, na = "")
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    session$setInputs(f_status = "auto", f_key = "all", f_section = "all",
+                      hide_done = FALSE, f_paraphrase = "", f_quote = "")
+    session$setInputs(tbl_rows_selected = 1L)
+    html <- as.character(output$detail$html)
+    expect_match(html, "Group 7, 2 citations")
+    expect_match(html, "c2020xxxxx")      # the no_match sibling, hidden by the filter
+    expect_match(html, "abstract check: fail")
+  })
+})
+
+test_that("an abstract_match row keeps its status in the edit dropdown", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  d <- review_rows()
+  d$verified[1] <- "abstract_match"
+  readr::write_csv(d, f, na = "")
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    session$setInputs(f_status = "all", f_key = "all", f_section = "all",
+                      hide_done = FALSE, f_paraphrase = "", f_quote = "")
+    session$setInputs(tbl_rows_selected = 1L)
+    html <- as.character(output$detail$html)
+    expect_match(html, '<option value="abstract_match" selected>')
+  })
+})

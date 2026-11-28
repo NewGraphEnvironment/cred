@@ -36,8 +36,10 @@ crd_chnk_strip <- function(lines) {
 #'
 #' A paragraph is a run of non-blank lines. A code chunk, a horizontal rule or
 #' a fenced div (`:::`) ends one, and a heading, list item, numbered item,
-#' table row or blockquote line starts a new one; a heading, table row or
-#' fenced div is a block of its own. Each unique (paragraph, key) combination
+#' table row or the first line of a blockquote starts a new one; a heading,
+#' table row or fenced div is a block of its own, and a blockquote's lines are
+#' joined without their `>` markers. A leading YAML front matter block is
+#' skipped. Each unique (paragraph, key) combination
 #' produces one row; a key cited in two sentences of one paragraph gets both
 #' sentences in one paraphrase, as [crd_sent_ext_key()] returns them.
 #'
@@ -61,8 +63,18 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   chk::chk_whole_number(min_key_chars)
   chk::chk_gt(min_key_chars, 0L)
 
+  rows <- .cit_ext_rmd(rmd_file, min_key_chars)
+  rows$legacy_paraphrase <- NULL
+  rows
+}
+
+# crd_cit_ext_rmd() plus `legacy_paraphrase`: what the line-by-line extractor
+# before cred 0.11.0 wrote for the key, crd_sent_ext_key() of the line it sits
+# on. crd_aud_upd() joins on it so an audit written then keeps its reviews.
+.cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   lines <- readLines(rmd_file, warn = FALSE, encoding = "UTF-8")
   lines <- crd_chnk_strip(lines)
+  lines <- .yaml_strip(lines)
   paras <- .rmd_paragraphs(lines)
 
   key_pat <- "@([A-Za-z][A-Za-z0-9_:./-]+)"
@@ -80,23 +92,34 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
     if (length(keys) == 0L) next
 
     for (key in unique(keys)) {
-      first <- pos[match(key, keys)]
+      line_num <- p$line[findInterval(pos[match(key, keys)], p$offset)]
       rows[[length(rows) + 1L]] <- tibble::tibble(
-        line_num     = p$line[findInterval(first, p$offset)],
-        citation_key = key,
-        paraphrase   = crd_sent_ext_key(p$text, key)
+        line_num          = line_num,
+        citation_key      = key,
+        paraphrase        = crd_sent_ext_key(p$text, key),
+        legacy_paraphrase = crd_sent_ext_key(lines[line_num], key)
       )
     }
   }
 
   if (length(rows) == 0L) {
     return(tibble::tibble(
-      line_num     = integer(),
-      citation_key = character(),
-      paraphrase   = character()
+      line_num          = integer(),
+      citation_key      = character(),
+      paraphrase        = character(),
+      legacy_paraphrase = character()
     ))
   }
   dplyr::bind_rows(rows)
+}
+
+# Blank a leading YAML front matter block, so its fields are not read as prose.
+.yaml_strip <- function(lines) {
+  if (length(lines) < 2L || trimws(lines[1L]) != "---") return(lines)
+  end <- which(trimws(lines[-1L]) %in% c("---", "..."))[1L] + 1L
+  if (is.na(end)) return(lines)
+  lines[seq_len(end)] <- ""
+  lines
 }
 
 #' Split Rmd lines into paragraphs, joining hard-wrapped lines
@@ -110,7 +133,10 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   is_break  <- !nzchar(trimws(lines)) |
     grepl("^\\s*(-{3,}|\\*{3,}|_{3,})\\s*$", lines)
   is_alone  <- grepl("^\\s*(#|\\||:::)", lines)
-  is_start  <- is_alone | grepl("^\\s*([-*+]\\s|[0-9]+[.)]\\s|>)", lines)
+  # A blockquote starts a block at its first `>` line; later ones continue it.
+  is_quote  <- grepl("^\\s*>", lines)
+  is_start  <- is_alone | grepl("^\\s*([-*+]\\s|[0-9]+[.)]\\s)", lines) |
+    (is_quote & !c(FALSE, is_quote[-length(is_quote)]))
 
   # Assign each line a paragraph id; breaks get NA.
   id  <- rep(NA_integer_, length(lines))
@@ -127,7 +153,7 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   }
 
   lapply(split(seq_along(lines), id), function(idx) {
-    parts <- trimws(lines[idx])
+    parts <- sub("^>\\s?", "", trimws(lines[idx]))
     list(
       text   = paste(parts, collapse = " "),
       line   = idx,

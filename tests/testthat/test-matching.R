@@ -35,9 +35,12 @@ build_toy_audit <- function(rmd_lines_ch1, rmd_lines_ch2) {
   audit_file <- tempfile("audit_", fileext = ".csv")
   dir.create(rmd_dir)
 
-  writeLines(c("# Habitat {#habitat}", "", rmd_lines_ch1),
+  # Each claim is its own paragraph: lines with no blank line between them
+  # are one paragraph, and a key cited twice in one paragraph is one row.
+  as_paragraphs <- function(x) as.vector(rbind(x, ""))
+  writeLines(c("# Habitat {#habitat}", "", as_paragraphs(rmd_lines_ch1)),
              file.path(rmd_dir, "0100-habitat.Rmd"))
-  writeLines(c("# Beaver {#beaver}", "", rmd_lines_ch2),
+  writeLines(c("# Beaver {#beaver}", "", as_paragraphs(rmd_lines_ch2)),
              file.path(rmd_dir, "0200-beaver.Rmd"))
 
   suppressMessages(crd_aud_write(rmd_dir = rmd_dir, out_file = audit_file))

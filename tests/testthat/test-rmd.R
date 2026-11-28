@@ -150,3 +150,69 @@ test_that("crd_cit_ext_rmd treats a code chunk as a paragraph break", {
   expect_false(grepl("after", result$paraphrase[result$citation_key == "smith2020SalmonHabitat"]))
   expect_false(grepl("before", result$paraphrase[result$citation_key == "jones2019BeaverEcology"]))
 })
+
+test_that("hard-wrapped and one-line-per-paragraph chapters give the same audit", {
+  wrapped <- c(
+    "# Habitat", "",
+    "Agriculture is a primary driver of degraded spawning gravel",
+    "quality [@smith2020SalmonHabitat; @jones2019BeaverEcology]. Beaver",
+    "dams moderate summer temperatures in small streams",
+    "[@jones2019BeaverEcology].", "",
+    "- A list item that wraps onto",
+    "  a second line [@doe2021NoFile]"
+  )
+  flat <- c(
+    "# Habitat", "",
+    paste("Agriculture is a primary driver of degraded spawning gravel",
+          "quality [@smith2020SalmonHabitat; @jones2019BeaverEcology]. Beaver",
+          "dams moderate summer temperatures in small streams",
+          "[@jones2019BeaverEcology]."), "",
+    "- A list item that wraps onto a second line [@doe2021NoFile]"
+  )
+  dir_w <- tempfile("w_")
+  dir_f <- tempfile("f_")
+  dir.create(dir_w)
+  dir.create(dir_f)
+  on.exit(unlink(c(dir_w, dir_f), recursive = TRUE))
+  writeLines(wrapped, file.path(dir_w, "0100-habitat.Rmd"))
+  writeLines(flat, file.path(dir_f, "0100-habitat.Rmd"))
+  w <- suppressMessages(crd_aud_write(dir_w, out_file = tempfile(fileext = ".csv")))
+  f <- suppressMessages(crd_aud_write(dir_f, out_file = tempfile(fileext = ".csv")))
+  expect_equal(w, f)
+})
+
+test_that("a key cited in two sentences of one paragraph gets both, at its first line", {
+  tmp <- write_tmp_rmd(c(
+    "Beaver dams raise water tables in small valleys [@jones2019BeaverEcology].",
+    "Sediment settles behind them over several",
+    "seasons [@jones2019BeaverEcology]."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(nrow(res), 1L)
+  expect_equal(res$line_num, 1L)
+  expect_match(res$paraphrase, "^Beaver dams raise .* Sediment settles behind them over several seasons")
+})
+
+test_that("a quoted paragraph is joined without its markers", {
+  tmp <- write_tmp_rmd(c(
+    "Prose before the quote.", "",
+    "> Gravel quality declined sharply in the lower reaches",
+    "> after the road was built [@smith2020SalmonHabitat]."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$paraphrase,
+    "Gravel quality declined sharply in the lower reaches after the road was built [@smith2020SalmonHabitat].")
+  expect_equal(res$line_num, 4L)
+})
+
+test_that("YAML front matter is not read as prose", {
+  tmp <- write_tmp_rmd(c(
+    "---", "title: Habitat", "author: someone@newgraphexample.com", "---", "",
+    "Beaver dams raise water tables in small valleys [@jones2019BeaverEcology]."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$citation_key, "jones2019BeaverEcology")
+})

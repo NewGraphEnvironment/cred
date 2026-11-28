@@ -53,6 +53,9 @@ when the abstract scores at or above \code{min_score}, \code{"fail"} when it doe
 not, and \code{"no_abstract"} when Zotero holds none. \code{NA} means not checked
 (including a key left unresolved). \code{\link[=crd_aud_score]{crd_aud_score()}} scores a \code{no_match}
 row whose abstract fits as less suspect than one whose abstract does not.
+The column means something only on a \code{no_match} row; scoring ignores it
+elsewhere. Each row this function changes has its \code{review_score} and
+\code{review_flag} cleared, so the next \code{\link[=crd_aud_score]{crd_aud_score()}} scores it afresh.
 
 Abstract matching confirms the citation is plausibly in the right domain
 but cannot verify a specific quote from the body of the paper. A hit means
