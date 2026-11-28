@@ -2,17 +2,15 @@
 % Please edit documentation in R/audit.R
 \name{crd_aud_verify_abstract}
 \alias{crd_aud_verify_abstract}
-\title{queries the local Zotero database for the abstract of each cited item and
-scores it against the \code{paraphrase} using token overlap. Rows that score at
-or above \code{min_score} receive \code{verified = "abstract_match"} and the abstract
-text as their \code{quote}.}
+\title{Check audit rows against their Zotero abstracts}
 \usage{
 crd_aud_verify_abstract(
   audit_file,
   zotero_dir = "~/Zotero",
   min_score = 0.2,
   overwrite_verified = FALSE,
-  library = getOption("cred.zotero_library")
+  library = getOption("cred.zotero_library"),
+  check_no_match = TRUE
 )
 }
 \arguments{
@@ -24,18 +22,38 @@ Default \code{"~/Zotero"}.}
 \item{min_score}{\code{numeric(1)} token overlap threshold. Default \code{0.2}.}
 
 \item{overwrite_verified}{\code{logical(1)} if \code{TRUE}, reprocess existing
-\code{"abstract_match"} rows. Never overwrites human-reviewed rows
+\code{"abstract_match"} rows and re-check \code{no_match} rows that already have an
+\code{abstract_check}. Never overwrites human-reviewed rows
 (\code{yes}, \code{no}, \code{corrected}, \code{context}). Default \code{FALSE}.}
 
 \item{library}{The Zotero library citation keys resolve in, passed to
 \code{\link[=crd_zot_abstract_lookup]{crd_zot_abstract_lookup()}}; see \code{\link[=crd_zot_src_lookup]{crd_zot_src_lookup()}}. A key found in
 more than one library is warned about and left \code{NA}. Default
 \code{getOption("cred.zotero_library")}.}
+
+\item{check_no_match}{\code{logical(1)} if \code{TRUE} (default), also check
+\code{no_match} rows and write \code{abstract_check}. \code{FALSE} touches \code{NA} rows
+only, as before cred 0.11.0.}
 }
 \value{
 The updated audit data frame, invisibly. Writes to \code{audit_file}.
 }
 \description{
+For rows where \code{verified} is \code{NA} (no source file attached in Zotero),
+queries the local Zotero database for the abstract of each cited item and
+scores it against the \code{paraphrase} using token overlap. Rows that score at
+or above \code{min_score} receive \code{verified = "abstract_match"} and the abstract
+text as their \code{quote}.
+}
+\details{
+Rows where \code{verified} is \code{"no_match"} (a source file was searched and no
+passage scored above threshold) are checked against the abstract too, but
+keep their verdict: the result goes in an \code{abstract_check} column, \code{"ok"}
+when the abstract scores at or above \code{min_score}, \code{"fail"} when it does
+not, and \code{"no_abstract"} when Zotero holds none. \code{NA} means not checked
+(including a key left unresolved). \code{\link[=crd_aud_score]{crd_aud_score()}} scores a \code{no_match}
+row whose abstract fits as less suspect than one whose abstract does not.
+
 Abstract matching confirms the citation is plausibly in the right domain
 but cannot verify a specific quote from the body of the paper. A hit means
 the cited source covers the general topic of the claim; a miss does not

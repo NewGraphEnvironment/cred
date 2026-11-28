@@ -65,7 +65,7 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
 
 ## Phase 2: Batch 5b: abstract check on no_match rows (#9)
 
-- [ ] Failing tests:
+- [x] Failing tests:
   - `test-score.R`: `.score_row()` with `abstract_check` gives `ok` → 2 / `no_match_abstract_ok`,
     `fail` → 1 / `no_match_abstract_fail`, and `NA` or `no_abstract` → 1 / `no_match_found`;
     `crd_aud_score()` passes the column through and works when it is absent.
@@ -75,12 +75,12 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
     - `check_no_match = FALSE` reproduces the old behaviour;
     - human-reviewed rows are never touched;
     - `crd_aud_upd()` keeps `abstract_check`.
-- [ ] `R/audit.R`:
+- [x] `R/audit.R`:
   - `crd_aud_verify_abstract()` gains `check_no_match = TRUE`. It re-checks a row that already has a
     value only under `overwrite_verified`. An unresolved key is left `NA`.
   - `.score_row()` gains `abstract_check`; `crd_aud_score()` passes it.
   - `abstract_check` joins `.audit_col_order` and `crd_aud_upd()`'s `manual_cols`.
-- [ ] Repair the split roxygen block. `crd_aud_eval_inline`'s title is currently verify_abstract's
+- [x] Repair the split roxygen block. `crd_aud_eval_inline`'s title is currently verify_abstract's
   first line, and `crd_aud_verify_abstract`'s title starts mid-sentence ("queries the local Zotero
   database ..."). Then `devtools::document()`.
 

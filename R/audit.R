@@ -4,7 +4,7 @@
 # readable git diffs; long text and JSON columns last.
 .audit_col_order <- c(
   "section", "citation_key", "verified", "notes",
-  "review_score", "review_flag", "claim_type",
+  "review_score", "review_flag", "abstract_check", "claim_type",
   "paraphrase", "paraphrase_eval", "quote",
   "page_or_section", "candidate_quotes", "row_id"
 )
@@ -123,7 +123,7 @@ crd_aud_upd <- function(
 
   existing <- readr::read_csv(out_file, show_col_types = FALSE)
   manual_cols <- c("quote", "claim_type", "page_or_section", "verified", "notes",
-                   "candidate_quotes")
+                   "candidate_quotes", "abstract_check")
 
   fresh <- crd_aud_write(
     rmd_dir  = rmd_dir,
@@ -546,9 +546,6 @@ crd_aud_summary <- function(audit_file) {
   ))
 }
 
-#' Fill quote and verified for NA rows using Zotero abstract text
-#'
-#' For rows where `verified` is `NA` (no source file attached in Zotero),
 #' Evaluate inline R expressions in audit paraphrases
 #'
 #' Paraphrases extracted from Rmd source often contain unevaluated inline R
@@ -651,9 +648,11 @@ crd_aud_eval_inline <- function(audit_file,
 #'
 #' @section Score meanings:
 #' \describe{
-#'   \item{1}{`no_match`, or `auto` with numeric claim absent from quote}
-#'   \item{2}{`NA` (no source), abstract with numeric claim, auto with no
-#'     quote, or very weak prose overlap}
+#'   \item{1}{`no_match` whose abstract does not fit or was not checked, or
+#'     `auto` with numeric claim absent from quote}
+#'   \item{2}{`NA` (no source), `no_match` whose abstract fits
+#'     (`abstract_check = "ok"`, see [crd_aud_verify_abstract()]), abstract
+#'     with numeric claim, auto with no quote, or very weak prose overlap}
 #'   \item{3}{`abstract_match` qualitative, weak prose overlap, or no tokens}
 #'   \item{4}{`auto` numeric partial match or moderate prose overlap}
 #'   \item{5}{`auto` strong numeric + prose match}
@@ -723,12 +722,19 @@ crd_aud_score <- function(audit_file,
     return(invisible(d))
   }
 
+  abstract_check <- if ("abstract_check" %in% names(d)) {
+    as.character(d$abstract_check)
+  } else {
+    rep(NA_character_, nrow(d))
+  }
+
   for (i in which(needs_score)) {
     result <- .score_row(
-      verified     = d$verified[i],
-      paraphrase   = para_col[i],
-      quote_text   = d$quote[i],
-      ignore_years = ignore_years
+      verified       = d$verified[i],
+      paraphrase     = para_col[i],
+      quote_text     = d$quote[i],
+      ignore_years   = ignore_years,
+      abstract_check = abstract_check[i]
     )
     d$review_score[i] <- result$score
     d$review_flag[i]  <- result$flag
@@ -750,7 +756,8 @@ crd_aud_score <- function(audit_file,
 
 #' Score a single audit row
 #' @noRd
-.score_row <- function(verified, paraphrase, quote_text, ignore_years = TRUE) {
+.score_row <- function(verified, paraphrase, quote_text, ignore_years = TRUE,
+                       abstract_check = NA_character_) {
   human <- c("yes", "no", "corrected", "context")
 
   if (!is.na(verified) && verified %in% human)
@@ -759,8 +766,13 @@ crd_aud_score <- function(audit_file,
   if (is.na(verified))
     return(list(score = 2L, flag = "no_source"))
 
-  if (verified == "no_match")
+  if (verified == "no_match") {
+    if (!is.na(abstract_check) && abstract_check == "ok")
+      return(list(score = 2L, flag = "no_match_abstract_ok"))
+    if (!is.na(abstract_check) && abstract_check == "fail")
+      return(list(score = 1L, flag = "no_match_abstract_fail"))
     return(list(score = 1L, flag = "no_match_found"))
+  }
 
   if (verified == "abstract_match") {
     p_nums <- .score_claim_nums(paraphrase, ignore_years)
@@ -845,10 +857,21 @@ crd_aud_score <- function(audit_file,
 
 # ---------------------------------------------------------------------------
 
+#' Check audit rows against their Zotero abstracts
+#'
+#' For rows where `verified` is `NA` (no source file attached in Zotero),
 #' queries the local Zotero database for the abstract of each cited item and
 #' scores it against the `paraphrase` using token overlap. Rows that score at
 #' or above `min_score` receive `verified = "abstract_match"` and the abstract
 #' text as their `quote`.
+#'
+#' Rows where `verified` is `"no_match"` (a source file was searched and no
+#' passage scored above threshold) are checked against the abstract too, but
+#' keep their verdict: the result goes in an `abstract_check` column, `"ok"`
+#' when the abstract scores at or above `min_score`, `"fail"` when it does
+#' not, and `"no_abstract"` when Zotero holds none. `NA` means not checked
+#' (including a key left unresolved). [crd_aud_score()] scores a `no_match`
+#' row whose abstract fits as less suspect than one whose abstract does not.
 #'
 #' Abstract matching confirms the citation is plausibly in the right domain
 #' but cannot verify a specific quote from the body of the paper. A hit means
@@ -860,8 +883,12 @@ crd_aud_score <- function(audit_file,
 #'   Default `"~/Zotero"`.
 #' @param min_score `numeric(1)` token overlap threshold. Default `0.2`.
 #' @param overwrite_verified `logical(1)` if `TRUE`, reprocess existing
-#'   `"abstract_match"` rows. Never overwrites human-reviewed rows
+#'   `"abstract_match"` rows and re-check `no_match` rows that already have an
+#'   `abstract_check`. Never overwrites human-reviewed rows
 #'   (`yes`, `no`, `corrected`, `context`). Default `FALSE`.
+#' @param check_no_match `logical(1)` if `TRUE` (default), also check
+#'   `no_match` rows and write `abstract_check`. `FALSE` touches `NA` rows
+#'   only, as before cred 0.11.0.
 #' @param library The Zotero library citation keys resolve in, passed to
 #'   [crd_zot_abstract_lookup()]; see [crd_zot_src_lookup()]. A key found in
 #'   more than one library is warned about and left `NA`. Default
@@ -876,11 +903,13 @@ crd_aud_verify_abstract <- function(audit_file,
                                     zotero_dir        = "~/Zotero",
                                     min_score         = 0.2,
                                     overwrite_verified = FALSE,
-                                    library           = getOption("cred.zotero_library")) {
+                                    library           = getOption("cred.zotero_library"),
+                                    check_no_match    = TRUE) {
   chk::chk_file(audit_file)
   chk::chk_string(zotero_dir)
   chk::chk_number(min_score)
   chk::chk_flag(overwrite_verified)
+  chk::chk_flag(check_no_match)
 
   audit <- readr::read_csv(audit_file, show_col_types = FALSE)
 
@@ -890,12 +919,24 @@ crd_aud_verify_abstract <- function(audit_file,
     (overwrite_verified & !is.na(audit$verified) & audit$verified == "abstract_match")) &
     !(audit$verified %in% human_reviewed | is.na(audit$citation_key))
 
-  if (!any(target_rows, na.rm = TRUE)) {
-    message("No NA rows to process.")
+  nomatch_rows <- rep(FALSE, nrow(audit))
+  if (check_no_match) {
+    audit$abstract_check <- if ("abstract_check" %in% names(audit)) {
+      as.character(audit$abstract_check)
+    } else {
+      rep(NA_character_, nrow(audit))
+    }
+    nomatch_rows <- !is.na(audit$verified) & audit$verified == "no_match" &
+      !is.na(audit$citation_key) &
+      (is.na(audit$abstract_check) | overwrite_verified)
+  }
+
+  if (!any(target_rows, na.rm = TRUE) && !any(nomatch_rows)) {
+    message("No NA or no_match rows to process.")
     return(invisible(audit))
   }
 
-  target_keys <- unique(audit$citation_key[target_rows])
+  target_keys <- unique(audit$citation_key[target_rows | nomatch_rows])
   # Only "no abstract" is expected noise here; a key that matched more than
   # one item, or another library, is something the caller has to hear about.
   abstracts   <- suppressWarnings(
@@ -905,17 +946,29 @@ crd_aud_verify_abstract <- function(audit_file,
 
   n_matched    <- 0L
   n_no_abstract <- 0L
+  n_checked_ok   <- 0L
+  n_checked_fail <- 0L
   # Unresolved is not "no abstract": the item may well have one, and the
   # warning above says why it was not read.
   unresolved   <- intersect(target_keys, attr(abstracts, "unresolved"))
 
   for (key in setdiff(target_keys, unresolved)) {
     abs_row <- abstracts[abstracts$citation_key == key, , drop = FALSE]
+    key_nomatch <- which(nomatch_rows & audit$citation_key == key)
     if (nrow(abs_row) == 0L || is.na(abs_row$abstract)) {
       n_no_abstract <- n_no_abstract + 1L
+      audit$abstract_check[key_nomatch] <- "no_abstract"
       next
     }
     abstract_text <- abs_row$abstract
+
+    for (i in key_nomatch) {
+      tokens <- .paraphrase_tokens(audit$paraphrase[i])
+      if (length(tokens) == 0L) next
+      ok <- .token_score(abstract_text, tokens) >= min_score
+      audit$abstract_check[i] <- if (ok) "ok" else "fail"
+      if (ok) n_checked_ok <- n_checked_ok + 1L else n_checked_fail <- n_checked_fail + 1L
+    }
 
     row_idx <- which(target_rows & !is.na(audit$citation_key) &
                        audit$citation_key == key)
@@ -936,6 +989,10 @@ crd_aud_verify_abstract <- function(audit_file,
   readr::write_csv(audit, audit_file, na = "")
   message(
     "Abstract matching: ", n_matched, " matched, ",
+    if (check_no_match) {
+      paste0(n_checked_ok, " no_match rows fit their abstract, ",
+             n_checked_fail, " do not, ")
+    },
     n_no_abstract, " keys with no abstract in Zotero",
     if (length(unresolved) > 0L) {
       paste0(", ", length(unresolved), " keys unresolved (see warning)")

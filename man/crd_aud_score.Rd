@@ -40,9 +40,11 @@ expressions, \code{\link[=crd_aud_eval_inline]{crd_aud_eval_inline()}} is called
 \section{Score meanings}{
 
 \describe{
-\item{1}{\code{no_match}, or \code{auto} with numeric claim absent from quote}
-\item{2}{\code{NA} (no source), abstract with numeric claim, auto with no
-quote, or very weak prose overlap}
+\item{1}{\code{no_match} whose abstract does not fit or was not checked, or
+\code{auto} with numeric claim absent from quote}
+\item{2}{\code{NA} (no source), \code{no_match} whose abstract fits
+(\code{abstract_check = "ok"}, see \code{\link[=crd_aud_verify_abstract]{crd_aud_verify_abstract()}}), abstract
+with numeric claim, auto with no quote, or very weak prose overlap}
 \item{3}{\code{abstract_match} qualitative, weak prose overlap, or no tokens}
 \item{4}{\code{auto} numeric partial match or moderate prose overlap}
 \item{5}{\code{auto} strong numeric + prose match}

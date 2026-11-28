@@ -48,3 +48,10 @@ Why here: one review-app module; `claim_group` also flows through `crd_aud_write
   different order, so the negative test uses a sentence sharing 3 of 12.
 - A key cited in two sentences of one paragraph now gives one row with both sentences, as one line
   holding both always did; it used to give two rows when the sentences sat on different lines.
+
+## Phase 2: abstract check (#9), 2026-11-28
+
+- A key Zotero does not hold at all comes back from `crd_zot_abstract_lookup()` with an `NA`
+  abstract, not as unresolved, so its `no_match` rows get `abstract_check = "no_abstract"`, as the
+  existing message already counted such keys under "no abstract".
+- A paraphrase with no tokens leaves `abstract_check` `NA` (not checked), as it leaves an `NA` row.

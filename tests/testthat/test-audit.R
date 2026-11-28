@@ -467,3 +467,89 @@ test_that("crd_aud_upd does not carry a review to a sentence that only shares wo
 
   expect_true(is.na(result$verified))
 })
+
+# --- crd_aud_verify_abstract on no_match rows (#9) ---------------------------
+
+toy_zotero_dir <- function() system.file("extdata", package = "cred")
+
+write_abstract_audit <- function() {
+  audit_file <- tempfile("audit_", fileext = ".csv")
+  readr::write_csv(tibble::tibble(
+    section = "intro",
+    citation_key = c("smith2020SalmonHabitat", "smith2020SalmonHabitat",
+                     "smith2020SalmonHabitat", "nosuch2000NoAbstract", "doe2021NoFile"),
+    verified = c("no_match", "no_match", "no", "no_match", NA),
+    notes = NA_character_,
+    paraphrase = c(
+      "Spawning substrate embeddedness and stream temperature limit chinook salmon habitat quality.",
+      "The Pacific Salmon Treaty allocates harvest between Canada and the United States.",
+      "Spawning substrate embeddedness and stream temperature limit chinook salmon habitat quality.",
+      "Spawning substrate embeddedness limits chinook salmon habitat quality.",
+      "Elevated summer stream temperatures limit rearing area for juvenile chinook salmonids."
+    ),
+    quote = NA_character_, claim_type = NA_character_,
+    page_or_section = NA_character_, row_id = 1:5
+  ), audit_file, na = "")
+  audit_file
+}
+
+test_that("crd_aud_verify_abstract checks no_match rows without changing their verdict", {
+  audit_file <- write_abstract_audit()
+  on.exit(unlink(audit_file))
+
+  res <- suppressWarnings(suppressMessages(
+    crd_aud_verify_abstract(audit_file, zotero_dir = toy_zotero_dir(), library = "user")
+  ))
+
+  expect_equal(res$abstract_check, c("ok", "fail", NA, "no_abstract", NA))
+  expect_equal(res$verified, c("no_match", "no_match", "no", "no_match", "abstract_match"))
+  expect_true(all(is.na(res$quote[1:4])))
+  expect_true(all(is.na(res$page_or_section[1:4])))
+  # Written to the CSV, in its canonical place after review_flag's slot
+  d <- readr::read_csv(audit_file, show_col_types = FALSE)
+  expect_equal(d$abstract_check, res$abstract_check)
+})
+
+test_that("crd_aud_verify_abstract(check_no_match = FALSE) leaves no_match rows alone", {
+  audit_file <- write_abstract_audit()
+  on.exit(unlink(audit_file))
+
+  res <- suppressWarnings(suppressMessages(crd_aud_verify_abstract(
+    audit_file, zotero_dir = toy_zotero_dir(), library = "user", check_no_match = FALSE
+  )))
+
+  expect_false("abstract_check" %in% names(res))
+  expect_equal(res$verified[5], "abstract_match")
+})
+
+test_that("crd_aud_verify_abstract re-checks a no_match row only under overwrite_verified", {
+  audit_file <- write_abstract_audit()
+  on.exit(unlink(audit_file))
+  d <- readr::read_csv(audit_file, show_col_types = FALSE)
+  d$abstract_check <- c("fail", NA, NA, NA, NA)
+  readr::write_csv(d, audit_file, na = "")
+
+  res <- suppressWarnings(suppressMessages(
+    crd_aud_verify_abstract(audit_file, zotero_dir = toy_zotero_dir(), library = "user")
+  ))
+  expect_equal(res$abstract_check[1], "fail")
+
+  res <- suppressWarnings(suppressMessages(crd_aud_verify_abstract(
+    audit_file, zotero_dir = toy_zotero_dir(), library = "user", overwrite_verified = TRUE
+  )))
+  expect_equal(res$abstract_check[1], "ok")
+})
+
+test_that("crd_aud_upd keeps abstract_check", {
+  env <- setup_upd_test()
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+  d <- readr::read_csv(env$audit_file, show_col_types = FALSE)
+  d$verified <- "no_match"
+  d$abstract_check <- c("ok", "fail")
+  readr::write_csv(d, env$audit_file, na = "")
+
+  result <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir))
+
+  expect_equal(result$abstract_check[match(d$citation_key, result$citation_key)],
+               c("ok", "fail"))
+})
