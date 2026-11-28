@@ -18,7 +18,8 @@ crd_store_update(
   collection = NULL,
   citation_keys = NULL,
   zotero_dir = "~/Zotero",
-  library = getOption("cred.zotero_library")
+  library = getOption("cred.zotero_library"),
+  progress = rlang::is_interactive()
 )
 ```
 
@@ -49,6 +50,12 @@ crd_store_update(
   `zotero.org/groups/<groupID>`). Zotero's internal `libraryID` is not
   accepted: it differs between machines. Default
   `getOption("cred.zotero_library")`; `NULL` searches every library.
+
+- progress:
+
+  `logical(1)` show ragnar's per-file progress while ingesting. Default
+  [`rlang::is_interactive()`](https://rlang.r-lib.org/reference/is_interactive.html).
+  Each line names a file's full local path.
 
 ## Value
 

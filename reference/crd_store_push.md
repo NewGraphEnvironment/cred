@@ -20,7 +20,8 @@ crd_store_push(
   create_manifest = FALSE,
   allow_model_mismatch = FALSE,
   max_retries = 3L,
-  show_full_manifest = FALSE
+  show_full_manifest = FALSE,
+  notes = NULL
 )
 ```
 
@@ -74,6 +75,12 @@ crd_store_push(
 
   `logical(1)` print every store's manifest entry during a dry run. Use
   this only when the output can be shared safely. Default `FALSE`.
+
+- notes:
+
+  `character(1)` a free-text caveat recorded as the entry's `notes`,
+  such as what the store leaves out. Default `NULL` keeps the notes an
+  earlier push recorded; `""` replaces them with an empty note.
 
 ## Value
 

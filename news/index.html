@@ -32,9 +32,21 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/v0.9.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="cred-development-version">cred (development version)<a class="anchor" aria-label="anchor" href="#cred-development-version"></a></h2>
+<ul><li>
+<strong><code>crd_search(method = "hybrid")</code> now stops when it cannot embed the query</strong>, instead of returning BM25 rows (<a href="https://github.com/NewGraphEnvironment/cred/issues/47" class="external-link">#47</a>). The fallback warned only once per reason and store, so later degraded searches in a session returned keyword results that looked like semantic ones. The error carries the <code>cred_retrieval_error_&lt;reason&gt;</code> classes that <code>method = "vss"</code> raises. Pass <code>fallback = "bm25"</code> to keep the old behaviour, or <code>method = "bm25"</code> for keyword search outright. A script that searches with no embedding service running now errors.</li>
+<li>
+<code><a href="../reference/crd_store_build.html">crd_store_build()</a></code> and <code><a href="../reference/crd_store_update.html">crd_store_update()</a></code> show ragnar’s per-file progress again in an interactive session (<code>progress</code>, default <code><a href="https://rlang.r-lib.org/reference/is_interactive.html" class="external-link">rlang::is_interactive()</a></code>; <a href="https://github.com/NewGraphEnvironment/cred/issues/49" class="external-link">#49</a>). ragnar 0.4.0 prints each file name literally. Each line names a file’s full local path, so it stays off in scripts whose output is kept as a log.</li>
+<li>A document whose worker crashed is reported with the reason from ragnar’s own per-file report, not from its warning (<a href="https://github.com/NewGraphEnvironment/cred/issues/51" class="external-link">#51</a>).</li>
+<li>
+<code>R CMD check</code> passes with no warnings, and CI fails on a new one (<a href="https://github.com/NewGraphEnvironment/cred/issues/32" class="external-link">#32</a>, <a href="https://github.com/NewGraphEnvironment/cred/issues/38" class="external-link">#38</a>). <code>tibble</code> is now declared in <code>Imports</code>, <code>openxlsx</code> in <code>Suggests</code>, and cred depends on R &gt;= 4.1.0, which its code already needed.</li>
+<li>
+<code><a href="../reference/crd_store_push.html">crd_store_push()</a></code> takes <code>notes</code>, a free-text caveat written into the store’s manifest entry (<a href="https://github.com/NewGraphEnvironment/cred/issues/26" class="external-link">#26</a>). A later push without <code>notes</code> keeps it, so a caveat no longer has to ride in <code>built_by</code>.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.9.0" id="cred-090">cred 0.9.0<a class="anchor" aria-label="anchor" href="#cred-090"></a></h2>
 <ul><li>

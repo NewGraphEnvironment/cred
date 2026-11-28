@@ -65,7 +65,8 @@ crd_store_connect(
   Default `TRUE`. A confirmed width mismatch is an **error**; pass
   `FALSE` to open such a store anyway, which is a reasonable thing to
   want — BM25 retrieval needs no embedding and is unaffected by the
-  mismatch.
+  mismatch. Search it with `crd_search(method = "bm25")`: a default
+  hybrid search stops on it.
 
 ## Value
 
@@ -95,12 +96,12 @@ dimension stayed the same. No check in this package can detect that.
 
 A mismatch that arises *after* a successful connect — the model
 re-pulled mid-session, or `@embed` replaced on the store object — is
-outside both, and still surfaces downstream as a
-`cred_retrieval_fallback_dimension` warning from
-[`crd_search()`](https://newgraphenvironment.github.io/cred/reference/crd_search.md);
-see "Diagnosing a fallback" there. So does any mismatch on a store
-opened with `check_model = FALSE`, or one whose probe could not run. The
-two layers are complementary, not redundant
+outside both, and still surfaces downstream from
+[`crd_search()`](https://newgraphenvironment.github.io/cred/reference/crd_search.md),
+as an error by default or a `cred_retrieval_fallback_dimension` warning
+under `fallback = "bm25"`; see "Diagnosing a fallback" there. So does
+any mismatch on a store opened with `check_model = FALSE`, or one whose
+probe could not run. The two layers are complementary, not redundant
 (NewGraphEnvironment/cred#30).
 
 **The embedding check executes code recorded in the store.**

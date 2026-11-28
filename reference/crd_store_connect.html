@@ -38,7 +38,7 @@ local rebuild produces an artefact that looks perfectly healthy."><meta property
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Connect to a ragnar evidence store, pulling and verifying it if needed</h1>
-      <small class="dont-index">Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/v0.9.0/R/store.R" class="external-link"><code>R/store.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/main/R/store.R" class="external-link"><code>R/store.R</code></a></small>
       <div class="d-none name"><code>crd_store_connect.Rd</code></div>
     </div>
 
@@ -108,7 +108,8 @@ embedding service, which for an Ollama-built store is localhost. Pass
 its recorded embedder now returns, and its model label against the
 manifest. Default <code>TRUE</code>. A confirmed width mismatch is an <strong>error</strong>; pass
 <code>FALSE</code> to open such a store anyway, which is a reasonable thing to want —
-BM25 retrieval needs no embedding and is unaffected by the mismatch.</p></dd>
+BM25 retrieval needs no embedding and is unaffected by the mismatch. Search
+it with <code>crd_search(method = "bm25")</code>: a default hybrid search stops on it.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -135,8 +136,9 @@ the label being the weaker of the two.</p>
 stayed the same. No check in this package can detect that.</p>
 <p>A mismatch that arises <em>after</em> a successful connect — the model re-pulled
 mid-session, or <code>@embed</code> replaced on the store object — is outside both, and
-still surfaces downstream as a <code>cred_retrieval_fallback_dimension</code> warning
-from <code><a href="crd_search.html">crd_search()</a></code>; see "Diagnosing a fallback" there. So does any mismatch
+still surfaces downstream from <code><a href="crd_search.html">crd_search()</a></code>, as an error by default or a
+<code>cred_retrieval_fallback_dimension</code> warning under <code>fallback = "bm25"</code>; see
+"Diagnosing a fallback" there. So does any mismatch
 on a store opened with <code>check_model = FALSE</code>, or one whose probe could not
 run. The two layers are complementary, not redundant
 (NewGraphEnvironment/cred#30).</p>

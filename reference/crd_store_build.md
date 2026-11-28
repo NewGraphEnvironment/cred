@@ -14,7 +14,8 @@ crd_store_build(
   model = "nomic-embed-text",
   zotero_dir = "~/Zotero",
   overwrite = FALSE,
-  library = getOption("cred.zotero_library")
+  library = getOption("cred.zotero_library"),
+  progress = rlang::is_interactive()
 )
 ```
 
@@ -57,6 +58,12 @@ crd_store_build(
   `zotero.org/groups/<groupID>`). Zotero's internal `libraryID` is not
   accepted: it differs between machines. Default
   `getOption("cred.zotero_library")`; `NULL` searches every library.
+
+- progress:
+
+  `logical(1)` show ragnar's per-file progress while ingesting. Default
+  [`rlang::is_interactive()`](https://rlang.r-lib.org/reference/is_interactive.html).
+  Each line names a file's full local path.
 
 ## Value
 
@@ -109,9 +116,12 @@ embeddings. Both are reported. A failure of the embedding service itself
 still stops the build and leaves no store: it would cost every PDF still
 to come, silently, rather than one that is named.
 
-ragnar's own progress output is off, because it does not handle every
-file name safely. The build says what it will ingest before it starts,
-and what it ingested, read differently, split or skipped when it ends.
+The build says what it will ingest before it starts, and what it
+ingested, read differently, split or skipped when it ends. In between,
+ragnar reports each file as it is ingested when `progress = TRUE`, which
+is the default in an interactive session. Each line names the file's
+full local path, so a script that keeps its output as a log leaves it
+off.
 
 ## See also
 

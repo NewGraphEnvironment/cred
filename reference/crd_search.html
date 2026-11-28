@@ -36,7 +36,7 @@ rather than chased back through a file path."><meta property="og:image" content=
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Search a ragnar evidence store for passages supporting a claim</h1>
-      <small class="dont-index">Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/v0.9.0/R/store.R" class="external-link"><code>R/store.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/main/R/store.R" class="external-link"><code>R/store.R</code></a></small>
       <div class="d-none name"><code>crd_search.Rd</code></div>
     </div>
 
@@ -53,7 +53,8 @@ rather than chased back through a file path.</p>
 <span>  <span class="va">query</span>,</span>
 <span>  top_k <span class="op">=</span> <span class="fl">5L</span>,</span>
 <span>  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"hybrid"</span>, <span class="st">"bm25"</span>, <span class="st">"vss"</span><span class="op">)</span>,</span>
-<span>  zotero_dir <span class="op">=</span> <span class="st">"~/Zotero"</span></span>
+<span>  zotero_dir <span class="op">=</span> <span class="st">"~/Zotero"</span>,</span>
+<span>  fallback <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"error"</span>, <span class="st">"bm25"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -84,6 +85,13 @@ then adjacent chunks are merged, so the number of rows returned is neither
 <dt id="arg-zotero-dir">zotero_dir<a class="anchor" aria-label="anchor" href="#arg-zotero-dir"></a></dt>
 <dd><p><code>character(1)</code> Zotero data directory used to resolve
 citation keys. Default <code>"~/Zotero"</code>.</p></dd>
+
+
+<dt id="arg-fallback">fallback<a class="anchor" aria-label="anchor" href="#arg-fallback"></a></dt>
+<dd><p><code>character(1)</code> what <code>method = "hybrid"</code> does when the query
+cannot be embedded: <code>"error"</code> (the default) stops with a
+<code>cred_retrieval_error</code> condition; <code>"bm25"</code> returns BM25 rows with a
+<code>cred_retrieval_fallback</code> warning. Ignored for <code>"bm25"</code> and <code>"vss"</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -117,18 +125,23 @@ the request when a fallback occurred.</p></li>
 known source against one paraphrase, this searches an entire indexed corpus.</p>
 <p><code>method = "hybrid"</code> combines semantic (vector) and lexical (BM25) retrieval
 and needs a running Ollama instance to embed the query. When semantic
-retrieval fails <strong>for any reason</strong> the search falls back to BM25 with a
-warning rather than failing: lexical retrieval needs no embedding and remains
-effective for the numeric and parameter-level claims this package exists to
-check. The <code>method</code> column reports <code>"bm25"</code> when that happens, so a caller
-can always tell the search degraded.</p>
+retrieval fails, for any reason, the search <strong>stops with an error</strong> by
+default, so a keyword-only result can never be read as a semantic one. Pass
+<code>fallback = "bm25"</code> to take BM25 rows instead: lexical retrieval needs no
+embedding and remains effective for the numeric and parameter-level claims
+this package exists to check. The <code>method</code> column then reports <code>"bm25"</code>.
+<code>method = "bm25"</code> asks for keyword search outright.</p>
     </div>
     <div class="section level2">
     <h2 id="diagnosing-a-fallback">Diagnosing a fallback<a class="anchor" aria-label="anchor" href="#diagnosing-a-fallback"></a></h2>
 
 
-<p>The warning is subclassed by what went wrong, so a caller can act on the
-reason rather than grep the message. All inherit <code>cred_retrieval_fallback</code>:</p>
+<p>The condition is subclassed by what went wrong, so a caller can act on the
+reason rather than grep the message. By default it is an <strong>error</strong> of class
+<code>cred_retrieval_error_&lt;reason&gt;</code>, inheriting <code>cred_retrieval_error</code>, as
+<code>method = "vss"</code> raises. With <code>fallback = "bm25"</code> it is a <strong>warning</strong> of
+class <code>cred_retrieval_fallback_&lt;reason&gt;</code>, inheriting
+<code>cred_retrieval_fallback</code>. The reasons are the same in both:</p>
 <dl><dt><code>cred_retrieval_fallback_connection</code></dt>
 <dd><p>The embedding service could not
 be reached — start Ollama.</p></dd>
@@ -169,8 +182,10 @@ prescribes is both cheaper and the only one that sees it.</p></dd>
 reported verbatim and no remedy is prescribed.</p></dd>
 
 
-</dl><p>Each fires once per session per reason and per store, so a machine without
-Ollama does not emit the same four lines on every call.</p>
+</dl><p>The warning, under <code>fallback = "bm25"</code> only, fires once per session per
+reason and per store, so a machine without Ollama does not emit the same
+four lines on every call; after it, only the <code>method</code> column shows the
+search degraded. The error fires on every call.</p>
     </div>
 
     <div class="section level2">

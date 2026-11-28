@@ -40,7 +40,7 @@ plainly present. That failure has been observed in practice."><meta property="og
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Push a ragnar evidence store and merge it into the shared manifest</h1>
-      <small class="dont-index">Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/v0.9.0/R/store.R" class="external-link"><code>R/store.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/main/R/store.R" class="external-link"><code>R/store.R</code></a></small>
       <div class="d-none name"><code>crd_store_push.Rd</code></div>
     </div>
 
@@ -64,7 +64,8 @@ plainly present. That failure has been observed in practice.</p>
 <span>  create_manifest <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  allow_model_mismatch <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  max_retries <span class="op">=</span> <span class="fl">3L</span>,</span>
-<span>  show_full_manifest <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  show_full_manifest <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  notes <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -121,6 +122,12 @@ Default <code>3L</code>.</p></dd>
 <dd><p><code>logical(1)</code> print every store's manifest entry
 during a dry run. Use this only when the output can be shared safely.
 Default <code>FALSE</code>.</p></dd>
+
+
+<dt id="arg-notes">notes<a class="anchor" aria-label="anchor" href="#arg-notes"></a></dt>
+<dd><p><code>character(1)</code> a free-text caveat recorded as the entry's
+<code>notes</code>, such as what the store leaves out. Default <code>NULL</code> keeps the notes
+an earlier push recorded; <code>""</code> replaces them with an empty note.</p></dd>
 
 </dl></div>
     <div class="section level2">
