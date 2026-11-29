@@ -104,31 +104,31 @@ repo is waiting on #53 and #45. One rebuild of each store fills both #53 and #56
 
 **2B. Pages (#56)**, reordered and corrected by the plan review (`review-plan.md`)
 
-- [ ] Aligner first, unit-tested on strings: for each pdftools page, take a word window that
+- [x] Aligner first, unit-tested on strings: for each pdftools page, take a word window that
   begins within the page's first 30 words (past a running head) and occurs exactly once in the
   normalised document text; map it back to the raw offset; keep the longest increasing run of
   located pages; every other page NA. So `start` is the page's start to within those words
   (review blocker 3); a hit on a page's first words can read one page early, said in the
   research file and `?crd_search`.
-- [ ] pdftools fallback: starts from each page normalised on its own (as `MarkdownDocument()`
+- [x] pdftools fallback: starts from each page normalised on its own (as `MarkdownDocument()`
   normalises: line ends, trailing whitespace) plus 2, asserted equal to the stored text, NA where
   not (review blocker 2). Never `ragnar:::`.
-- [ ] Measure, as go/no-go, in `research/store-pages.md`: the aligner over ≥ 20 real Zotero PDFs
+- [x] Measure, as go/no-go, in `research/store-pages.md`: the aligner over ≥ 20 real Zotero PDFs
   (single- and two-column, reports and books), share of pages located per PDF, and a hand check
   of 10 located starts against the PDF. Rule: pages ship whatever the coverage (an unlocated page
   widens the range, it never misplaces a hit); if the median share located on markdown-read PDFs
-  is under 50 %, ask the owner before Phase 3 whether to read PDFs for chunking through pdftools.
-- [ ] `.crd_ingest_prepare()` takes a page reader (default `pdftools::pdf_text`, a seam for the
+  is under 50 %, ask the owner before Phase 3 whether to read PDFs for chunking through pdftools. **Result:** median 93.2 % (790 of 891 pages, 25 PDFs); books 92.1, 86.0, 65.4 %; hand check 10 of 10 at their page. Go.
+- [x] `.crd_ingest_prepare()` takes a page reader (default `pdftools::pdf_text`, a seam for the
   tests) and writes page rows to its own `pages-*.tsv`; `.crd_ingest_notes()` reads only
   `notes-*.tsv` (review blocker 1); pages are written on the embed-failure return too (gap 5);
   the aligner joins prepare's `baseenv()` environment (gap 6). `.crd_store_ingest()` returns
   `pages` for ingested documents only, and its mocks gain it.
-- [ ] Build and update write `cred_pages`: an update deletes rows for removed and replaced
+- [x] Build and update write `cred_pages`: an update deletes rows for removed and replaced
   documents and adds the newly ingested ones; documents an older store kept have no rows.
-- [ ] `crd_search()` adds `page` and `page_end`: the first and last PDF page the passage can lie
+- [x] `crd_search()` adds `page` and `page_end`: the first and last PDF page the passage can lie
   on, from the located starts around its `start` and `end`; NA where the document has no rows;
   the PDF page, not the printed one.
-- [ ] Tests: the aligner on reordered and running-head text; prepare with an injected page
+- [x] Tests: the aligner on reordered and running-head text; prepare with an injected page
   reader on documents long enough to chunk several times, through `ragnar_retrieve()` (#27), a
   hit on a located page reporting it and one on an unlocated page reporting a range holding it;
   the fallback starts on CRLF and trailing-whitespace text.

@@ -524,3 +524,24 @@ local_pre040_store <- function(env = parent.frame(), n_docs = 3L) {
                  attachment_key = basename(dirname(src_path)),
                  item_version = v, item_modified = "2021-01-01 00:00:00")
 }
+
+# --- Paged documents, for the page tests (#56) ------------------------------
+
+# A page reader that reads `<path>.pages`, pages split by form feeds. Base R
+# only, in baseenv(): it travels to ragnar's mirai workers inside `prepare`.
+.crd_test_pages <- eval(quote(function(path) {
+  strsplit(paste(readLines(paste0(path, ".pages"), warn = FALSE), collapse = "\n"), "\f",
+           fixed = TRUE)[[1L]]
+}), baseenv())
+
+# A document of `n` pages of test prose, each ending in a word of its own, and
+# its pages sidecar; `lost` pages are given text the document does not hold.
+.crd_test_paged_doc <- function(path, n = 4L, lost = integer()) {
+  pages <- vapply(seq_len(n), function(i) paste(.crd_test_prose(400L, i), paste0("zzzpage", letters[i])),
+                  character(1))
+  writeLines(paste(pages, collapse = "\n\n"), path)
+  side <- pages
+  side[lost] <- vapply(lost, function(i) paste(rep(paste0("absent", i), 40), collapse = " "), "")
+  writeLines(paste(side, collapse = "\f"), paste0(path, ".pages"))
+  invisible(as.integer(cumsum(c(1L, nchar(pages[-n]) + 2L))))
+}

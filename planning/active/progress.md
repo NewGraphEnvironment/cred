@@ -19,3 +19,10 @@
 - Completed 2A: `.crd_zot_identity()`; sources carry item key, library, attachment, version, dateModified; `cred_items` written by build and update (kept documents keep their ingest-time version per current parent; an older store's first update records them as now, and says so); `crd_store_check()`; `crd_search()` returns `item_key` and `library`; toy database and fixture gain `version`/`dateModified`
 - Error logged: an `on.exit()` without `add = TRUE` inside `test_that()` dropped the mocks' cleanup, so they leaked into the next file
 - Next: merge `45-wal-safe-zotero-read` in, then 2B
+
+## Phase 2B, 2026-11-29
+
+- Merged `45-wal-safe-zotero-read` in (the reviewed WAL code) before going on
+- Completed 2B: `.crd_page_starts()` (anchors in a page's first 30 words, unique in the document, longest increasing run; exact starts for the pdftools fallback after normalising as `MarkdownDocument()` does), `.crd_page_range()`; prepare writes `pages-*.tsv` (notes read only `notes-*.tsv`), also on the embed-failure return; `cred_pages` written by build and update; `crd_search()` returns `page`/`page_end`
+- Measured (`data-raw/measure_page_starts.R`, `research/store-pages.md`): go
+- Next: Phase 3

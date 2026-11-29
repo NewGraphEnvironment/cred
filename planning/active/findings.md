@@ -48,3 +48,12 @@ the aligner needs anchors unique in the document and a longest-increasing-run fi
 |-------|------------|
 | `test-zotero.R` failed only after `test-store-update.R` in one session | a new test's `on.exit()` lacked `add = TRUE`, replacing the mocks' deferred cleanup on the test frame; mocks leaked |
 | `@` on a plain list errors in a test standing in for a store | use the offline ragnar store from `local_ragnar_store()` |
+| The aligner took 61.7 s on a 355-page book | `gregexpr(perl = TRUE)` and `regmatches()` took 30 s each on 657k characters of UTF-8; stringr's `str_locate_all()` gives the same positions in 0.09 s (whole aligner 0.17 s). One `match()` for all pages also, though that was not the cost |
+| BM25 hit for `zzzpage4` landed on page 1 | ragnar's BM25 drops digits from a token, so `zzzpage4` matched every page marker; markers now use letters |
+| A mutation patched with `assignInNamespace()` did not reach a test that calls the internal by name | `load_all()` attaches a copy of every internal; patch `package:cred` too |
+
+## Page location, measured (2026-11-29)
+
+See `research/store-pages.md`: 790 of 891 pages located across 25 sampled PDFs (median 93.2 %),
+books 92.1 / 86.0 / 65.4 %, hand check 10 of 10.
+

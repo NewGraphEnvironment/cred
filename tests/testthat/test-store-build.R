@@ -511,9 +511,13 @@ local_build_mocks <- function(ingest, env = parent.frame()) {
       )
     },
     .crd_ollama_check = function(...) invisible(NULL),
-    .crd_store_ingest = function(store, paths, read = NULL, progress = NA) {
+    .crd_store_ingest = function(store, paths, read = NULL, progress = NA, ...) {
       assign("progress", progress, envir = .crd_build_seen)
-      ingest(unique(paths))
+      res <- ingest(unique(paths))
+      if (is.null(res$pages)) {
+        res$pages <- tibble::tibble(origin = character(), page = integer(), start = integer())
+      }
+      res
     },
     .env = env
   )

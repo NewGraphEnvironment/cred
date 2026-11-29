@@ -62,6 +62,14 @@ still there and unchanged.
 \item \code{chunk_id}, \code{start}, \code{end} (\code{integer}) — location within the document.
 A returned passage may be several adjacent chunks merged into one, in
 which case \code{chunk_id} is the first of them and \code{start}/\code{end} span them all.
+\item \code{page}, \code{page_end} (\code{integer}) — the first and last page of the PDF
+the passage can lie on: the page in the PDF file, counted from 1, not
+the number printed on it. Where the pages around a passage were located
+in the stored text they are its pages exactly; where one was not, the
+range widens to hold it. A passage on a page's first few words (up to
+about 30, such as a running head) can read as the page before. \code{NA} for
+a document not read from a PDF, and for a store built before cred
+recorded pages, until it is rebuilt.
 \item \code{text} (\code{character}) — the retrieved passage, verbatim.
 \item \code{score} (\code{numeric}) — retrieval metric value. Where a passage merges
 several chunks this is the best score among them: highest for \code{bm25},

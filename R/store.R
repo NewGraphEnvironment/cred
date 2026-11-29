@@ -1406,6 +1406,30 @@ crd_store_connect <- function(store,
   list(item_key = join("item_key"), library = join("library"))
 }
 
+#' The PDF pages each search hit can lie on
+#'
+#' @param con The store's DBI connection.
+#' @param origin,start,end Parallel: each hit's origin and character range.
+#' @return A `list` of `page` and `page_end`, `integer` parallel to `origin`,
+#'   `NA` where the store holds no pages for the document.
+#' @noRd
+.crd_search_pages <- function(con, origin, start, end) {
+  page <- page_end <- rep(NA_integer_, length(origin))
+  rec <- .crd_pages_read(con)
+  if (is.null(rec) || length(origin) == 0L) return(list(page = page, page_end = page_end))
+  ids <- .crd_origin_id(origin)
+  for (id in intersect(unique(ids), rec$origin_id)) {
+    r <- rec[rec$origin_id == id, , drop = FALSE]
+    starts <- rep(NA_integer_, max(r$page))
+    starts[r$page] <- r$start
+    hit <- ids == id
+    pr <- .crd_page_range(starts, start[hit], end[hit])
+    page[hit] <- pr$page
+    page_end[hit] <- pr$page_end
+  }
+  list(page = page, page_end = page_end)
+}
+
 #' Search a ragnar evidence store for passages supporting a claim
 #'
 #' Retrieves the passages most relevant to `query` and labels each with the
@@ -1510,6 +1534,14 @@ crd_store_connect <- function(store,
 #'   - `chunk_id`, `start`, `end` (`integer`) — location within the document.
 #'     A returned passage may be several adjacent chunks merged into one, in
 #'     which case `chunk_id` is the first of them and `start`/`end` span them all.
+#'   - `page`, `page_end` (`integer`) — the first and last page of the PDF
+#'     the passage can lie on: the page in the PDF file, counted from 1, not
+#'     the number printed on it. Where the pages around a passage were located
+#'     in the stored text they are its pages exactly; where one was not, the
+#'     range widens to hold it. A passage on a page's first few words (up to
+#'     about 30, such as a running head) can read as the page before. `NA` for
+#'     a document not read from a PDF, and for a store built before cred
+#'     recorded pages, until it is rebuilt.
 #'   - `text` (`character`) — the retrieved passage, verbatim.
 #'   - `score` (`numeric`) — retrieval metric value. Where a passage merges
 #'     several chunks this is the best score among them: highest for `bm25`,
@@ -1565,6 +1597,7 @@ crd_search <- function(store, query, top_k = 5L,
     return(tibble::tibble(citation_key = character(), item_key = character(),
                           library = character(), origin = character(),
                           chunk_id = integer(), start = integer(), end = integer(),
+                          page = integer(), page_end = integer(),
                           text = character(), score = numeric(),
                           metric = character(), method = character()))
   }
@@ -1577,6 +1610,9 @@ crd_search <- function(store, query, top_k = 5L,
   origin <- .crd_flat(res$origin, "character", "first", n = nrow(res))
   scored <- .crd_retrieval_score(res)
   items <- .crd_search_items(store@con, origin)
+  start <- .crd_flat(res$start, "integer", "first", n = nrow(res))
+  end <- .crd_flat(res$end, "integer", "max", n = nrow(res))
+  pages <- .crd_search_pages(store@con, origin, start, end)
 
   # `chunk_id` takes the first constituent, matching ragnar's own
   # `start = first(start)` when it merges chunks into one row.
@@ -1586,8 +1622,10 @@ crd_search <- function(store, query, top_k = 5L,
     library      = items$library,
     origin       = origin,
     chunk_id     = .crd_flat(res$chunk_id, "integer", "first", n = nrow(res)),
-    start        = .crd_flat(res$start, "integer", "first", n = nrow(res)),
-    end          = .crd_flat(res$end, "integer", "max", n = nrow(res)),
+    start        = start,
+    end          = end,
+    page         = pages$page,
+    page_end     = pages$page_end,
     text         = .crd_flat(res$text, "character", "first", n = nrow(res)),
     score        = scored$score,
     metric       = scored$metric,
@@ -1873,13 +1911,22 @@ crd_search <- function(store, query, top_k = 5L,
 #'   `NULL` for [ragnar::read_as_markdown()].
 #' @param min_chars `integer(1)` a refused part this short or shorter is
 #'   dropped rather than split again.
+#' @param pages `function(path)` returning the text of each PDF page, or
+#'   `NULL` for [pdftools::pdf_text()]. Read for the page starts
+#'   ([.crd_page_starts()]), written to a `pages-*.tsv` of the document's own
+#'   in `notes_dir`, and as the fallback reader.
 #' @return A `function(path)` returning `ragnar::MarkdownDocumentChunks`, with
 #'   an `embedding` column unless the embedding service itself failed.
 #' @noRd
-.crd_ingest_prepare <- function(embed, notes_dir, read = NULL, min_chars = 64L) {
+.crd_ingest_prepare <- function(embed, notes_dir, read = NULL, min_chars = 64L, pages = NULL) {
   if (is.null(read)) {
     read <- eval(quote(function(path) ragnar::read_as_markdown(path)), baseenv())
   }
+  if (is.null(pages)) {
+    pages <- eval(quote(function(path) pdftools::pdf_text(path)), baseenv())
+  }
+  page_starts <- .crd_page_starts
+  environment(page_starts) <- baseenv()
 
   prepare <- function(path) {
     held <- new.env(parent = emptyenv())
@@ -1904,18 +1951,35 @@ crd_search <- function(store, query, top_k = 5L,
     on.exit(options(op), add = TRUE)
 
     md <- tryCatch(read(path), error = function(e) e)
+    pdf_pages <- NULL
+    exact <- FALSE
     if (inherits(md, "error") || !nzchar(trimws(as.character(md)))) {
       why <- if (inherits(md, "error")) conditionMessage(md) else "no text"
-      txt <- tryCatch(paste(pdftools::pdf_text(path), collapse = "\n\n"),
-                      error = function(e) e)
-      if (inherits(txt, "error")) {
-        skip(paste0("markdown reader: ", why, "; pdftools: ", conditionMessage(txt)))
+      pdf_pages <- tryCatch(pages(path), error = function(e) e)
+      if (inherits(pdf_pages, "error")) {
+        skip(paste0("markdown reader: ", why, "; pdftools: ", conditionMessage(pdf_pages)))
       }
+      txt <- paste(pdf_pages, collapse = "\n\n")
       if (!nzchar(trimws(txt))) skip(paste0("no text (markdown reader: ", why, "; pdftools: no text)"))
       md <- ragnar::MarkdownDocument(txt, origin = path)
+      exact <- TRUE
       note("read_pdftools", why)
     }
     doc <- as.character(md)
+
+    # Where each PDF page starts in `doc`, to a file of the document's own
+    # (#56). Written now, before any return: a document whose chunks go back
+    # unembedded is still ingested, by ragnar's main process. A file with no
+    # pages (not a PDF) writes none, and a failure costs the pages only.
+    if (is.null(pdf_pages)) pdf_pages <- tryCatch(pages(path), error = function(e) NULL)
+    if (is.character(pdf_pages) && length(pdf_pages) > 0L) {
+      st <- tryCatch(page_starts(doc, pdf_pages, exact = exact), error = function(e) NULL)
+      if (!is.null(st)) {
+        out <- tempfile(paste0("pages-", Sys.getpid(), "-"), tmpdir = notes_dir, fileext = ".tsv")
+        cat(paste0(path, "\t", seq_along(st), "\t", ifelse(is.na(st), "NA", st), "\n"),
+            sep = "", file = out)
+      }
+    }
 
     chunks <- tryCatch(ragnar::markdown_chunk(md), error = function(e) e)
     if (inherits(chunks, "error")) skip(paste0("chunking: ", conditionMessage(chunks)))
@@ -1987,10 +2051,144 @@ crd_search <- function(store, query, top_k = 5L,
   }
 
   environment(prepare) <- list2env(
-    list(embed = embed, notes_dir = notes_dir, read = read, min_chars = as.integer(min_chars)),
+    list(embed = embed, notes_dir = notes_dir, read = read, min_chars = as.integer(min_chars),
+         pages = pages, page_starts = page_starts),
     parent = baseenv()
   )
   prepare
+}
+
+#' Where each PDF page starts in a document's stored text
+#'
+#' A store keeps a document as one text and its chunks as character ranges in
+#' it, so a page is known only if the position where it starts is recorded at
+#' ingest (#56). The markdown reader converts the whole file at once and keeps
+#' no page breaks, so each page that [pdftools::pdf_text()] reads is located
+#' in that text: a run of `window` words that begins within the page's first
+#' `lead` words (past a running head) and occurs exactly once in the whole
+#' text marks where the page starts, to within those words. Pages located out
+#' of order (a phrase repeated, a two-column page read in another order) are
+#' dropped by keeping the longest run of pages whose positions increase. A page
+#' that cannot be located is `NA`; it widens the range a search reports, and
+#' never moves a passage onto the wrong page. The first page starts at 1.
+#'
+#' With `exact = TRUE` the text is the pdftools pages themselves, joined by a
+#' blank line, as [.crd_ingest_prepare()] reads a PDF the markdown reader
+#' cannot. Each page is then normalised as [ragnar::MarkdownDocument()]
+#' normalises the whole (line breaks, trailing whitespace) and the starts are
+#' summed from those lengths, checked against the stored text; on a mismatch
+#' the pages are located as above.
+#'
+#' **Runs inside a mirai worker**, as part of `prepare`, so it calls only base
+#' R, `stringr::` and `ragnar::` and reaches nothing in cred; [.crd_ingest_prepare()] gives
+#' it a [baseenv()] environment.
+#'
+#' @param doc `character(1)` the document's stored text.
+#' @param pages `character` the text of each PDF page, in order.
+#' @param exact `logical(1)` whether `doc` is `pages` joined by a blank line.
+#' @param window,lead `integer(1)` words in an anchor, and how far into a page
+#'   an anchor may begin.
+#' @return `integer`, one start per page (1-based character position in
+#'   `doc`), `NA` for a page not located.
+#' @noRd
+.crd_page_starts <- function(doc, pages, exact = FALSE, window = 8L, lead = 30L) {
+  n <- length(pages)
+  if (n == 0L) return(integer())
+  if (exact) {
+    norm <- vapply(pages, function(p) as.character(ragnar::MarkdownDocument(p, origin = "page")),
+                   character(1L), USE.NAMES = FALSE)
+    if (identical(paste(norm, collapse = "\n\n"), doc)) {
+      return(as.integer(cumsum(c(1L, nchar(norm[-n]) + 2L))))
+    }
+  }
+  # stringr (ICU), not gregexpr(perl = TRUE): on a book's UTF-8 text the
+  # latter and regmatches() took 30 s each, where this takes a tenth of one.
+  words <- function(x) {
+    loc <- stringr::str_locate_all(x, "[\\p{L}\\p{N}]+")[[1L]]
+    list(w = tolower(stringr::str_sub(x, loc[, 1L], loc[, 2L])), at = as.integer(loc[, 1L]))
+  }
+  d <- words(doc)
+  out <- rep(NA_integer_, n)
+  out[1L] <- 1L
+  nd <- length(d$w)
+  if (nd < window) return(out)
+  gram <- function(w, from) {
+    do.call(paste, lapply(0:(window - 1L), function(i) w[from + i]))
+  }
+  starts <- seq_len(nd - window + 1L)
+  g <- gram(d$w, starts)
+  once <- !(duplicated(g) | duplicated(g, fromLast = TRUE))
+  # Every candidate window of every page, matched in one call: match() hashes
+  # its table on each call, and the document's windows number in the 100,000s.
+  cand <- lapply(seq_len(n)[-1L], function(p) {
+    pw <- words(pages[p])$w
+    if (length(pw) < window) return(NULL)
+    from <- seq_len(min(lead, length(pw) - window + 1L))
+    data.frame(page = p, from = from, gram = gram(pw, from))
+  })
+  cand <- do.call(rbind, cand)
+  if (!is.null(cand) && nrow(cand) > 0L) {
+    cand$k <- match(cand$gram, g)
+    cand <- cand[!is.na(cand$k) & once[cand$k], , drop = FALSE]
+    # The earliest window of each page that is unique in the document.
+    cand <- cand[order(cand$page, cand$from), , drop = FALSE]
+    cand <- cand[!duplicated(cand$page), , drop = FALSE]
+    out[cand$page] <- d$at[cand$k]
+  }
+  # The longest run of located pages whose starts increase; the rest are NA.
+  at <- which(!is.na(out))
+  if (length(at) > 1L) {
+    v <- out[at]
+    len <- rep(1L, length(v))
+    prev <- rep(0L, length(v))
+    for (i in seq_along(v)[-1L]) {
+      j <- which(v[seq_len(i - 1L)] < v[i])
+      if (length(j) > 0L) {
+        best <- j[which.max(len[j])]
+        len[i] <- len[best] + 1L
+        prev[i] <- best
+      }
+    }
+    keep <- integer()
+    i <- which.max(len)
+    while (i > 0L) {
+      keep <- c(i, keep)
+      i <- prev[i]
+    }
+    out[at[-keep]] <- NA_integer_
+  }
+  out
+}
+
+#' The PDF pages a passage can lie on, from where its document's pages start
+#'
+#' A passage from `start` to `end` lies on pages from the last located page
+#' that starts at or before `start`, through the page before the first
+#' located page that starts after `end` (or the last page). Where every page
+#' around it is located, that is exactly its page or pages.
+#'
+#' @param starts `integer` one start per page, in page order, `NA` where not
+#'   located (from [.crd_page_starts()]); the first page is never `NA`.
+#' @param start,end `integer`, parallel: passages' character positions.
+#' @return A `list` of `page` and `page_end`, `integer` parallel to `start`;
+#'   `NA` where `starts` is empty.
+#' @noRd
+.crd_page_range <- function(starts, start, end) {
+  if (length(starts) == 0L || is.na(starts[1L])) {
+    na <- rep(NA_integer_, length(start))
+    return(list(page = na, page_end = na))
+  }
+  pg <- which(!is.na(starts))
+  at <- starts[pg]
+  # The located page each position falls in; 0 (before the first) is page 1.
+  i_lo <- pmax(findInterval(start, at), 1L)
+  i_hi <- pmax(findInterval(end, at), 1L)
+  lo <- pg[i_lo]
+  hi <- ifelse(i_hi >= length(pg), length(starts), pg[pmin(i_hi + 1L, length(pg))] - 1L)
+  na <- is.na(start) | is.na(end)
+  lo[na] <- NA_integer_
+  hi[na] <- NA_integer_
+  list(page = as.integer(lo), page_end = as.integer(pmax(hi, lo)))
 }
 
 #' Read the notes `.crd_ingest_prepare()`'s workers wrote
@@ -2002,7 +2200,7 @@ crd_search <- function(store, query, top_k = 5L,
 #' @return A [tibble][tibble::tibble] with `origin`, `kind`, `detail`.
 #' @noRd
 .crd_ingest_notes <- function(notes_dir) {
-  files <- sort(list.files(notes_dir, pattern = "[.]tsv$", full.names = TRUE))
+  files <- sort(list.files(notes_dir, pattern = "^notes-.*[.]tsv$", full.names = TRUE))
   lines <- unlist(lapply(files, readLines, warn = FALSE, encoding = "UTF-8"), use.names = FALSE)
   if (is.null(lines)) lines <- character()
   lines <- lines[nzchar(lines)]
@@ -2011,6 +2209,26 @@ crd_search <- function(store, query, top_k = 5L,
     origin = sub("\t.*$", "", lines),
     kind = sub("\t.*$", "", rest),
     detail = sub("^[^\t]*\t", "", rest)
+  )
+}
+
+#' Read the page starts `.crd_ingest_prepare()`'s workers wrote
+#'
+#' @param notes_dir `character(1)` the directory the pages files are in.
+#' @return A [tibble][tibble::tibble] with `origin`, `page` and `start`
+#'   (`integer`, `NA` for a page not located).
+#' @noRd
+.crd_ingest_pages <- function(notes_dir) {
+  files <- sort(list.files(notes_dir, pattern = "^pages-.*[.]tsv$", full.names = TRUE))
+  lines <- unlist(lapply(files, readLines, warn = FALSE, encoding = "UTF-8"), use.names = FALSE)
+  if (is.null(lines)) lines <- character()
+  lines <- lines[nzchar(lines)]
+  start <- sub("^.*\t", "", lines)
+  rest <- sub("\t[^\t]*$", "", lines)
+  tibble::tibble(
+    origin = sub("\t[^\t]*$", "", rest),
+    page = as.integer(sub("^.*\t", "", rest)),
+    start = suppressWarnings(as.integer(ifelse(start == "NA", NA_character_, start)))
   )
 }
 
@@ -2042,15 +2260,18 @@ crd_search <- function(store, query, top_k = 5L,
 #'   ragnar 0.4.0 prints each origin literally (#49).
 #' @param build_index `logical(1)` passed to ragnar. [crd_store_update()]
 #'   passes `FALSE` and builds the index on its compacted copy instead.
+#' @param pages As in [.crd_ingest_prepare()].
 #' @return A `list`: `ingested` (paths now in the store), `skipped`
-#'   (`origin`, `reason`) and `notes` (`origin`, `kind`, `detail`: fallback
-#'   reads, split and dropped chunks).
+#'   (`origin`, `reason`), `notes` (`origin`, `kind`, `detail`: fallback
+#'   reads, split and dropped chunks) and `pages` (`origin`, `page`, `start`,
+#'   for the ingested documents only).
 #' @noRd
-.crd_store_ingest <- function(store, paths, read = NULL, progress = FALSE, build_index = TRUE) {
+.crd_store_ingest <- function(store, paths, read = NULL, progress = FALSE, build_index = TRUE,
+                              pages = NULL) {
   notes_dir <- tempfile("cred-ingest-")
   dir.create(notes_dir)
   on.exit(unlink(notes_dir, recursive = TRUE), add = TRUE)
-  prepare <- .crd_ingest_prepare(store@embed, notes_dir, read = read)
+  prepare <- .crd_ingest_prepare(store@embed, notes_dir, read = read, pages = pages)
 
   res <- withCallingHandlers(
     ragnar::ragnar_store_ingest(store, paths, prepare = prepare, progress = progress,
@@ -2081,13 +2302,15 @@ crd_search <- function(store, query, top_k = 5L,
     paste0("not ingested; ragnar reported status ",
            ifelse(is.na(row) | is.na(ing_summary$status[row]), "none", ing_summary$status[row]))
   ))
+  pages <- .crd_ingest_pages(notes_dir)
   list(
     ingested = paths[paths %in% docs],
     skipped = tibble::tibble(
       origin = c(said$origin, unsaid),
       reason = c(said$detail, unsaid_reason)
     ),
-    notes = notes[notes$kind != "skipped", , drop = FALSE]
+    notes = notes[notes$kind != "skipped", , drop = FALSE],
+    pages = pages[pages$origin %in% docs, , drop = FALSE]
   )
 }
 
@@ -2232,6 +2455,56 @@ crd_search <- function(store, query, top_k = 5L,
   out <- out[!duplicated(paste(out$origin_id, out$item_key, out$library, sep = "\r")), , drop = FALSE]
   rownames(out) <- NULL
   out
+}
+
+# The columns of `cred_pages`.
+.crd_pages_cols <- c(origin_id = "VARCHAR NOT NULL", page = "INTEGER NOT NULL", start = "INTEGER")
+
+#' Read and write where each stored document's PDF pages start
+#'
+#' `cred_pages` holds, by [.crd_origin_id()], one row per PDF page of each
+#' stored document read from a PDF: the page number and the character
+#' position in the document's stored text where it starts, `NULL` for a page
+#' that could not be located ([.crd_page_starts()]). [crd_search()] reads it
+#' for `page` and `page_end` (#56).
+#'
+#' @param con A DBI connection to the store, writable for the write.
+#' @param pages `data.frame` with `origin_id`, `page`, `start`. A write
+#'   replaces the whole record.
+#' @return `.crd_pages_read()`: a `data.frame`, or `NULL` for a store with no
+#'   record.
+#' @noRd
+.crd_pages_read <- function(con) {
+  if (!DBI::dbExistsTable(con, "cred_pages")) return(NULL)
+  DBI::dbGetQuery(con, "SELECT origin_id, page, start FROM cred_pages ORDER BY origin_id, page")
+}
+
+#' @rdname .crd_pages_read
+#' @noRd
+.crd_pages_write <- function(con, pages) {
+  pages <- data.frame(origin_id = as.character(pages$origin_id), page = as.integer(pages$page),
+                      start = as.integer(pages$start))
+  if (anyNA(pages$origin_id) || anyNA(pages$page)) {
+    stop("The page record needs an origin and a page number on every row.", call. = FALSE)
+  }
+  if (anyDuplicated(pages[c("origin_id", "page")])) {
+    stop("The page record holds each page of a document once.", call. = FALSE)
+  }
+  ddl <- paste(names(.crd_pages_cols), unname(.crd_pages_cols), collapse = ", ")
+  DBI::dbWithTransaction(con, {
+    DBI::dbExecute(con, paste0("CREATE OR REPLACE TABLE cred_pages (", ddl, ")"))
+    if (nrow(pages) > 0L) DBI::dbAppendTable(con, "cred_pages", pages)
+  })
+  invisible(pages)
+}
+
+#' The page record of an ingest's pages
+#' @param pages The `pages` of [.crd_store_ingest()].
+#' @noRd
+.crd_pages_of <- function(pages) {
+  out <- data.frame(origin_id = .crd_origin_id(pages$origin), page = as.integer(pages$page),
+                    start = as.integer(pages$start))
+  out[!duplicated(out[c("origin_id", "page")]), , drop = FALSE]
 }
 
 #' Rows of two item records as comparable strings
@@ -2555,6 +2828,14 @@ crd_store_build <- function(store_path,
     }
   )
   tryCatch(
+    .crd_pages_write(store@con, .crd_pages_of(ing$pages)),
+    error = function(e) {
+      warning("Could not record where each document's pages start in the store: ",
+              conditionMessage(e), "\n  crd_search() will return no page until a rebuild.",
+              call. = FALSE)
+    }
+  )
+  tryCatch(
     .crd_ragnar_stamp_write(store@con),
     error = function(e) {
       warning("Could not record the ragnar version in the store: ", conditionMessage(e),
@@ -2708,6 +2989,7 @@ crd_store_update <- function(store_path,
   docs <- DBI::dbGetQuery(store@con, "SELECT doc_id, origin FROM documents")
   rec <- .crd_sources_read(store@con)
   old_items <- .crd_items_read(store@con)
+  old_pages <- .crd_pages_read(store@con)
   docs$id <- .crd_origin_id(docs$origin)
   stored <- ids %in% docs$id
 
@@ -2867,7 +3149,8 @@ crd_store_update <- function(store_path,
   }
 
   ing <- list(ingested = character(), skipped = tibble::tibble(origin = character(), reason = character()),
-              notes = tibble::tibble(origin = character(), kind = character(), detail = character()))
+              notes = tibble::tibble(origin = character(), kind = character(), detail = character()),
+              pages = tibble::tibble(origin = character(), page = integer(), start = integer()))
   if (length(to_ingest) > 0L) {
     message("Ingesting ", length(to_ingest), " PDF(s) into ", store_path)
     # No index here: it is built on the compacted file.
@@ -2892,6 +3175,10 @@ crd_store_update <- function(store_path,
   }
   .crd_sources_write(store@con, final$origin_id, final$md5)
   .crd_items_write(store@con, final_items)
+  # The pages of every kept document as recorded, and of each newly read one.
+  kept_ids <- docs$id[!docs$doc_id %in% dropped]
+  kept_pages <- if (is.null(old_pages)) NULL else old_pages[old_pages$origin_id %in% kept_ids, , drop = FALSE]
+  .crd_pages_write(store@con, rbind(kept_pages, .crd_pages_of(ing$pages)))
   .crd_ragnar_stamp_write(store@con)
 
   n_chunks <- DBI::dbGetQuery(store@con, "SELECT COUNT(*) AS n FROM chunks")$n

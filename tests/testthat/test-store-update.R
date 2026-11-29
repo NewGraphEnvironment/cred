@@ -118,6 +118,9 @@ local_update_world <- function(env = parent.frame()) {
                world$paths[i])
   }
   world$ingested <- list()
+  # The page reader the ingest uses; NULL is pdftools, which reads no page of
+  # these text files.
+  world$pages <- NULL
   # The Zotero item version of each key, as the mocked resolver reports it now.
   world$version <- c(keyA = 1L, keyB = 1L, keyC = 1L)
 
@@ -130,11 +133,12 @@ local_update_world <- function(env = parent.frame()) {
                                      title = character(), reason = character()))
     },
     .crd_ollama_check = function(...) invisible(NULL),
-    .crd_store_ingest = function(store, paths, read = NULL, progress = FALSE, build_index = TRUE) {
+    .crd_store_ingest = function(store, paths, read = NULL, progress = FALSE, build_index = TRUE,
+                                 pages = NULL) {
       world$ingested[[length(world$ingested) + 1L]] <- paths
       world$progress <- c(world$progress, progress)
       real_ingest(store, paths, read = .crd_test_read_text, progress = progress,
-                  build_index = build_index)
+                  build_index = build_index, pages = world$pages)
     },
     .env = env
   )
@@ -789,4 +793,43 @@ test_that("a search names the item and library each hit's document belongs to", 
   expect_true(all(hit$item_key == "ITEM_keyB" & hit$library == "user"))
   empty <- crd_search(store, "zzzqqqnothingmatches", method = "bm25", zotero_dir = world$root)
   expect_identical(names(empty), names(res))
+})
+
+# --- Where each PDF page starts (#56) ----------------------------------------
+
+test_that("a search names the pages a passage lies on, and a range where a page was not located", {
+  world <- local_update_world()
+  doc <- world$paths["keyA"]
+  starts <- .crd_test_paged_doc(doc, n = 4L, lost = 3L)
+  world$pages <- .crd_test_pages
+  path <- build(world, "keyA")
+  store <- ragnar::ragnar_store_connect(path, read_only = TRUE)
+  on.exit(DBI::dbDisconnect(store@con, shutdown = TRUE), add = TRUE)
+  # Through ragnar_retrieve(), which merges neighbouring chunks into list cells (#27).
+  res <- crd_search(store, "zzzpagea zzzpageb zzzpagec zzzpaged culvert", top_k = 10L,
+                    zotero_dir = world$root)
+  expect_gt(nrow(res), 1L)
+  true_page <- function(q) findInterval(q, starts)
+  for (i in seq_len(nrow(res))) {
+    expect_lte(res$page[i], true_page(res$start[i]))
+    expect_gte(res$page_end[i], true_page(res$end[i]))
+  }
+  # Page 3 was not located, so a passage starting on it reads from page 2.
+  on3 <- true_page(res$start) == 3L
+  expect_true(all(res$page[on3] == 2L))
+  # A passage on the last page, which is located, is on that page exactly: the
+  # BM25 hit for its own word is on it.
+  last <- crd_search(store, "zzzpaged", top_k = 1L, zotero_dir = world$root)
+  on4 <- last[last$start >= starts[4], ]
+  expect_gt(nrow(on4), 0L)
+  expect_true(all(on4$page == 4L & on4$page_end == 4L))
+
+  # An update that replaces the document records its pages again; one that keeps it keeps them.
+  cat("zzzrevised\n", file = doc, append = TRUE)
+  update(path, c("keyA", "keyB"))
+  con <- DBI::dbConnect(duckdb::duckdb(), path, read_only = TRUE)
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  pg <- .crd_pages_read(con)
+  expect_identical(unique(pg$origin_id), .crd_origin_id(unname(doc)))
+  expect_identical(pg$page, 1:4)
 })
