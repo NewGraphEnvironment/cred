@@ -69,7 +69,9 @@
 #'   keeps writing. Default `3L`.
 #' @return `character(1)` the path of the copied `zotero.sqlite`. Remove
 #'   `dirname()` of it when done. Stops with a `cred_zot_snapshot_unstable`
-#'   error when the database changed during every attempt.
+#'   error when the database changed during every attempt, and with a
+#'   `cred_zot_snapshot_copy` error when the copy itself failed (a full disk,
+#'   a file it cannot read).
 #' @export
 #' @examples
 #' toy <- system.file("extdata", package = "cred")
@@ -103,8 +105,26 @@ crd_zot_snapshot <- function(zotero_dir = "~/Zotero",
   for (i in seq_len(tries)) {
     before <- state()
     from <- pair[file.exists(pair)]
-    ok <- .crd_zot_copy_files(from, dest)
-    if (ok && identical(state(), before)) {
+    why <- character()
+    ok <- withCallingHandlers(
+      .crd_zot_copy_files(from, dest),
+      warning = function(w) {
+        why <<- c(why, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    changed <- !identical(state(), before)
+    # Files that held still and a copy that failed is the copy's fault (a full
+    # disk, a permission), which waiting for Zotero cannot fix.
+    if (!ok && !changed) {
+      rlang::abort(
+        paste0("Could not copy zotero.sqlite", if (length(from) > 1L) " and its log",
+               " to ", dest, ".",
+               if (length(why)) paste0("\n  ", paste(unique(why), collapse = "\n  "))),
+        class = "cred_zot_snapshot_copy"
+      )
+    }
+    if (ok && !changed) {
       stable <- TRUE
       break
     }

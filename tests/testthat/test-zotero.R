@@ -515,3 +515,24 @@ test_that("a snapshot the caller took is theirs: reading from it never removes i
   }
   expect_true(file.exists(snap))
 })
+
+test_that("a copy that fails while the files hold still is a copy error, not Zotero writing", {
+  dir <- zot_wal(zot_fixture())
+  n <- 0L
+  local_mocked_bindings(.crd_zot_copy_files = function(from, to_dir) {
+    n <<- n + 1L
+    warning("No space left on device")
+    FALSE
+  })
+  dest <- file.path(withr::local_tempdir(), "snap")
+  err <- expect_error(crd_zot_snapshot(dir, dest = dest), class = "cred_zot_snapshot_copy")
+  expect_match(conditionMessage(err), "No space left on device", fixed = TRUE)
+  expect_false(inherits(err, "cred_zot_snapshot_unstable"))
+  expect_identical(n, 1L)
+  expect_false(file.exists(dest))
+  # A search does not take a disk fault for Zotero writing: it stops.
+  expect_error(
+    .crd_zot_key_from_path(file.path(dir, "storage", "ATT00301", "wal_synced.pdf"), zotero_dir = dir),
+    class = "cred_zot_snapshot_copy"
+  )
+})

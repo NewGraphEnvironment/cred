@@ -23,7 +23,9 @@ keeps writing. Default \code{3L}.}
 \value{
 \code{character(1)} the path of the copied \code{zotero.sqlite}. Remove
 \code{dirname()} of it when done. Stops with a \code{cred_zot_snapshot_unstable}
-error when the database changed during every attempt.
+error when the database changed during every attempt, and with a
+\code{cred_zot_snapshot_copy} error when the copy itself failed (a full disk,
+a file it cannot read).
 }
 \description{
 Zotero 10 keeps \code{zotero.sqlite} in write-ahead-log (WAL) mode: a commit goes
