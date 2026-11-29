@@ -1,4 +1,4 @@
-# cred (development version)
+# cred 0.11.0
 
 * **`crd_cit_ext_rmd()` joins each paragraph's lines before taking a key's sentence**, so Rmd
   hard-wrapped at a fixed width gives whole sentences instead of the one line a key sits on
