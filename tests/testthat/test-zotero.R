@@ -513,3 +513,75 @@ test_that("a collection's sources carry each member's identity, one per PDF", {
   expect_identical(sort(src$attachment_key[src$citation_key == "bottoms2023Critical"]),
                    c("ATT00131", "ATT00132"))
 })
+
+test_that("a search's citation keys fall back to the last checkpoint while Zotero keeps writing", {
+  dir <- zot_wal(zot_fixture())
+  local_mocked_bindings(crd_zot_snapshot = function(...) {
+    rlang::abort("unstable", class = "cred_zot_snapshot_unstable")
+  })
+  paths <- c(zot_att_path(dir, 111, "hagen_central.pdf"),
+             file.path(dir, "storage", "ATT00301", "wal_synced.pdf"))
+  expect_warning(keys <- .crd_zot_key_from_path(paths, zotero_dir = dir),
+                 class = "cred_zot_snapshot_fallback")
+  # The checkpointed key is named; the one only in the log is not.
+  expect_identical(keys, c("hagen2019Trend", NA))
+  # A lookup, unlike a search, refuses rather than read a stale library.
+  expect_error(crd_zot_src_lookup("wal2026Synced", zotero_dir = dir, library = "Central"),
+               class = "cred_zot_snapshot_unstable")
+})
+
+test_that("a snapshot the caller took is theirs: reading from it never removes it", {
+  dir <- zot_wal(zot_fixture())
+  snap <- crd_zot_snapshot(dir)
+  on.exit(unlink(dirname(snap), recursive = TRUE), add = TRUE)
+  # A snapshot used as a Zotero data directory, twice: the second read needs it still there.
+  for (i in 1:2) {
+    abs <- crd_zot_abstract_lookup("wal2026Synced", zotero_dir = dirname(snap), library = "Central")
+    expect_identical(abs$abstract, "Synced abstract.")
+  }
+  expect_true(file.exists(snap))
+})
+
+test_that("a copy that fails while the files hold still is a copy error, not Zotero writing", {
+  dir <- zot_wal(zot_fixture())
+  n <- 0L
+  local_mocked_bindings(.crd_zot_copy_files = function(from, to_dir) {
+    n <<- n + 1L
+    warning("No space left on device")
+    FALSE
+  })
+  dest <- file.path(withr::local_tempdir(), "snap")
+  err <- expect_error(crd_zot_snapshot(dir, dest = dest), class = "cred_zot_snapshot_copy")
+  expect_match(conditionMessage(err), "No space left on device", fixed = TRUE)
+  expect_false(inherits(err, "cred_zot_snapshot_unstable"))
+  expect_identical(n, 1L)
+  expect_false(file.exists(dest))
+  # A search does not take a disk fault for Zotero writing: it stops.
+  expect_error(
+    .crd_zot_key_from_path(file.path(dir, "storage", "ATT00301", "wal_synced.pdf"), zotero_dir = dir),
+    class = "cred_zot_snapshot_copy"
+  )
+})
+
+test_that("a read-only database is copied writable, so its log can be folded in", {
+  dir <- zot_wal(zot_fixture())
+  db <- file.path(dir, c("zotero.sqlite", "zotero.sqlite-wal"))
+  Sys.chmod(db, "0444")
+  withr::defer(Sys.chmod(db, "0644"))
+  res <- crd_zot_src_lookup("wal2026Synced", zotero_dir = dir, library = "Central")
+  expect_identical(src_file(res, "wal2026Synced"), "wal_synced.pdf")
+})
+
+test_that("a log that cannot be folded in stops with its own class and cause", {
+  dir <- zot_wal(zot_fixture())
+  # A copy left read-only: the checkpoint cannot write it.
+  local_mocked_bindings(.crd_zot_copy_files = function(from, to_dir) {
+    ok <- all(file.copy(from, to_dir, overwrite = TRUE))
+    Sys.chmod(file.path(to_dir, basename(from)), "0444")
+    ok
+  })
+  dest <- file.path(withr::local_tempdir(), "snap")
+  err <- expect_error(crd_zot_snapshot(dir, dest = dest), class = "cred_zot_snapshot_fold")
+  expect_match(conditionMessage(err), "Could not fold")
+  expect_false(file.exists(dest))
+})

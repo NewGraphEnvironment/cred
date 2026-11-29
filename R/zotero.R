@@ -4,9 +4,14 @@
 .crd_zot_pdf  <- "application/pdf"
 .crd_zot_docx <- "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
-# A snapshot directory's name starts with this, so `.crd_zot_disconnect()`
-# removes only a copy `.crd_zot_connect()` made.
+# The default name of a snapshot directory.
 .crd_zot_snapshot_prefix <- "cred-zotero-snapshot-"
+
+# The snapshot files `.crd_zot_connect()` made and `.crd_zot_disconnect()` has
+# not yet removed, by path. Ownership is recorded here, not read from a path:
+# a snapshot a caller took with crd_zot_snapshot() has the same name and place,
+# and is the caller's to remove.
+.crd_zot_owned <- new.env(parent = emptyenv())
 
 #' The path of `zotero.sqlite` in a Zotero data directory, which must exist
 #' @noRd
@@ -31,7 +36,8 @@
 #' Copy files, one call per snapshot attempt (a seam for the tests)
 #' @noRd
 .crd_zot_copy_files <- function(from, to_dir) {
-  all(file.copy(from, to_dir, overwrite = TRUE, copy.date = TRUE))
+  # Not the source's mode: the copy is cred's, and folding the log writes it.
+  all(file.copy(from, to_dir, overwrite = TRUE, copy.mode = FALSE, copy.date = TRUE))
 }
 
 #' Take a consistent copy of a live Zotero database
@@ -64,7 +70,9 @@
 #'   keeps writing. Default `3L`.
 #' @return `character(1)` the path of the copied `zotero.sqlite`. Remove
 #'   `dirname()` of it when done. Stops with a `cred_zot_snapshot_unstable`
-#'   error when the database changed during every attempt.
+#'   error when the database changed during every attempt, and with a
+#'   `cred_zot_snapshot_copy` error when the copy itself failed (a full disk,
+#'   a file it cannot read).
 #' @export
 #' @examples
 #' toy <- system.file("extdata", package = "cred")
@@ -98,8 +106,26 @@ crd_zot_snapshot <- function(zotero_dir = "~/Zotero",
   for (i in seq_len(tries)) {
     before <- state()
     from <- pair[file.exists(pair)]
-    ok <- .crd_zot_copy_files(from, dest)
-    if (ok && identical(state(), before)) {
+    why <- character()
+    ok <- withCallingHandlers(
+      .crd_zot_copy_files(from, dest),
+      warning = function(w) {
+        why <<- c(why, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    changed <- !identical(state(), before)
+    # Files that held still and a copy that failed is the copy's fault (a full
+    # disk, a permission), which waiting for Zotero cannot fix.
+    if (!ok && !changed) {
+      rlang::abort(
+        paste0("Could not copy zotero.sqlite", if (length(from) > 1L) " and its log",
+               " to ", dest, ".",
+               if (length(why)) paste0("\n  ", paste(unique(why), collapse = "\n  "))),
+        class = "cred_zot_snapshot_copy"
+      )
+    }
+    if (ok && !changed) {
       stable <- TRUE
       break
     }
@@ -118,11 +144,16 @@ crd_zot_snapshot <- function(zotero_dir = "~/Zotero",
   # Fold the log into the copy and leave it in rollback-journal mode, so the
   # copy is one self-contained file any reader, immutable or not, sees whole.
   con <- RSQLite::dbConnect(RSQLite::SQLite(), copy)
-  RSQLite::dbGetQuery(con, "PRAGMA wal_checkpoint(TRUNCATE)")
-  mode <- RSQLite::dbGetQuery(con, "PRAGMA journal_mode = DELETE")[[1L]]
-  RSQLite::dbDisconnect(con)
-  if (!identical(tolower(mode), "delete") || file.exists(paste0(copy, "-wal"))) {
-    stop("Could not fold the write-ahead log into the copy of zotero.sqlite.", call. = FALSE)
+  mode <- tryCatch({
+    RSQLite::dbGetQuery(con, "PRAGMA wal_checkpoint(TRUNCATE)")
+    RSQLite::dbGetQuery(con, "PRAGMA journal_mode = DELETE")[[1L]]
+  }, error = function(e) e, finally = RSQLite::dbDisconnect(con))
+  why <- if (inherits(mode, "error")) conditionMessage(mode) else
+    if (!identical(tolower(mode), "delete")) paste0("journal mode stayed ", mode) else
+      if (file.exists(paste0(copy, "-wal"))) "a log was left beside the copy"
+  if (!is.null(why)) {
+    rlang::abort(paste0("Could not fold the write-ahead log into the copy of zotero.sqlite: ", why),
+                 class = "cred_zot_snapshot_fold")
   }
   done <- TRUE
   copy
@@ -141,7 +172,10 @@ crd_zot_snapshot <- function(zotero_dir = "~/Zotero",
 #' @noRd
 .crd_zot_connect <- function(zotero_dir) {
   db_path <- .crd_zot_db_path(zotero_dir)
-  if (.crd_zot_has_wal(db_path)) db_path <- crd_zot_snapshot(zotero_dir)
+  if (.crd_zot_has_wal(db_path)) {
+    db_path <- crd_zot_snapshot(zotero_dir)
+    assign(db_path, TRUE, envir = .crd_zot_owned)
+  }
   RSQLite::dbConnect(RSQLite::SQLite(), paste0("file:", db_path, "?mode=ro&immutable=1"))
 }
 
@@ -153,11 +187,9 @@ crd_zot_snapshot <- function(zotero_dir = "~/Zotero",
 .crd_zot_disconnect <- function(con) {
   path <- sub("[?].*$", "", sub("^file:", "", con@dbname))
   RSQLite::dbDisconnect(con)
-  dir <- dirname(path)
-  if (startsWith(basename(dir), .crd_zot_snapshot_prefix) &&
-      identical(normalizePath(dirname(dir), mustWork = FALSE),
-                normalizePath(tempdir(), mustWork = FALSE))) {
-    unlink(dir, recursive = TRUE)
+  if (exists(path, envir = .crd_zot_owned, inherits = FALSE)) {
+    rm(list = path, envir = .crd_zot_owned)
+    unlink(dirname(path), recursive = TRUE)
   }
   invisible(NULL)
 }
@@ -623,7 +655,14 @@ crd_zot_abstract_lookup <- function(citation_keys, zotero_dir = "~/Zotero",
   if (!file.exists(db_path)) return(out)
 
   keys <- unique(att_keys[valid])
-  con <- .crd_zot_connect(zotero_dir)
+  # A search should not fail because Zotero is writing: the last checkpoint
+  # names every key but those added since, and the warning says so.
+  con <- tryCatch(.crd_zot_connect(zotero_dir), cred_zot_snapshot_unstable = function(e) {
+    rlang::warn(paste0("Zotero was writing to its database throughout the copy, so citation ",
+                       "keys are read from its last checkpoint; a key added since then reads NA."),
+                class = "cred_zot_snapshot_fallback")
+    RSQLite::dbConnect(RSQLite::SQLite(), paste0("file:", db_path, "?mode=ro&immutable=1"))
+  })
   on.exit(.crd_zot_disconnect(con), add = TRUE)
 
   sql <- sprintf("
