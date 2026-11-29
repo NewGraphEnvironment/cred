@@ -25,7 +25,7 @@ counts them): run `/backlog-sweep` again, the backlog is not finished.
 | move | umbrella | batches | state | lane | waits on | model |
 |---|---|---|---|---|---|---|
 | - [x] 1 | #58 | 1, 2, 3, 4: check clean, ingest reporting, push manifest, search fallback (7 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/62 | A | — | sonnet |
-| - [ ] 2 | #59 | 5, 6: audit match accuracy, review app grouping (4 issues) | open | B | 1 | opus |
+| - [x] 2 | #59 | 5, 6: audit match accuracy, review app grouping (4 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/66 | B | 1 | opus |
 | - [ ] 3 | #60 | 7, 8: store document identity and page, WAL-safe Zotero read (3 issues) | open | A | 1 | fable then opus |
 | - [ ] 4 | #61 | 9, 10: docs, pre-commit hook (3 issues) | open | B | 2, 3 | sonnet |
 
@@ -88,7 +88,7 @@ return BM25 rows silently. The gate picks one of the issue's three options.
 
 ### 5. Audit match accuracy
 
-- [ ] Carried by move 2, #59
+- [x] Carried by move 2, #59 (merged in https://github.com/NewGraphEnvironment/cred/pull/66)
 
 **Touches:** `R/rmd.R`, `R/sentence.R`, `R/audit.R`, `tests/testthat/test-rmd.R`, `tests/testthat/test-sentence.R`, `tests/testthat/test-score.R`
 
@@ -99,7 +99,7 @@ match unrelated passages; unwrap paragraphs before splitting sentences, and cons
 
 ### 6. Review app grouping
 
-- [ ] Carried by move 2, #59
+- [x] Carried by move 2, #59 (merged in https://github.com/NewGraphEnvironment/cred/pull/66)
 
 **Touches:** `R/review.R`, `R/audit.R`, `tests/testthat/test-audit.R`
 
