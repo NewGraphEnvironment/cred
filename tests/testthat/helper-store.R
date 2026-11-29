@@ -537,7 +537,7 @@ local_pre040_store <- function(env = parent.frame(), n_docs = 3L) {
 # A document of `n` pages of test prose, each ending in a word of its own, and
 # its pages sidecar; `lost` pages are given text the document does not hold.
 .crd_test_paged_doc <- function(path, n = 4L, lost = integer()) {
-  pages <- vapply(seq_len(n), function(i) paste(.crd_test_prose(400L, i), paste0("zzzpage", letters[i])),
+  pages <- vapply(seq_len(n), function(i) paste(.crd_test_prose(400L, i), paste0("qq", letters[i], "zz")),
                   character(1))
   writeLines(paste(pages, collapse = "\n\n"), path)
   side <- pages

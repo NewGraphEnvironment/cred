@@ -117,7 +117,7 @@ repo is waiting on #53 and #45. One rebuild of each store fills both #53 and #56
   (single- and two-column, reports and books), share of pages located per PDF, and a hand check
   of 10 located starts against the PDF. Rule: pages ship whatever the coverage (an unlocated page
   widens the range, it never misplaces a hit); if the median share located on markdown-read PDFs
-  is under 50 %, ask the owner before Phase 3 whether to read PDFs for chunking through pdftools. **Result:** median 93.2 % (790 of 891 pages, 25 PDFs); books 92.1, 86.0, 65.4 %; hand check 10 of 10 at their page. Go.
+  is under 50 %, ask the owner before Phase 3 whether to read PDFs for chunking through pdftools. **Result:** median 93.2 % (790 of 891 pages, 25 PDFs); books 92.1, 86.0, 65.4 %; hand check 10 of 10 at their page. Go. Re-measured after code-check round 2 added the start check: 82.4 % (734 of 891), median 82.7 %; books 89.3, 62.6, 60.9 %; hand check 10 of 10. Still go.
 - [x] `.crd_ingest_prepare()` takes a page reader (default `pdftools::pdf_text`, a seam for the
   tests) and writes page rows to its own `pages-*.tsv`; `.crd_ingest_notes()` reads only
   `notes-*.tsv` (review blocker 1); pages are written on the embed-failure return too (gap 5);

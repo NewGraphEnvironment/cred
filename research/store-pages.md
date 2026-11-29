@@ -24,38 +24,50 @@ are summed from each page normalised on its own, then checked against the stored
 For each page pdftools reads, an 8-word window that begins within the page's first 30 words and
 occurs exactly once in the document marks where the page starts. The first 30 words allow for a
 running head, which repeats on every page and so never anchors one alone; a window that runs from
-inside the head into the page's own words does. Pages located out of order (a phrase repeated, a
-two-column page read in another order) are dropped by keeping the longest increasing run. A page
-not located is `NA`: the range a search reports widens to hold it, and no passage is put on the
-wrong page. The residual error is a passage on a page's first few words (at most 30, usually a
-running head or page number), which can read as the page before.
+inside the head into the page's own words does. Pages located out of order (a phrase repeated)
+are dropped by keeping the longest increasing run.
+
+**Each start is then checked against the stored text.** Words are counted in pdftools' order,
+and pdftools prints a two-column page line by line, left and right side by side, where the
+markdown reader writes the left column and then the right. When a page's left-column lines hold
+fewer than 8 words, every early window crosses the gutter and matches nothing, and the first
+unique window is at the top of the right column: "within 30 words" by pdftools, a whole column
+into the page in the stored text, and still in order, so the increasing run keeps it
+(code-check round 2, reproduced on synthetic two-column pages: every start 906 characters late).
+So each page's last words are located the same way (a window ending within its last 30 words),
+and a start is kept only where it follows the previous page's located end within 30 words of
+the stored text; a page too short to anchor (a figure, a blank page) is walked past, its words
+allowed for.
+
+A page not located is `NA`, and widens the range a search reports. The only words a search can
+put on the wrong page are the few between one page's located end and the next page's located
+start (at most 30: a footer, a page number, a running head), which read as the earlier page.
 
 ## How often it works
 
-**Markdown-read PDFs, a sample of 25** (891 pages, 5 to 88 pages each): 790 pages located, 88.7%.
-Median share per PDF 93.2%; lowest 50% (an 8-page PDF), then 72.7%. No sampled PDF fell back
-to pdftools.
+**Markdown-read PDFs, a sample of 25** (891 pages, 5 to 88 pages each): 734 pages located,
+82.4%. Median share per PDF 82.7%; lowest 36.4% (an 11-page PDF) and 37.5% (8 pages), then
+64.3%. No sampled PDF fell back to pdftools. Before the check above, the same sample located
+790 (88.7%): the 56 pages the check drops are starts it could not vouch for.
 
-**Books:** 92.1% of 355 pages, 86.0% of 486, 65.4% of 599.
+**Books:** 89.3% of 355 pages, 62.6% of 486, 60.9% of 599 (before the check: 92.1, 86.0, 65.4).
 
-The plan's go/no-go was a median share over 50% on markdown-read PDFs; 93.2% passed it, so
+The plan's go/no-go was a median share over 50% on markdown-read PDFs; 82.7% passed it, so
 PDFs are still chunked from the markdown reader's text and pages are located in it.
 
 **Hand check**, 10 located starts in the 355-page book, sampled with seed 2. A start was taken as
-right when the stored text just before it is the end of the previous PDF page. Nine showed page
-p-1's last six words within 4 to 12 words before the start (the running head and page number
-between). The tenth, page 289, follows a page ending in a table, which markitdown wrote as a
-markdown table and pdftools as letter-spaced text, so the six-word probe could not match. Read by
-eye, the stored text just before its start is that table's last row and the page number of p-1.
-Ten of ten at their page.
+right when the stored text just before it is the end of the previous PDF page. All ten showed
+page p-1's last six words within 4 to 18 words before the start (the running head and page
+number between). An earlier sample, before the check, found nine so and the tenth after a page
+ending in a table that markitdown and pdftools wrote differently, its start right by eye.
 
 **A real store**, built on 2026-11-29 from four PDFs of one group library (66 pages) with the
-markdown reader and Ollama: 45 pages located (68 %). Nine search hits were checked by finding
+markdown reader and Ollama: 43 pages located (65 %). Nine search hits were checked by finding
 the page that holds each hit's own early words in the pdftools text: all nine lay inside their
 `page` to `page_end`, and in all nine `page` was that page. `crd_store_check()` read all four
 documents `ok`.
 
-**Cost:** 0.17 s to locate 355 pages in a 657,000-character document. The first version
+**Cost:** 0.23 s to locate 355 pages (start and end windows) in a 657,000-character document. The first version
 tokenised with `gregexpr(perl = TRUE)` and `regmatches()`, which took 30 s each on that text;
 stringr's ICU regex gives the same positions (checked on the first 60,000 characters) in 0.09 s.
 `prepare` reads each PDF with pdftools as well as the markdown reader to get its pages.

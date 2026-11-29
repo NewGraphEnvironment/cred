@@ -800,13 +800,13 @@ test_that("a search names the item and library each hit's document belongs to", 
 test_that("a search names the pages a passage lies on, and a range where a page was not located", {
   world <- local_update_world()
   doc <- world$paths["keyA"]
-  starts <- .crd_test_paged_doc(doc, n = 4L, lost = 3L)
+  starts <- .crd_test_paged_doc(doc, n = 5L, lost = 3L)
   world$pages <- .crd_test_pages
   path <- build(world, "keyA")
   store <- ragnar::ragnar_store_connect(path, read_only = TRUE)
   on.exit(DBI::dbDisconnect(store@con, shutdown = TRUE), add = TRUE)
   # Through ragnar_retrieve(), which merges neighbouring chunks into list cells (#27).
-  res <- crd_search(store, "zzzpagea zzzpageb zzzpagec zzzpaged culvert", top_k = 10L,
+  res <- crd_search(store, "qqazz qqbzz qqczz qqdzz qqezz culvert", top_k = 10L,
                     zotero_dir = world$root)
   expect_gt(nrow(res), 1L)
   true_page <- function(q) findInterval(q, starts)
@@ -817,12 +817,13 @@ test_that("a search names the pages a passage lies on, and a range where a page 
   # Page 3 was not located, so a passage starting on it reads from page 2.
   on3 <- true_page(res$start) == 3L
   expect_true(all(res$page[on3] == 2L))
-  # A passage on the last page, which is located, is on that page exactly: the
-  # BM25 hit for its own word is on it.
-  last <- crd_search(store, "zzzpaged", top_k = 1L, zotero_dir = world$root)
-  on4 <- last[last$start >= starts[4], ]
-  expect_gt(nrow(on4), 0L)
-  expect_true(all(on4$page == 4L & on4$page_end == 4L))
+  # Page 4 follows the lost page 3, so it is not vouched for either; page 5,
+  # the last, follows page 4's end and is located: a passage on it is on that
+  # page exactly. The BM25 hit for its own word is on it.
+  last <- crd_search(store, "qqezz", top_k = 1L, zotero_dir = world$root)
+  on5 <- last[last$start >= starts[5], ]
+  expect_gt(nrow(on5), 0L)
+  expect_true(all(on5$page == 5L & on5$page_end == 5L))
 
   # An update that replaces the document records its pages again; one that keeps it keeps them.
   cat("zzzrevised\n", file = doc, append = TRUE)
@@ -831,5 +832,5 @@ test_that("a search names the pages a passage lies on, and a range where a page 
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   pg <- .crd_pages_read(con)
   expect_identical(unique(pg$origin_id), .crd_origin_id(unname(doc)))
-  expect_identical(pg$page, 1:4)
+  expect_identical(pg$page, 1:5)
 })

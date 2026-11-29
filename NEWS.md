@@ -13,9 +13,10 @@
   ([#56](https://github.com/NewGraphEnvironment/cred/issues/56)). The markdown reader keeps no
   page break, so each page is located in the stored text at ingest, and `page` and `page_end`
   give the range a passage can lie on: its page where the pages around it were located, a
-  wider range where one was not. A page is located by words within its first 30, so a passage
-  on a page's opening words (a running head, a page number) can read as the page before.
-  88.7 % of pages were located across 25 sampled PDFs. The page is the PDF's own, counted
+  wider range where one was not. A page counts as located only where its start follows the
+  previous page's end within 30 words of the stored text, and a passage on those few words (a
+  footer, a page number, a running head) reads as the earlier page. 82.4 % of pages were
+  located across 25 sampled PDFs. The page is the PDF's own, counted
   from 1, not the number printed on it.
 * `crd_search()` gains four columns: `item_key` and `library` after `citation_key`, and `page`
   and `page_end` after `end`, so code that picks its columns by position needs updating. A

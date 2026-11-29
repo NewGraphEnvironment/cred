@@ -49,12 +49,44 @@ test_that("a page whose words begin past the lead, or never appear, is NA", {
   doc <- paste(pages[-3], collapse = "\n\n")   # page 3's text never reached the document
   got <- .crd_page_starts(doc, pages)
   expect_true(is.na(got[3]))
-  expect_false(anyNA(got[c(1, 2, 4)]))
+  expect_false(anyNA(got[1:2]))
+  # Page 4 cannot be checked against page 3's end, which the document lacks.
+  expect_true(is.na(got[4]))
   # 40 words of a page's own, all repeated elsewhere, then its body: past a lead of 30.
   filler <- paste(rep("same words again", 14), collapse = " ")
   pages2 <- c(page_text(1), paste(filler, page_text(2)))
   doc2 <- paste(c(pages2[1], filler, pages2[2]), collapse = "\n")
   expect_true(is.na(.crd_page_starts(doc2, pages2)[2]))
+})
+
+test_that("a two-column page is never placed a column late: its start is NA, its range widens", {
+  # pdftools prints a two-column page line by line, left and right side by
+  # side; the stored text holds the left column, then the right. With left
+  # lines shorter than a window, every early window crosses the gutter.
+  col_page <- function(i, lines = 30L) {
+    left <- vapply(seq_len(lines), function(j) paste0("l", i, "x", j, "y", 1:6, collapse = " "), "")
+    right <- vapply(seq_len(lines), function(j) paste0("r", i, "x", j, "y", 1:9, collapse = " "), "")
+    list(pdftools = paste(paste(left, right, sep = "    "), collapse = "\n"),
+         stored = paste(c(left, right), collapse = "\n"))
+  }
+  pg <- lapply(1:4, col_page)
+  pages <- vapply(pg, `[[`, "", "pdftools")
+  stored <- vapply(pg, `[[`, "", "stored")
+  doc <- paste(stored, collapse = "\n\n")
+  true_at <- as.integer(cumsum(c(1L, nchar(stored[-4]) + 2L)))
+  got <- .crd_page_starts(doc, pages)
+  # A start is either right or not given: never late.
+  expect_true(all(is.na(got) | got <= true_at + 200L))
+  r <- .crd_page_range(got, start = true_at[2] + 10L, end = true_at[2] + 50L)
+  expect_true(r$page <= 2L && r$page_end >= 2L)
+})
+
+test_that("a page too short to anchor, such as a figure, does not cost the next its start", {
+  pages <- c(page_text(1), "Figure 3", page_text(3))
+  doc <- paste(pages, collapse = "\n\n")
+  got <- .crd_page_starts(doc, pages)
+  expect_true(is.na(got[2]))
+  expect_identical(got[3], as.integer(nchar(pages[1]) + nchar(pages[2]) + 5L))
 })
 
 test_that("pages read out of order keep only the increasing run", {
@@ -63,11 +95,15 @@ test_that("pages read out of order keep only the increasing run", {
   doc <- paste(pages[c(1, 4, 2, 3, 5)], collapse = "\n\n")
   got <- .crd_page_starts(doc, pages)
   expect_true(is.na(got[4]))
-  expect_false(anyNA(got[-4]))
+  # Pages 2 and 5 follow page 4's text and page 3's, not their own previous
+  # page's end, so their starts are not vouched for; page 3 follows page 2's.
+  expect_true(all(is.na(got[c(2, 5)])))
+  expect_false(anyNA(got[c(1, 3)]))
   expect_true(all(diff(got[!is.na(got)]) > 0))
 })
 
 test_that("the pdftools text gets exact starts, after normalising as the stored text is", {
+  skip_if_not_installed("ragnar", "0.4.0")
   pages <- c("first line  \r\nsecond\t\n", "\fthird page \nend", "last")
   doc <- as.character(ragnar::MarkdownDocument(paste(pages, collapse = "\n\n"), origin = "x"))
   got <- .crd_page_starts(doc, pages, exact = TRUE)
@@ -127,8 +163,9 @@ test_that("prepare locates pages in text the reader gave, and writes none for a 
                                  pages = .crd_test_pages)
   prepare(path)
   pg <- .crd_ingest_pages(log)
-  expect_identical(pg$start[-3], want[-3])
-  expect_true(is.na(pg$start[3]))
+  expect_identical(pg$start[1:2], want[1:2])
+  # Page 3's text is not in the document, so neither it nor page 4 is vouched for.
+  expect_true(all(is.na(pg$start[3:4])))
 
   log2 <- withr::local_tempdir()
   # The default reader is pdftools, which cannot read a text file: no pages.

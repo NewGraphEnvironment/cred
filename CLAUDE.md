@@ -240,10 +240,14 @@ Shipped: [#22](https://github.com/NewGraphEnvironment/cred/issues/22) ragnar ret
   `prepare` locates each `pdftools` page in that text (an 8-word window unique in the document,
   beginning within the page's first 30 words; the longest increasing run kept) and `cred_pages`
   holds the starts, `NA` where a page was not located; a PDF read with pdftools gets exact starts
-  after normalising as `MarkdownDocument()` does. `crd_search()` returns `page` and `page_end`,
-  the range a passage can lie on: an unlocated page widens it. A located start can lie up to
-  29 words into its page, so a passage on a page's opening words (a running head) reads as the
-  page before. 88.7 % of 891 sampled pages were located (`research/store-pages.md`). That answers
+  after normalising as `MarkdownDocument()` does. **A start is kept only where the stored text
+  reaches it within 30 words of the previous page's located end** (its last words, located the
+  same way): words are counted in pdftools' order, which interleaves a two-column page's columns
+  line by line, so an anchor "within 30 words" by pdftools can sit a whole column into its page
+  in the stored text (code-check round 2). `crd_search()` returns `page` and `page_end`, the range
+  a passage can lie on: an unlocated page widens it, and only the few words between one page's
+  located end and the next one's start (a footer, a running head) read as the earlier page.
+  82.4 % of 891 sampled pages were located (`research/store-pages.md`). That answers
   the open question in the planned citation-verification convention about the ragnar path
   filling `page_or_section`: it gives a page range, its page where the pages around a passage
   were located, and a store built before #56 gives none until rebuilt. `crd_pdf_ext_txt()` stays the

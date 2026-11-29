@@ -1537,9 +1537,11 @@ crd_store_connect <- function(store,
 #'   - `page`, `page_end` (`integer`) — the first and last page of the PDF
 #'     the passage can lie on: the page in the PDF file, counted from 1, not
 #'     the number printed on it. Where the pages around a passage were located
-#'     in the stored text they are its pages exactly; where one was not, the
-#'     range widens to hold it. A passage on a page's first few words (up to
-#'     about 30, such as a running head) can read as the page before. `NA` for
+#'     in the stored text they are its pages; where one was not, the range
+#'     widens to hold it. A page counts as located only where the stored text
+#'     reaches its start within 30 words of the previous page's end, and those
+#'     few words between (a footer, a page number, a running head) read as the
+#'     earlier page. `NA` for
 #'     a document not read from a PDF, and for a store built before cred
 #'     recorded pages, until it is rebuilt.
 #'   - `text` (`character`) — the retrieved passage, verbatim.
@@ -2066,12 +2068,17 @@ crd_search <- function(store, query, top_k = 5L,
 #' no page breaks, so each page that [pdftools::pdf_text()] reads is located
 #' in that text: a run of `window` words that begins within the page's first
 #' `lead` words (past a running head) and occurs exactly once in the whole
-#' text marks where the page starts, to within those words. Pages located out
-#' of order (a phrase repeated, a two-column page read in another order) are
-#' dropped by keeping the longest run of pages whose positions increase. A page
-#' that cannot be located is `NA`; it widens the range a search reports. A
-#' located start can lie up to `lead - 1` words into its page, so a passage on
-#' those first words (a running head, a page number) reads as the page before.
+#' text marks where the page starts. Pages located out of order (a phrase
+#' repeated) are dropped by keeping the longest run of pages whose positions
+#' increase. Words are counted in pdftools' order, which interleaves the
+#' columns of a two-column page that the stored text writes one after the
+#' other, so an anchor can sit well into its page in the stored text. Each
+#' start is therefore checked against the stored text: the previous page's
+#' last words are located the same way (an end window within its last `lead`
+#' words), and a start more than `lead` words after them (allowing for pages
+#' too short to anchor, walked past) is dropped. A page not located is `NA`,
+#' and widens the range a search reports; the few words between one page's
+#' located end and the next page's located start read as the earlier page.
 #' The first page starts at 1.
 #'
 #' With `exact = TRUE` the text is the pdftools pages themselves, joined by a
@@ -2122,20 +2129,54 @@ crd_search <- function(store, query, top_k = 5L,
   once <- !(duplicated(g) | duplicated(g, fromLast = TRUE))
   # Every candidate window of every page, matched in one call: match() hashes
   # its table on each call, and the document's windows number in the 100,000s.
-  cand <- lapply(seq_len(n)[-1L], function(p) {
+  # A page's start windows begin within its first `lead` words; its end
+  # windows end within its last `lead` words.
+  cand <- lapply(seq_len(n), function(p) {
     pw <- words(pages[p])$w
-    if (length(pw) < window) return(NULL)
-    from <- seq_len(min(lead, length(pw) - window + 1L))
-    data.frame(page = p, from = from, gram = gram(pw, from))
+    m <- length(pw) - window + 1L
+    if (m < 1L) return(NULL)
+    first <- seq_len(min(lead, m))
+    last <- seq.int(max(1L, m - lead + 1L), m)
+    data.frame(page = p, from = c(first, last),
+               end = rep(c(FALSE, TRUE), c(length(first), length(last))),
+               gram = gram(pw, c(first, last)))
   })
   cand <- do.call(rbind, cand)
+  start_k <- end_k <- rep(NA_integer_, n)
   if (!is.null(cand) && nrow(cand) > 0L) {
     cand$k <- match(cand$gram, g)
     cand <- cand[!is.na(cand$k) & once[cand$k], , drop = FALSE]
-    # The earliest window of each page that is unique in the document.
-    cand <- cand[order(cand$page, cand$from), , drop = FALSE]
-    cand <- cand[!duplicated(cand$page), , drop = FALSE]
-    out[cand$page] <- d$at[cand$k]
+    # A page starts at its earliest unique start window, and its located text
+    # ends at the last word of its latest unique end window.
+    st <- cand[!cand$end & cand$page > 1L, , drop = FALSE]
+    st <- st[order(st$page, st$from), , drop = FALSE]
+    st <- st[!duplicated(st$page), , drop = FALSE]
+    start_k[st$page] <- st$k
+    en <- cand[cand$end, , drop = FALSE]
+    en <- en[order(en$page, -en$from), , drop = FALSE]
+    en <- en[!duplicated(en$page), , drop = FALSE]
+    end_k[en$page] <- en$k + window - 1L
+    out[st$page] <- d$at[st$k]
+  }
+  # A start counts only where the stored text reaches it within `lead` words
+  # of the previous page's located end. Words are counted in pdftools' order
+  # on the page, which can interleave columns that the stored text writes one
+  # after the other, so an anchor near the top of a page by pdftools can sit a
+  # column into it here; checked against the stored text, it cannot.
+  # A page too short to anchor (a figure, a blank page) is walked past, its
+  # words allowed for; the first page's text begins the document.
+  nw <- vapply(pages, function(x) length(words(x)$w), integer(1L), USE.NAMES = FALSE)
+  for (p in seq_len(n)[-1L]) {
+    if (is.na(out[p])) next
+    q <- p - 1L
+    allow <- lead
+    while (q >= 1L && nw[q] < window) {
+      allow <- allow + nw[q]
+      q <- q - 1L
+    }
+    prev_end <- if (q == 0L) 0L else end_k[q]
+    gap <- start_k[p] - prev_end - 1L
+    if (is.na(gap) || gap < 0L || gap > allow) out[p] <- NA_integer_
   }
   # The longest run of located pages whose starts increase; the rest are NA.
   at <- which(!is.na(out))
