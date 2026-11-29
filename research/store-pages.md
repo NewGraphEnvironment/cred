@@ -3,7 +3,7 @@
 **Verified:** 2026-11-29 · **Issues:** #56 (spawned from move 3, #60) · **Produced by:**
 `data-raw/measure_page_starts.R` (25 PDFs sampled with seed 56 from one Zotero library's
 `storage/`), the same aligner over three books of 355 to 599 pages, and
-`tests/testthat/test-store-pages.R`; ragnar 0.4.0, pdftools 3.9.1, stringr's ICU regex.
+`tests/testthat/test-store-pages.R`, and one store built from four real PDFs; ragnar 0.4.0, pdftools 3.9.1, stringr's ICU regex.
 
 ## What a store can hold
 
@@ -48,6 +48,12 @@ between). The tenth, page 289, follows a page ending in a table, which markitdow
 markdown table and pdftools as letter-spaced text, so the six-word probe could not match. Read by
 eye, the stored text just before its start is that table's last row and the page number of p-1.
 Ten of ten at their page.
+
+**A real store**, built on 2026-11-29 from four PDFs of one group library (66 pages) with the
+markdown reader and Ollama: 45 pages located (68 %). Nine search hits were checked by finding
+the page that holds each hit's own early words in the pdftools text: all nine lay inside their
+`page` to `page_end`, and in all nine `page` was that page. `crd_store_check()` read all four
+documents `ok`.
 
 **Cost:** 0.17 s to locate 355 pages in a 657,000-character document. The first version
 tokenised with `gregexpr(perl = TRUE)` and `regmatches()`, which took 30 s each on that text;

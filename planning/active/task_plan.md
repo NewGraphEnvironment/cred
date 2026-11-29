@@ -135,19 +135,19 @@ repo is waiting on #53 and #45. One rebuild of each store fills both #53 and #56
 
 ## Phase 3: Docs, real-store check, close-out
 
-- [ ] Real check on this Mac: build a small store from a real collection (markitdown + Ollama).
+- [x] Real check on this Mac (4 PDFs, 66 pages, 45 located; 9 of 9 hits inside their range, first page exact in all 9; `crd_store_check()` 4 `ok`): build a small store from a real collection (markitdown + Ollama).
   `crd_search()` page ranges are checked against the PDF for 5 hits, and `crd_store_check()` gives
   `ok` on it. Record the result in `research/store-pages.md`.
-- [ ] `CLAUDE.md`:
+- [x] `CLAUDE.md`:
   - architecture lines (zotero.R, store.R, tests);
   - Zotero Integration: the snapshot read, `items.version` semantics;
   - revise "A ragnar store cannot fill `page_or_section`" and "`crd_search()` must never promise
     a page number". Grep the sentence across CLAUDE.md, `R/`, `research/` and tests, not just
     this one instance.
-- [ ] `README.Rmd` / `devtools::build_readme()` for any wording the move changes (review gap 10)
-- [ ] `research/zotero-sqlite.md` (WAL, `version`/`synced`/`dateModified`), `research/README.md` index row for `store-pages.md`
-- [ ] NEWS bullet under the development heading: rebuild stores to fill identity and pages
-- [ ] `devtools::document()`, `pkgdown::check_pkgdown()`, `lintr::lint_package()` (0 lints), `devtools::test()`, `devtools::check()`
+- [x] `README.Rmd` / `devtools::build_readme()` (the WAL wording came with #68; nothing else in the README names these functions) for any wording the move changes (review gap 10)
+- [x] `research/zotero-sqlite.md` (WAL, `version`/`synced`/`dateModified`), `research/README.md` index row for `store-pages.md`
+- [x] NEWS bullet under the development heading: rebuild stores to fill identity and pages
+- [x] `devtools::document()`, `pkgdown::check_pkgdown()`, `lintr::lint_package()` (0 lints), `devtools::test()`, `devtools::check()`
 - [ ] `/planning-archive`, then `/gh-pr-push` (body: `Closes #53`, `Closes #56`, `Closes #45`, `Closes #60`; `Bump: minor`)
 
 ## Validation
