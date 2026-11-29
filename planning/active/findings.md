@@ -137,3 +137,23 @@ behaviour soft-wrapped Rmd always had. The fixture now separates its paragraphs.
   - The property checked: a protected verdict is carried onto one row whose absorbed rows all
     agree, or its row is left unreviewed with a warning, or it is dropped where `origin/main`
     drops it.
+- **Round 8** (2, in the migration's fuzzy pass): a line whose best match was the row's own took the
+  next-best row of another claim, and a migrating line beat a one-line row for an old row. Cut back:
+  the migration now matches lines by exact text only. A line edited since matches nothing, so its
+  claim comes back unreviewed and a warning names every review the update could not place. A
+  verdict is decided over every old row holding one of the row's texts, whoever took it.
+- **Round 9** (1, a new place): the paragraph-level fuzzy fallback for one-line rows, made
+  "each old row once" by the plan review, served rows in document order and fell through to
+  next-best rows, moving reviews between claims. Rewritten: each row's best over all old rows, or
+  nothing.
+- **Round 10** (inside round 9's fix): ranking proposers by score let a short sentence beat the
+  edited owner (each score is a row's own token share), and unreviewed rows were never scored.
+  Contested rows now go to nobody, with a warning naming them, and every old row is scored.
+- **Round 11** (inside round 10's fix): two silent losses. A review whose best-matching sentence
+  took nothing went unnamed outside migrate mode, and notes on a contested `auto` row were never
+  named. The "not carried" warning now runs in every mode, for every review an edited sentence
+  resembled, and both warnings name notes as well as verdicts.
+- **Round 12** (enumeration): 197 old rows holding a person's work traced to their end states;
+  every one was carried, absorbed into a warned row, named as contested, named as not carried, or
+  dropped only where its sentence is gone. One fragile finding: a `notes` column deleted by hand
+  silenced the warnings. Missing manual columns are now read as empty.

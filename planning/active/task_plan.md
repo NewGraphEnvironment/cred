@@ -166,12 +166,12 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
 ## Validation
 
 
-- [ ] Tests pass (`devtools::test()`, with errors grepped)
-- [ ] `lintr::lint_package()`: no new lints against `origin/main`
-- [ ] `devtools::check()`: 0 errors, 0 warnings (CI fails on a warning since #38)
-- [ ] `pkgdown::check_pkgdown()` (no new export expected)
-- [ ] `/code-check branch` clean
-- [ ] PWF checkboxes match landed work
+- [x] Tests pass (`devtools::test()`, with errors grepped)
+- [x] `lintr::lint_package()`: no new lints against `origin/main`
+- [x] `devtools::check()`: 0 errors, 0 warnings (CI fails on a warning since #38)
+- [x] `pkgdown::check_pkgdown()` (no new export expected)
+- [x] `/code-check branch` clean
+- [x] PWF checkboxes match landed work
 - [ ] `/planning-archive` on completion
 
 **How each change is proved:**
