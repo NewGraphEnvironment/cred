@@ -185,13 +185,26 @@ whole, a `no` included, and the second would be reported as a conflict.
   `.sentence`), wants every old row holding or resembling that sentence. Judging it by its
   paragraph's best fit instead contested a sibling's own row when the item's own old row was
   absent (found by the enumeration below, mutation 17).
-- **The enumeration that ended the loop:** `test-audit.R`, "the similarity match takes a
-  sentence's own row, and no other claim's": every composition of five old-row kinds (the
+- **Round 4 found the same mechanism once more:** a paragraph row whose one citing sentence is too
+  short cites the key once and holds no other row, so nothing marked it wider, and a sibling
+  resembling its non-citing text took its review; and a tie went to the earlier row. Rather than
+  a fifth proxy, the comparison itself changed: each row is judged by its own sentence, against
+  each old row's **claim**, its fragments citing the key; a row holding two citing fragments is
+  wider; a tie takes nothing (without contesting, which cost an older test's sentence its own
+  row); and a claim with no words is counted as resembled, so its review is named. The fell-back
+  special case of round 3 is gone: a fell-back row is a sentence like any other. One
+  expectation moved: a sentence gaining a citation no longer takes a list item's paragraph row
+  whose other sentence is gone (two claims), where it did under rounds 2 and 3.
+- **The enumeration, as it stands:** `test-audit.R`, "the similarity match takes a
+  sentence's own row, and no other claim's": every composition of six old-row kinds (the
   sentence's own row; a paragraph row holding it; a joined row that is its real old row; a
-  resembling neighbour; its own row citing the key twice), 11 sets, each in both orders, for the
-  edited sentence alone, as a list item's second sentence, and citing the key twice: 66 cases,
-  each kind holding its own verdict. Run as a script at each commit: 8 wrong before round 1's
-  fix (b3ad188), 12 wrong after it (5abea77), 2 wrong after round 2's (21b3280), 0 now.
+  resembling neighbour; its own row citing the key twice; a paragraph whose one citing sentence
+  is short and which held this sentence's words uncited), 14 sets, each in both orders, for the
+  edited sentence alone, as a list item's second sentence beside the item's fell-back first
+  sentence (as written and edited), and citing the key twice: 112 cases, each kind with its own
+  note, so the note a row ends with names the old row it came from. As a script at each commit
+  (66 cases then): 8 wrong before round 1's fix (b3ad188), 12 after it (5abea77), 2 after round
+  2's (21b3280). The 112-case test fails on round 3's code (4e2888f) and round 2's, and passes now.
 
 ### Restore the bug: each guard, mutated in a scratch worktree of the branch
 
@@ -215,7 +228,12 @@ whole, a `no` included, and the second would be reported as a conflict.
 | 14 | blank old paraphrases are candidates | 1: the `min_similarity = 0` test |
 | 15 | a row holding another candidate is not wider | 2: sibling gaining a citation; the enumeration |
 | 16 | a fell-back row contests nothing (round 3's defect) | 2: sentence added to an item; gaining beside a short sibling |
-| 17 | a fell-back row judged by its paragraph, best fit only | 1: the enumeration |
+| 17 | a fell-back row judged by its paragraph, best fit only (round 3, since replaced) | 1: the enumeration |
+| 18 | a row judged by its paraphrase, not its sentence | 3, the enumeration among them |
+| 19 | an old row judged by its whole text, not its citing fragments (round 4's defect) | 3, the enumeration among them |
+| 20 | two citing fragments do not make a row wider | 1: the enumeration |
+| 21 | a tie goes to the first row | 1: the tie test |
+| 22 | a wordless claim is not counted as resembled | 2, the enumeration among them |
 
 Mutation 1 goes red because the split step sets `.row`, which the line upgrade reads as an exact
 match and re-decides.

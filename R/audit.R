@@ -439,60 +439,60 @@ crd_aud_upd <- function(
                       !is.na(existing$citation_key) &
                       existing$citation_key == merged$citation_key[i])
       if (length(cand) == 0L) next
+      key <- merged$citation_key[i]
+      ctext <- existing$paraphrase[cand]
+      # What each old row claims for the key: its fragments citing it. A row
+      # that fell back to its paragraph holds sentences that do not cite the
+      # key, and a sentence resembling those is not its claim.
+      frags <- lapply(ctext, function(p) {
+        fr <- .sent_frags(p)$frag
+        fr[.sent_cites(fr, key) > 0L]
+      })
+      claim <- vapply(seq_along(cand), function(j) {
+        if (length(frags[[j]]) > 0L) paste(frags[[j]], collapse = " ") else ctext[j]
+      }, character(1L))
+      wordless <- lengths(lapply(claim, .paraphrase_tokens)) == 0L
+      # A claim with no words to score (`See [@key].`) cannot be resembled,
+      # so its review is named if no row takes it.
+      reached <- c(reached, existing$.row[cand[wordless]])
 
-      tokens <- .paraphrase_tokens(merged$paraphrase[i])
+      # Each row is judged by its own sentence, not by its paraphrase, which
+      # for a sentence too short to stand alone is the whole paragraph.
+      tokens <- unique(unlist(lapply(merged$.sentence[[i]], .paraphrase_tokens)))
       if (length(tokens) == 0L) next
-
-      scores <- vapply(existing$paraphrase[cand], function(p) {
-        if (is.na(p)) return(0)
-        .token_score(p, tokens)
-      }, numeric(1L), USE.NAMES = FALSE)
-
+      scores <- vapply(claim, .token_score, numeric(1L), tokens = tokens,
+                       USE.NAMES = FALSE)
       reached <- c(reached, existing$.row[cand[scores >= min_similarity]])
       free <- has_manual[cand] & !existing$.row[cand] %in% used
-      # A sentence that fell back to a paragraph whose other sentences also
-      # cite the key: its paraphrase holds those sentences, so it takes
-      # nothing. Judged by its own sentence, it still wants every old row
-      # that holds that sentence or resembles it (its old paragraph, as a
-      # rule), so a sibling or a new sentence wanting such a row is contested
-      # rather than handed it; a sibling's own row it does not resemble.
-      if (.sent_cites(merged$paraphrase[i], merged$citation_key[i]) > merged$.n_cite[i]) {
-        mine <- vapply(existing$paraphrase[cand], function(p) {
-          any(vapply(merged$.sentence[[i]], function(st) {
-            tok <- .paraphrase_tokens(st)
-            grepl(st, p, fixed = TRUE) ||
-              (length(tok) > 0L && .token_score(p, tok) >= min_similarity)
-          }, logical(1L)))
-        }, logical(1L), USE.NAMES = FALSE)
-        over <- cand[mine & free]
-        if (length(over) > 0L) {
-          want <- rbind(want, data.frame(i = i, row = existing$.row[over], blocked = TRUE))
-        }
-        next
-      }
-      # An old row covering more claims than this one is wider: it cites the
-      # key more often than this sentence does (a paragraph's sentences,
-      # before #65), or its text holds another candidate's (a list item's
-      # paragraph, holding its sentences' own rows). Nothing is carried from
-      # it, and one that fits at least as well as any other row is still
-      # wanted, so a second sentence wanting it is contested. The best of the
-      # other rows is taken only when every such wider row holds its text:
-      # then it is this sentence's own old row inside its paragraph.
-      # Otherwise nothing is: it would be another claim's review.
-      ctext <- existing$paraphrase[cand]
+
+      # An old row covering more claims than this sentence is wider: it holds
+      # more than one fragment citing the key, cites the key more often than
+      # this sentence does (a joined paragraph from cred 0.11 to 0.13, which
+      # dropped the period between its sentences), or holds another
+      # candidate's text. Nothing is carried from it, and one that fits at
+      # least as well as any other row is still wanted, so a second sentence
+      # wanting it is contested. The best of the other rows is taken only when
+      # it alone fits best and every such wider row holds its text: then it is
+      # this sentence's own old row inside its paragraph. Otherwise nothing
+      # is: it would be another claim's review, or a tie document order would
+      # decide (the rows tied were resembled, so they are named if no row
+      # takes them, and they are not contested, which would cost a row that
+      # fits one of them better its own review).
       holds <- vapply(seq_along(cand), function(j) {
         any(vapply(ctext[-j], grepl, logical(1L), x = ctext[j], fixed = TRUE) &
               ctext[-j] != ctext[j])
       }, logical(1L))
-      wider <- .sent_cites(ctext, merged$citation_key[i]) > merged$.n_cite[i] | holds
+      wider <- lengths(frags) > 1L | .sent_cites(ctext, key) > merged$.n_cite[i] | holds
       top <- -Inf
       if (any(!wider)) {
         top <- max(scores[!wider])
-        best <- cand[!wider][which.max(scores[!wider])]
-        rivals <- existing$paraphrase[cand[wider & scores >= top]]
+        tied <- cand[!wider & scores == top]
+        best <- tied[1L]
+        rivals <- ctext[wider & scores >= top]
         inside <- vapply(rivals, grepl, logical(1L), pattern = existing$paraphrase[best],
                          fixed = TRUE, USE.NAMES = FALSE)
-        if (top >= min_similarity && all(inside) && free[match(best, cand)]) {
+        if (top >= min_similarity && length(tied) == 1L && all(inside) &&
+              free[match(best, cand)]) {
           want <- rbind(want, data.frame(i = i, row = existing$.row[best], blocked = FALSE))
         }
       }

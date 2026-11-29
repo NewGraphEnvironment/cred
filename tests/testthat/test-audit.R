@@ -1806,6 +1806,65 @@ test_that("a sentence gaining a citation beside a short sibling takes no joined 
   expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
 })
 
+# Code-check round 4: a paragraph row whose one citing sentence is too short
+# cites the key once, so nothing marked it wider, and a sibling resembling its
+# other text took its review
+ponds <- "Ponds also store fine sediment that would otherwise reach spawning beds"
+
+test_that("a sentence newly citing the key takes no short sibling's paragraph row", {
+  for (short_new in c("See [@smithKey2020; @jonesKey2019].", "See also [@smithKey2020].")) {
+    env <- env65(paste0(ponds, ". See [@smithKey2020]."))
+    suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+    d <- readr::read_csv(env$out, show_col_types = FALSE)
+    d$verified <- "no"
+    d$notes <- "para note"
+    readr::write_csv(d, env$out, na = "")
+    write_intro(env$rmd_dir, paste0(ponds, " [@smithKey2020]. ", short_new))
+
+    u <- upd65(env)
+
+    k <- u$res$citation_key == "smithKey2020"
+    expect_false(any(u$res$verified[k] %in% "no"), info = short_new)
+    expect_false(any(grepl("para note", u$res$notes[k], fixed = TRUE)), info = short_new)
+    expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE, info = short_new)
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+})
+
+test_that("a list item's reworded first sentence keeps its row; the newly citing second does not take it", {
+  env <- env65(paste("-", s1, sub(" \\[@smithKey2020\\]", "", s2)))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- "no"
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste("-", sub("sharply", "steeply", s1), s2))
+
+  res <- upd65(env)$res
+
+  expect_equal(res$verified[startsWith(res$paraphrase, "- Gravel")], "no")
+  expect_true(is.na(res$verified[startsWith(res$paraphrase, "Fine")]))
+})
+
+test_that("an edited sentence fitting two old rows equally takes neither, whatever their order", {
+  own <- "Alder thickets shade narrow streams in hot weather [@smithKey2020]."
+  neigh <- "Willow cover helps creeks stay cool during warm months [@smithKey2020]."
+  for (ord in list(c(own, neigh), c(neigh, own))) {
+    env <- env65("Alder thickets shade narrow creeks during warm months [@smithKey2020].")
+    readr::write_csv(data.frame(
+      section = "intro", claim_group = 1:2, citation_key = "smithKey2020",
+      verified = ifelse(ord == own, "yes", "no"), notes = NA, paraphrase = ord, quote = NA,
+      claim_type = NA, page_or_section = NA, row_id = 1:2
+    ), env$out, na = "")
+
+    u <- upd65(env)
+
+    expect_true(is.na(u$res$verified), info = ord[1])
+    expect_match(u$warnings, "smithKey2020 (yes)", fixed = TRUE, info = ord[1])
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+})
+
 test_that("an audit this branch wrote updates to the same bytes, and an edited sentence keeps its review", {
   env <- env65(c(paste(s1, s2), "", "Beaver dams raise water tables in small valleys [@jonesKey2019]."))
   on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
@@ -1976,14 +2035,15 @@ test_that("no review lands on text its reviewer did not see, and every one is pl
   expect_equal(n, 96L)
 })
 
-# Code-check rounds 1 to 3 each found the similarity match taking, or failing
+# Code-check rounds 1 to 4 each found the similarity match taking, or failing
 # to take, a row by resemblance alone, when old rows hold one sentence, a
-# joined pair, or a paragraph holding its sentences' rows. Every composition
-# of old rows an edited sentence can be scored against, each kind holding its
-# own verdict, so where a verdict lands says which old row it came from: the
-# edited sentence alone, as a list item's second sentence (beside a sentence
-# falling back to the item), and citing the key twice; each set in both
-# orders, since a tie goes to the earlier row.
+# joined pair, or a paragraph holding sentences that do or do not cite the key.
+# Every composition of old rows an edited sentence can be scored against, each
+# kind with its own note, so the note a row ends with says which old row it
+# came from: the edited sentence alone, as a list item's second sentence beside
+# a first sentence falling back to the item (as written, and edited), and
+# citing the key twice; each set in both orders, since a tie once went to the
+# earlier row.
 test_that("the similarity match takes a sentence's own row, and no other claim's", {
   own_old <- s2
   sib <- s1p
@@ -1994,22 +2054,32 @@ test_that("the similarity match takes a sentence's own row, and no other claim's
     NEIGH      = list(text = "Fine sediment from forest roads was a minor source in the upper basin [@smithKey2020].",
                       v = "no"),
     TWICE      = list(text = sub("decline", "decline [@smithKey2020] and its tributaries", own_old),
-                      v = "corrected")
+                      v = "corrected"),
+    # a paragraph whose one citing sentence is too short: it held this
+    # sentence's words without citing the key in it
+    FELL_OTHER = list(text = paste(sub(" \\[@smithKey2020\\]", "", own_old), "See [@smithKey2020]."),
+                      v = "no")
   )
   new_one <- sub("forest roads", "forest and mining roads", own_old)
   new_two <- sub("decline", "decline [@smithKey2020] and its tributaries", new_one)
-  layouts <- list(alone = new_one, item = paste0("- ", sib, ". ", new_one), gains = new_two)
+  layouts <- list(alone = new_one, item = paste0("- ", sib, ". ", new_one),
+                  item_edit = paste0("- ", sub("sharply", "steeply", sib), ". ", new_one),
+                  gains = new_two)
   sets <- list(c("OWN"), c("OWN", "NEIGH"), c("OWN", "WIDE_HOLD"), c("OWN", "WIDE_HOLD", "NEIGH"),
                c("WIDE_OTHER"), c("WIDE_OTHER", "NEIGH"), c("WIDE_HOLD"), c("WIDE_HOLD", "NEIGH"),
-               c("TWICE"), c("TWICE", "NEIGH"), c("NEIGH"))
+               c("TWICE"), c("TWICE", "NEIGH"), c("NEIGH"),
+               c("FELL_OTHER"), c("OWN", "FELL_OTHER"), c("FELL_OTHER", "NEIGH"))
+  # The kind whose review the edited sentence takes, or NA
   expected <- function(set, lay) {
-    if (lay == "gains") {
-      # A row citing the key twice is not wider for a sentence citing it
-      # twice; a joined row whose other sentence is gone is the plan's one
-      # accepted carry
-      return(kinds[[intersect(c("OWN", "TWICE", "WIDE_OTHER", "WIDE_HOLD", "NEIGH"), set)[1]]]$v)
-    }
-    if ("OWN" %in% set) "yes" else if (identical(set, "NEIGH")) "no" else NA_character_
+    # A row citing the key twice in one sentence is not wider for a sentence
+    # citing it twice, and a joined row whose other sentence is gone is the
+    # plan's one accepted carry; a list item's paragraph row holds two citing
+    # sentences, so it stays wider
+    first <- if (lay == "gains") c("OWN", "TWICE", "WIDE_OTHER") else "OWN"
+    pick <- intersect(first, set)
+    if (length(pick) > 0L) return(pick[1])
+    # a lone resembling neighbour is taken, as on main
+    if ("NEIGH" %in% set && all(set %in% c("NEIGH", "FELL_OTHER"))) "NEIGH" else NA_character_
   }
   n <- 0L
   for (lay in names(layouts)) for (ord in c("fwd", "rev")) for (set0 in sets) {
@@ -2025,16 +2095,20 @@ test_that("the similarity match takes a sentence's own row, and no other claim's
 
     u <- upd65(env)
 
-    got <- as.character(u$res$verified[startsWith(u$res$paraphrase, "Fine sediment")])
-    expect_identical(got, expected(set, lay), info = info)
-    # Every review not carried is named, unless its row was not resembled
-    for (x in set) {
-      if (!identical(got, kinds[[x]]$v) && x != "NEIGH") {
-        expect_match(u$warnings, paste0("smithKey2020 (", kinds[[x]]$v, ")"), fixed = TRUE, info = info)
-      }
+    row <- startsWith(u$res$paraphrase, "Fine sediment")
+    ex <- expected(set, lay)
+    expect_identical(as.character(u$res$notes[row]), if (is.na(ex)) NA_character_ else paste("note", ex),
+                     info = info)
+    expect_identical(as.character(u$res$verified[row]), if (is.na(ex)) NA_character_ else kinds[[ex]]$v,
+                     info = info)
+    # No other row takes any of these reviews
+    expect_false(any(grepl("note", u$res$notes[!row], fixed = TRUE)), info = info)
+    # Every review not carried is named, unless nothing resembled its row
+    for (x in setdiff(set, c(ex, "NEIGH"))) {
+      expect_match(u$warnings, paste0("smithKey2020 (", kinds[[x]]$v, ")"), fixed = TRUE, info = info)
     }
     n <- n + 1L
     unlink(c(env$rmd_dir, env$out), recursive = TRUE)
   }
-  expect_equal(n, 66L)
+  expect_equal(n, 112L)
 })
