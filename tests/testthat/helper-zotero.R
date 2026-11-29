@@ -187,3 +187,44 @@ zot_fixture <- function(env = parent.frame()) {
 zot_att_path <- function(dir, id, file) {
   file.path(dir, "storage", sprintf("ATT%05d", id), file)
 }
+
+#' Put a fixture database in WAL mode and commit one item to the log only
+#'
+#' Zotero 10 keeps `zotero.sqlite` in WAL mode (#45). The fixture is switched
+#' to WAL, checkpointed, and then given one more item, "wal2026Synced" in
+#' Central with the abstract "Synced abstract." and the attachment
+#' ATT00301/wal_synced.pdf, whose commit stays in
+#' `zotero.sqlite-wal`: an immutable reader of the main file does not see it.
+#' The writer stays open until the calling test ends, because closing the last
+#' connection checkpoints the log away.
+#'
+#' @param dir A directory from [zot_fixture()].
+#' @return `dir`, invisibly.
+zot_wal <- function(dir, env = parent.frame()) {
+  con <- DBI::dbConnect(RSQLite::SQLite(), file.path(dir, "zotero.sqlite"))
+  withr::defer(DBI::dbDisconnect(con), envir = env)
+  DBI::dbGetQuery(con, "PRAGMA journal_mode = WAL")
+  DBI::dbGetQuery(con, "PRAGMA wal_autocheckpoint = 0")
+  DBI::dbGetQuery(con, "PRAGMA wal_checkpoint(TRUNCATE)")
+  run <- function(sql, ...) {
+    params <- list(...)
+    if (length(params)) DBI::dbExecute(con, sql, params = params) else DBI::dbExecute(con, sql)
+  }
+  run("INSERT INTO items (itemID, itemTypeID, libraryID, key) VALUES (300, 2, 5, 'ITEM0300')")
+  run("INSERT INTO itemDataValues (value) VALUES ('wal2026Synced')")
+  vid <- DBI::dbGetQuery(con, "SELECT last_insert_rowid() AS id")$id
+  run("INSERT INTO itemData VALUES (300, 1, ?)", vid)
+  run("INSERT INTO itemDataValues (value) VALUES ('Synced abstract.')")
+  vid <- DBI::dbGetQuery(con, "SELECT last_insert_rowid() AS id")$id
+  run("INSERT INTO itemData VALUES (300, 3, ?)", vid)
+  run("INSERT INTO items (itemID, itemTypeID, libraryID, key) VALUES (301, 3, 5, 'ATT00301')")
+  run("INSERT INTO itemAttachments VALUES (301, 300, 1, ?, 'storage:wal_synced.pdf')", zot_pdf)
+  dir.create(file.path(dir, "storage", "ATT00301"), recursive = TRUE)
+  writeLines("synced", file.path(dir, "storage", "ATT00301", "wal_synced.pdf"))
+  invisible(dir)
+}
+
+#' The snapshot directories in the session's tempdir
+zot_snapshots <- function() {
+  list.files(tempdir(), pattern = "^cred-zotero-snapshot-")
+}
