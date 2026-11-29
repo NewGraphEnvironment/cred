@@ -30,8 +30,12 @@ the version does not.
 \item \code{status} (\code{character}):
 \itemize{
 \item \code{"ok"} — the item is live and unchanged.
-\item \code{"changed"} — the item's version or modification time has moved;
-its metadata, or its attachments, were edited.
+\item \code{"changed"} — the item's version or modification time has moved:
+the item was edited since the document was read.
+\item \code{"attachment_gone"} — the item is live, but the attachment the
+document was read from is no longer one of its live attachments:
+trashed, deleted, or moved to another item. A PDF replaced in Zotero
+reads this way, since the replacement is a new attachment.
 \item \code{"trashed"} — the item is in the trash. Zotero moves the items
 merged into another to the trash.
 \item \code{"missing"} — no item with that key in that library: deleted, or

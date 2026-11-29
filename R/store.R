@@ -2069,8 +2069,10 @@ crd_search <- function(store, query, top_k = 5L,
 #' text marks where the page starts, to within those words. Pages located out
 #' of order (a phrase repeated, a two-column page read in another order) are
 #' dropped by keeping the longest run of pages whose positions increase. A page
-#' that cannot be located is `NA`; it widens the range a search reports, and
-#' never moves a passage onto the wrong page. The first page starts at 1.
+#' that cannot be located is `NA`; it widens the range a search reports. A
+#' located start can lie up to `lead - 1` words into its page, so a passage on
+#' those first words (a running head, a page number) reads as the page before.
+#' The first page starts at 1.
 #'
 #' With `exact = TRUE` the text is the pdftools pages themselves, joined by a
 #' blank line, as [.crd_ingest_prepare()] reads a PDF the markdown reader
@@ -2437,6 +2439,13 @@ crd_search <- function(store, query, top_k = 5L,
     if (nrow(items) > 0L) DBI::dbAppendTable(con, "cred_items", items)
   })
   invisible(items)
+}
+
+#' An empty item record, typed as `cred_items` is
+#' @noRd
+.crd_items_empty <- function() {
+  data.frame(origin_id = character(), item_key = character(), library = character(),
+             attachment_key = character(), item_version = integer(), item_modified = character())
 }
 
 #' The item record of some resolved sources
@@ -3252,8 +3261,12 @@ crd_store_update <- function(store_path,
 #'     the version does not.
 #'   - `status` (`character`):
 #'     - `"ok"` — the item is live and unchanged.
-#'     - `"changed"` — the item's version or modification time has moved;
-#'       its metadata, or its attachments, were edited.
+#'     - `"changed"` — the item's version or modification time has moved:
+#'       the item was edited since the document was read.
+#'     - `"attachment_gone"` — the item is live, but the attachment the
+#'       document was read from is no longer one of its live attachments:
+#'       trashed, deleted, or moved to another item. A PDF replaced in Zotero
+#'       reads this way, since the replacement is a new attachment.
 #'     - `"trashed"` — the item is in the trash. Zotero moves the items
 #'       merged into another to the trash.
 #'     - `"missing"` — no item with that key in that library: deleted, or
@@ -3289,7 +3302,7 @@ crd_store_check <- function(store, zotero_dir = "~/Zotero") {
   origins <- DBI::dbGetQuery(con, "SELECT origin FROM documents ORDER BY origin")$origin
   ids <- .crd_origin_id(origins)
   rec <- .crd_items_read(con)
-  if (is.null(rec)) rec <- .crd_items_of(tibble::tibble(src_path = character()))
+  if (is.null(rec)) rec <- .crd_items_empty()
   rec <- rec[rec$origin_id %in% ids, , drop = FALSE]
   # A document with no record gets one row of NA; every column is built at
   # full length, since data.frame() cannot recycle a scalar against none.
@@ -3331,6 +3344,27 @@ crd_store_check <- function(store, zotero_dir = "~/Zotero") {
                paste(now$library, now$item_key, sep = "\r"))
   hit[is.na(rows$item_key) | is.na(rows$library)] <- NA_integer_
 
+  # The recorded attachment: still a live attachment of the same item?
+  att_keys <- unique(rows$attachment_key[!is.na(rows$attachment_key)])
+  att <- if (length(att_keys) > 0L) {
+    RSQLite::dbGetQuery(zcon, sprintf("
+      SELECT a.key AS attachment_key, p.key AS item_key, l.type AS type, g.groupID AS group_id
+      FROM itemAttachments ia
+      JOIN items a ON a.itemID = ia.itemID
+      JOIN items p ON p.itemID = ia.parentItemID
+      JOIN libraries l ON l.libraryID = a.libraryID
+      LEFT JOIN groups g ON g.libraryID = a.libraryID
+      WHERE a.key IN (%s)
+      AND   a.itemID NOT IN (SELECT itemID FROM deletedItems)
+    ", paste(rep("?", length(att_keys)), collapse = ", ")), params = as.list(att_keys))
+  } else {
+    data.frame(attachment_key = character(), item_key = character(), type = character(),
+               group_id = integer())
+  }
+  att_live <- paste(rows$library, rows$item_key, rows$attachment_key, sep = "\r") %in%
+    paste(.crd_zot_library_name(att$type, att$group_id), att$item_key, att$attachment_key,
+          sep = "\r")
+
   libs <- .crd_zot_libraries(zcon)
   here <- rows$library %in% .crd_zot_library_name(libs$type, libs$group_id)
   v_now <- as.integer(now$item_version[hit])
@@ -3339,8 +3373,9 @@ crd_store_check <- function(store, zotero_dir = "~/Zotero") {
             ifelse(!here, "no_library",
             ifelse(is.na(hit), "missing",
             ifelse(now$trashed[hit] %in% 1L, "trashed",
+            ifelse(!att_live, "attachment_gone",
             ifelse(paste(rows$item_version) != paste(v_now) |
-                     paste(rows$item_modified) != paste(m_now), "changed", "ok")))))
+                     paste(rows$item_modified) != paste(m_now), "changed", "ok"))))))
   rownames(rows) <- NULL
   tibble::tibble(
     origin = rows$origin,

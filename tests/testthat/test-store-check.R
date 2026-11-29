@@ -15,9 +15,10 @@ local_check_store <- function(origins, items = NULL, env = parent.frame()) {
   path
 }
 
-rec <- function(origin, item_key, library, version, modified = "2021-01-01 00:00:00") {
+rec <- function(origin, item_key, library, version, modified = "2021-01-01 00:00:00",
+                attachment = basename(dirname(origin))) {
   data.frame(origin_id = .crd_origin_id(origin), item_key = item_key, library = library,
-             attachment_key = basename(dirname(origin)), item_version = as.integer(version),
+             attachment_key = attachment, item_version = as.integer(version),
              item_modified = modified)
 }
 
@@ -30,6 +31,8 @@ test_that("each document's item is checked against Zotero now", {
             trashed = o("ATT00141", "gone.pdf"),
             missing = o("ATT09999", "nosuch.pdf"),
             nolib = o("ATT00151", "hagen_personal.pdf"),
+            att_trashed = o("ATT00129", "martins_trashed.pdf"),
+            att_moved = o("ATT00221", "tie_first.pdf"),
             bare = o("ATT00161", "dup_a.pdf"))
   items <- rbind(
     rec(docs[["ok"]], "ITEM0110", "4733734", 110L),
@@ -37,7 +40,10 @@ test_that("each document's item is checked against Zotero now", {
     rec(docs[["changed_m"]], "ITEM0130", "4733734", 130L, modified = "2020-06-01 00:00:00"),
     rec(docs[["trashed"]], "ITEM0140", "4733734", 140L),
     rec(docs[["missing"]], "ITEM9999", "4733734", 1L),
-    rec(docs[["nolib"]], "ITEM0100", "424242", 100L)
+    rec(docs[["nolib"]], "ITEM0100", "424242", 100L),
+    # A live item whose attachment was trashed, and one recorded under another item.
+    rec(docs[["att_trashed"]], "ITEM0120", "4733734", 120L),
+    rec(docs[["att_moved"]], "ITEM0110", "4733734", 110L)
   )
   path <- local_check_store(unname(docs), items)
   chk <- crd_store_check(path, zotero_dir = dir)
@@ -45,7 +51,8 @@ test_that("each document's item is checked against Zotero now", {
   status <- setNames(chk$status, names(docs)[match(chk$origin, docs)])
   expect_identical(status[names(docs)],
                    c(ok = "ok", changed_v = "changed", changed_m = "changed", trashed = "trashed",
-                     missing = "missing", nolib = "no_library", bare = "not_recorded"))
+                     missing = "missing", nolib = "no_library", att_trashed = "attachment_gone",
+                     att_moved = "attachment_gone", bare = "not_recorded"))
   ok <- chk[chk$origin == docs[["ok"]], ]
   expect_identical(ok$citation_key, "hagen2019Trend")
   expect_identical(c(ok$item_version, ok$item_version_now), c(110L, 110L))
@@ -57,7 +64,7 @@ test_that("each document's item is checked against Zotero now", {
 test_that("a store with no item record reads as not recorded throughout", {
   dir <- zot_fixture()
   path <- local_check_store(c("/a/storage/ATT00111/hagen_central.pdf", "/b/linked.pdf"))
-  chk <- crd_store_check(path, zotero_dir = dir)
+  expect_no_warning(chk <- crd_store_check(path, zotero_dir = dir))
   expect_identical(chk$status, c("not_recorded", "not_recorded"))
   expect_true(all(is.na(chk$item_key)))
 })
@@ -65,8 +72,8 @@ test_that("a store with no item record reads as not recorded throughout", {
 test_that("a file under two items has a row for each", {
   dir <- zot_fixture()
   f <- "/shared/linked.pdf"
-  path <- local_check_store(f, rbind(rec(f, "ITEM0110", "4733734", 110L),
-                                     rec(f, "ITEM0130", "4733734", 130L)))
+  path <- local_check_store(f, rbind(rec(f, "ITEM0110", "4733734", 110L, attachment = "ATT00111"),
+                                     rec(f, "ITEM0130", "4733734", 130L, attachment = "ATT00131")))
   chk <- crd_store_check(path, zotero_dir = dir)
   expect_identical(chk$item_key, c("ITEM0110", "ITEM0130"))
   expect_identical(chk$status, c("ok", "ok"))
@@ -76,7 +83,7 @@ test_that("crd_store_check() takes a connected store, and refuses anything else"
   dir <- zot_fixture()
   store <- local_ragnar_store()
   n <- DBI::dbGetQuery(store@con, "SELECT count(*) AS n FROM documents")$n
-  chk <- crd_store_check(store, zotero_dir = dir)
+  expect_no_warning(chk <- crd_store_check(store, zotero_dir = dir))
   expect_identical(nrow(chk), as.integer(n))
   expect_true(all(chk$status == "not_recorded"))
   expect_error(crd_store_check(42, zotero_dir = dir), "must be a path to a store")

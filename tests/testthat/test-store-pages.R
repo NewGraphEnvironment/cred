@@ -29,6 +29,21 @@ test_that("a repeated running head does not anchor a page; the words after it do
   expect_true(all(got[-1] > true_at[-1]))
 })
 
+test_that("a page located past its running head puts the head's words on the page before", {
+  # The head repeats, so page 2's start is located inside it: its first words
+  # read as page 1. This is the documented limit of a located start.
+  head <- "Journal of Salmon Habitat Studies Volume Twelve Number Three"
+  pages <- vapply(1:3, function(i) page_text(i, head = head), character(1))
+  doc <- paste(pages, collapse = "\n")
+  st <- .crd_page_starts(doc, pages)
+  true2 <- nchar(pages[1]) + 2L
+  expect_gt(st[2], true2)
+  r <- .crd_page_range(st, start = true2, end = true2 + 5L)
+  expect_identical(r$page, 1L)
+  # Past the located start, the page is page 2 again.
+  expect_identical(.crd_page_range(st, start = st[2], end = st[2] + 5L)$page, 2L)
+})
+
 test_that("a page whose words begin past the lead, or never appear, is NA", {
   pages <- vapply(1:4, page_text, character(1))
   doc <- paste(pages[-3], collapse = "\n\n")   # page 3's text never reached the document
@@ -128,6 +143,6 @@ test_that("prepare writes pages when the embedding service fails and ragnar embe
   .crd_test_paged_doc(path)
   down <- eval(quote(function(x) stop("Failed to perform HTTP request.")), baseenv())
   chunks <- .crd_ingest_prepare(down, log, read = .crd_test_read_text, pages = .crd_test_pages)(path)
-  expect_null(chunks$embedding)
+  expect_false("embedding" %in% names(chunks))
   expect_identical(.crd_ingest_pages(log)$page, 1:4)
 })

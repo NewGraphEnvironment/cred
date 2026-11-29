@@ -139,7 +139,9 @@ Two columns sit beside `verified`:
   an edit not yet synced (`synced = 0`) leaves it where it was, and `dateModified` moves. An
   update keeps a kept document's values for each parent it still has and takes a new parent as
   it is now. Zotero moves items merged into another to the trash, so `crd_store_check()` reads
-  one as `trashed`.
+  one as `trashed`; it also reads a document whose attachment is no longer a live attachment of
+  its item (trashed, deleted, moved, replaced) as `attachment_gone`. It does not assume an
+  attachment edit moves the parent's version: that is unmeasured.
 - BBT citation keys stored as `citationKey` field in `zotero.sqlite` (not old `better-bibtex.sqlite`)
 - `crd_zot_src_lookup()` — resolves citation keys to attached PDF/docx paths
 - `crd_zot_abstract_lookup()` — retrieves `abstractNote` field for keys without attachments
@@ -239,11 +241,12 @@ Shipped: [#22](https://github.com/NewGraphEnvironment/cred/issues/22) ragnar ret
   beginning within the page's first 30 words; the longest increasing run kept) and `cred_pages`
   holds the starts, `NA` where a page was not located; a PDF read with pdftools gets exact starts
   after normalising as `MarkdownDocument()` does. `crd_search()` returns `page` and `page_end`,
-  the range a passage can lie on: an unlocated page widens it, and never moves a passage onto the
-  wrong page. 88.7 % of 891 sampled pages were located (`research/store-pages.md`). That answers
+  the range a passage can lie on: an unlocated page widens it. A located start can lie up to
+  29 words into its page, so a passage on a page's opening words (a running head) reads as the
+  page before. 88.7 % of 891 sampled pages were located (`research/store-pages.md`). That answers
   the open question in the planned citation-verification convention about the ragnar path
-  filling `page_or_section`: it gives a page range, exact where the pages around a passage were
-  located, and a store built before #56 gives none until rebuilt. `crd_pdf_ext_txt()` stays the
+  filling `page_or_section`: it gives a page range, its page where the pages around a passage
+  were located, and a store built before #56 gives none until rebuilt. `crd_pdf_ext_txt()` stays the
   audit's page-indexed path.
 - **`ragnar_retrieve()` merges adjacent chunks, so a retrieval cell is a per-chunk vector.**
   `deoverlap = TRUE` is the default; `ragnar:::chunks_deoverlap()` summarises with
