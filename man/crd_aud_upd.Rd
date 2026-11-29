@@ -48,10 +48,11 @@ would take one number (a claim split in two), the first in document order
 keeps it. An audit written before \code{claim_group} existed is numbered in
 document order.
 
-An audit written by cred before 0.11.0 from hard-wrapped Rmd holds a row
-for each line a key sat on, where the paragraph now gives one row. Each of
-those lines is matched to its old row as the line-based update matched it
-(exactly, else by \code{min_similarity}). The joined row takes a human verdict
+An audit written by cred before 0.11.0 (one with no \code{claim_group} column)
+from hard-wrapped Rmd holds a row for each line a key sat on, where the
+paragraph now gives one row. On its first update, each of those lines is
+matched to its old row as the line-based update matched it (every exact
+match first, then by \code{min_similarity}). The joined row takes a human verdict
 only when every line's row holds the same one, and is otherwise left
 unreviewed with a warning; notes are kept, and a machine verdict, matched
 against a fragment, is cleared for \code{\link[=crd_aud_verify_all]{crd_aud_verify_all()}} to redo.

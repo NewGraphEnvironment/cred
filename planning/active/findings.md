@@ -93,3 +93,26 @@ which reproduces old output by construction.
 Joining paragraphs changed `test-matching.R`: its fixture wrote two claims on consecutive lines,
 which Markdown reads as one paragraph, so a key cited in both became one row. That is the
 behaviour soft-wrapped Rmd always had. The fixture now separates its paragraphs.
+
+## /code-check branch, 2026-11-28/29
+
+- **Round 1** (3 bugs):
+  - `check_no_match = FALSE` assigned into a missing column;
+  - the migration used the first line's old paraphrase only;
+  - mid-paragraph markers split sentences. Pandoc needs a blank line before a list, quote, heading
+    or table.
+- **Round 2** (2 inside round 1's fix, 1 new):
+  - a verdict was carried over partly reviewed lines;
+  - `claim_type`, `quote` and location came from the first row only;
+  - a closing `:::` was joined into the paragraph.
+- **Round 3** (1 inside round 2's fix, 1 new):
+  - the agreement check read only rows that still matched exactly, so an edited line's old row,
+    and its verdict, was dropped. A regression against `origin/main`.
+  - a bare `>` line is a quoted-paragraph break.
+- **The mechanism**, named by round 3: a many-to-one merge decided over the rows it happened to
+  find, not the rows it absorbs.
+- **The fix**: map each line a key sits on to its old row as the line-based update did (exact,
+  else fuzzy), and carry a verdict only when every line found its row and all agree.
+- **My own enumeration** of single-value picks in the touched code found one more instance:
+  `.aud_scan`'s `distinct(.keep_all = TRUE)` kept one paragraph's old paraphrases for a sentence
+  repeated in a section. Fixed with round 3.

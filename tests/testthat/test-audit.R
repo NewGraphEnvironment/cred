@@ -969,3 +969,83 @@ test_that("crd_aud_upd weighs both paragraphs of a sentence repeated in one sect
   expect_equal(nrow(res), 1L)
   expect_true(is.na(res$verified))
 })
+
+# --- code-check round 4 ------------------------------------------------------
+
+p1_lines <- c(
+  "Juvenile coho rear in beaver ponds during the winter [@smithKey2020] and",
+  "grow faster there than in the mainstem channel, which",
+  "suggests ponds matter for overwinter survival [@smithKey2020]."
+)
+
+write_intro <- function(rmd_dir, lines) {
+  writeLines(c("# Intro {#intro}", "", lines), file.path(rmd_dir, "0100-intro.Rmd"))
+}
+
+# An audit as cred before 0.11.0 wrote it: a row per line a key sat on, and
+# no claim_group column
+write_line_audit <- function(audit_file, lines, verdicts) {
+  key_lines <- lines[grepl("@smithKey2020", lines, fixed = TRUE)]
+  readr::write_csv(tibble::tibble(
+    section = "intro", citation_key = "smithKey2020", verified = verdicts,
+    notes = NA_character_,
+    paraphrase = vapply(key_lines, crd_sent_ext_key, "", key = "smithKey2020",
+                        USE.NAMES = FALSE),
+    quote = NA_character_, claim_type = NA_character_, page_or_section = NA_character_,
+    row_id = seq_along(key_lines)
+  ), audit_file, na = "")
+}
+
+test_that("crd_aud_upd keeps the review of a wrapped paragraph in an audit cred 0.11.0 wrote", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  write_intro(rmd_dir, p1_lines)
+  suppressMessages(crd_aud_write(rmd_dir, out_file = out))
+  d <- readr::read_csv(out, show_col_types = FALSE)
+  d$verified <- "auto"
+  d$quote <- "a passage"
+  d$candidate_quotes <- "[{\"rank\":1}]"
+  readr::write_csv(d, out, na = "")
+
+  # An edit to the line that carries no key
+  write_intro(rmd_dir, c(p1_lines[1], sub("faster", "much faster", p1_lines[2]), p1_lines[3]))
+  expect_no_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)))
+
+  expect_equal(res$verified, "auto")
+  expect_equal(res$quote, "a passage")
+  expect_equal(res$candidate_quotes, "[{\"rank\":1}]")
+})
+
+test_that("crd_aud_upd matches unchanged lines exactly before fuzzy-matching edited ones", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  write_intro(rmd_dir, p1_lines)
+  write_line_audit(out, p1_lines, c("no", "auto"))
+
+  # Line 1 is edited to resemble line 3, which is unchanged
+  write_intro(rmd_dir, c("Juvenile ponds matter for overwinter survival [@smithKey2020] and",
+                         p1_lines[2:3]))
+  expect_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
+                 "conflicting or partial")
+  expect_true(is.na(res$verified))
+})
+
+test_that("a joined row whose lines all fail to match takes no fragment's verdict", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  v1 <- c("Juvenile coho salmon rear in beaver ponds during winter months [@smithKey2020]",
+          "growth [@smithKey2020].")
+  write_intro(rmd_dir, v1)
+  write_line_audit(out, v1, c("yes", "no"))
+
+  write_intro(rmd_dir, c("Juvenile coho salmon rear in beaver ponds during winter months",
+                         "where they feed [@smithKey2020]", "and thrive [@smithKey2020]."))
+  res <- suppressWarnings(suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)))
+  expect_true(all(is.na(res$verified)))
+})
