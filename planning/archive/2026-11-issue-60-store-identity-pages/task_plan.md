@@ -148,14 +148,14 @@ repo is waiting on #53 and #45. One rebuild of each store fills both #53 and #56
 - [x] `research/zotero-sqlite.md` (WAL, `version`/`synced`/`dateModified`), `research/README.md` index row for `store-pages.md`
 - [x] NEWS bullet under the development heading: rebuild stores to fill identity and pages
 - [x] `devtools::document()`, `pkgdown::check_pkgdown()`, `lintr::lint_package()` (0 lints), `devtools::test()`, `devtools::check()`
-- [ ] `/planning-archive`, then `/gh-pr-push` (body: #53, #56 and #60 closed by this PR; #45 is PR #68's; `Bump: minor`)
+- [x] `/planning-archive`, then `/gh-pr-push` (body: #53, #56 and #60 closed by this PR; #45 is PR #68's; `Bump: minor`)
 
 ## Validation
 
 - [x] Tests pass (452, 0 failed, 0 warnings; `devtools::check()` 0 errors, 0 warnings, 3 notes that predate the branch)
 - [x] `/code-check` clean (once over the branch, `/code-check branch`): four rounds, ended on an enumeration of 79 claims (`review-verdict.md`)
 - [x] PWF checkboxes match landed work
-- [ ] `/planning-archive` on completion
+- [x] `/planning-archive` on completion
 
 How each change is proved:
 - **WAL:** the issue's reprex as a test, plus the live `~/Zotero` count comparison.
