@@ -34,7 +34,7 @@ counts them): run `/backlog-sweep` again, the backlog is not finished.
 |---|---|---|---|---|---|---|
 | - [x] 1 | #58 | 1, 2, 3, 4: check clean, ingest reporting, push manifest, search fallback (7 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/62 | A | — | sonnet |
 | - [x] 2 | #59 | 5, 6: audit match accuracy, review app grouping (4 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/66 | B | 1 | opus |
-| - [ ] 3 | #60 | 7, 8: store document identity and page, WAL-safe Zotero read (3 issues) | open | A | 1 | fable then opus |
+| - [x] 3 | #60 | 7, 8: store document identity and page, WAL-safe Zotero read (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/69 | A | 1 | fable then opus |
 | - [ ] 4 | #61 | 9, 10: docs, pre-commit hook (3 issues) | open | B | 2, 3 | sonnet |
 | - [ ] 5 | #67 | 11, 12: sentence rows, grouped review (3 issues) | open | C | — | fable then opus |
 
@@ -120,7 +120,7 @@ CSV when another session rewrites it.
 
 ### 7. Store document identity and page
 
-- [ ] Carried by move 3, #60
+- [x] Carried by move 3, #60 (merged in https://github.com/NewGraphEnvironment/cred/pull/69)
 
 **Touches:** `R/store.R`, `R/zotero.R`, `tests/testthat/test-store-build.R`, `tests/testthat/test-store-update.R`, `tests/testthat/test-zotero.R`
 
@@ -131,7 +131,7 @@ waits on #53 to re-key its stores.
 
 ### 8. WAL-safe Zotero read
 
-- [ ] Carried by move 3, #60
+- [x] Carried by move 3, #60 (merged in https://github.com/NewGraphEnvironment/cred/pull/69)
 
 **Touches:** `R/zotero.R`, `tests/testthat/test-zotero.R`
 
