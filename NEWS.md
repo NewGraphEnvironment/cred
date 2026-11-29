@@ -1,4 +1,4 @@
-# cred (development version)
+# cred 0.13.0
 
 * **A store records the Zotero item each document belongs to**
   ([#53](https://github.com/NewGraphEnvironment/cred/issues/53)). A document was known only by
