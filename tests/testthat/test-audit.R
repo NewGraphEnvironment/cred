@@ -1124,3 +1124,62 @@ test_that("a sentence reviewed on one line keeps its review once hard-wrapped", 
   expect_equal(res$quote, "a passage")
   expect_equal(res$notes, "checked")
 })
+
+# --- code-check round 7 ------------------------------------------------------
+
+# An audit as cred before 0.11.0 wrote it from `lines`: one row per
+# (line, key) occurrence, distinct by paraphrase, no claim_group column.
+# `verdict(p)` gives each row's verdict from its paraphrase.
+old_line_audit <- function(audit_file, lines, verdict) {
+  key_lines <- lines[grepl("@smithKey2020", lines, fixed = TRUE)]
+  p <- unique(vapply(key_lines, crd_sent_ext_key, "", key = "smithKey2020",
+                     USE.NAMES = FALSE))
+  readr::write_csv(tibble::tibble(
+    section = "intro", citation_key = "smithKey2020", verified = vapply(p, verdict, ""),
+    notes = paste0("note ", seq_along(p)), paraphrase = p,
+    quote = paste0("quote ", seq_along(p)), claim_type = NA_character_,
+    page_or_section = NA_character_, row_id = seq_along(p)
+  ), audit_file, na = "")
+}
+
+one_line <- paste(p1_lines, collapse = " ")
+tt  <- "Juvenile coho rear in beaver ponds during the winter, then grow faster there than elsewhere [@smithKey2020]."
+tt2 <- sub("elsewhere", "in large rivers", tt)
+
+test_that("a line whose old row the exact join took does not fuzzy-take a neighbour's row", {
+  for (t_verdict in c("yes", "no")) {
+    rmd_dir <- tempfile("rmd_")
+    dir.create(rmd_dir)
+    out <- tempfile(fileext = ".csv")
+    old_line_audit(out, c(one_line, "", p1_lines, "", tt),
+                   function(p) if (startsWith(p, "Juvenile coho rear in beaver ponds during the winter,")) t_verdict else "yes")
+    write_intro(rmd_dir, c(one_line, "", p1_lines, "", tt2))
+
+    res <- suppressWarnings(suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)))
+
+    t_row <- res[grepl("large rivers", res$paraphrase), ]
+    expect_equal(t_row$verified, t_verdict, info = t_verdict)
+    j_row <- res[startsWith(res$paraphrase, "Juvenile coho rear in beaver ponds during the winter [@"), ]
+    expect_equal(j_row$verified, "yes", info = t_verdict)
+    expect_false(grepl(t_row$notes, j_row$notes, fixed = TRUE), info = t_verdict)
+    unlink(c(rmd_dir, out), recursive = TRUE)
+  }
+})
+
+test_that("a line shared by two paragraphs does not fuzzy-take a neighbour's row", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  p2 <- c(p1_lines[1], "spread out along the side channels, where they",
+          "feed on drifting insects until spring [@smithKey2020].")
+  old_line_audit(out, c(p1_lines, "", p2, "", tt), function(p) "yes")
+  write_intro(rmd_dir, c(p1_lines, "", p2, "", tt2))
+
+  res <- suppressWarnings(suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)))
+
+  t_row <- res[grepl("large rivers", res$paraphrase), ]
+  expect_equal(t_row$verified, "yes")
+  expect_false(any(grepl(t_row$notes, res$notes[!grepl("large rivers", res$paraphrase)],
+                         fixed = TRUE)))
+})

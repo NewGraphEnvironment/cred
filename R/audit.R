@@ -228,16 +228,32 @@ crd_aud_upd <- function(
   for (i in mig_rows[!is.na(exact_row)]) {
     for (col in c(manual_cols, ".old_group")) merged[[col]][i] <- NA
   }
+  # A line with an exact old row never goes to the fuzzy pass, as in the
+  # line-based update: when another row already took that old row, the line
+  # stays unfound (its claim is then not covered), unless the taker is this
+  # row's own exact match, which then stands for the line.
+  blocked <- lapply(line_row, function(lr) rep(FALSE, length(lr)))
   for (pass in c("exact", "fuzzy")) {
     if (pass == "fuzzy" && min_similarity >= 1) break
     for (m in seq_along(mig_rows)) {
       i <- mig_rows[m]
-      for (j in which(is.na(line_row[[m]]))) {
+      for (j in which(is.na(line_row[[m]]) & !blocked[[m]])) {
         l <- merged$.legacy[[i]][j]
         pool <- same_claim(i)
         hit <- integer()
         if (pass == "exact") {
-          hit <- which(pool & !is.na(existing$paraphrase) & existing$paraphrase == l)
+          same_text <- which(!is.na(existing$section) & existing$section == merged$section[i] &
+                               !is.na(existing$citation_key) &
+                               existing$citation_key == merged$citation_key[i] &
+                               !is.na(existing$paraphrase) & existing$paraphrase == l)
+          hit <- same_text[pool[same_text]]
+          if (length(hit) == 0L && length(same_text) > 0L) {
+            if (!is.na(exact_row[m]) && exact_row[m] %in% existing$.row[same_text]) {
+              line_row[[m]][j] <- exact_row[m]
+            } else {
+              blocked[[m]][j] <- TRUE
+            }
+          }
         } else {
           tokens <- .paraphrase_tokens(l)
           cand <- which(pool & has_manual)
@@ -260,7 +276,7 @@ crd_aud_upd <- function(
   conflicts  <- character()
   for (m in seq_along(mig_rows)) {
     i <- mig_rows[m]
-    found <- c(exact_row[m], line_row[[m]])
+    found <- unique(c(exact_row[m], line_row[[m]]))
     found <- found[!is.na(found)]
     if (length(found) == 0L) next
     # A key cited on two lines of one paragraph had a row per line; they all
