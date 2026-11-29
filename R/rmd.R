@@ -35,8 +35,8 @@ crd_chnk_strip <- function(lines) {
 #' is returned whole, not as the one line the key sits on.
 #'
 #' A paragraph is a run of non-blank lines, read as pandoc reads it. A blank
-#' line, a code chunk or a horizontal rule ends one. A heading, table row or
-#' fenced div (`:::`) after a blank line is a block of its own; a list or
+#' line, a code chunk, a horizontal rule or a fenced div's fence (`:::`) ends
+#' one. A heading or table row after a blank line is a block of its own; a list or
 #' blockquote after a blank line starts a block, each list item its own, and a
 #' blockquote's lines are joined without their `>` markers. In the middle of a
 #' paragraph none of these markers starts anything, so a wrapped line that
@@ -136,13 +136,16 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 #' match position maps back to its line with `findInterval()`.
 #' @noRd
 .rmd_paragraphs <- function(lines) {
+  # A fenced div's fence (`::: {.note}`, `:::`) holds no prose and ends the
+  # paragraph before it, as pandoc reads it.
   is_break   <- !nzchar(trimws(lines)) |
-    grepl("^\\s*(-{3,}|\\*{3,}|_{3,})\\s*$", lines)
-  is_alone   <- grepl("^\\s*(#|\\||:::)", lines)
+    grepl("^\\s*(-{3,}|\\*{3,}|_{3,})\\s*$", lines) |
+    grepl("^\\s*:{3,}", lines)
+  is_alone   <- grepl("^\\s*(#|\\|)", lines)
   is_list    <- grepl("^\\s*([-*+]\\s|[0-9]+[.)]\\s)", lines)
   is_quote   <- grepl("^\\s*>", lines)
 
-  # As pandoc reads it: a heading, table row, fenced div, list or blockquote
+  # As pandoc reads it: a heading, table row, list or blockquote
   # starts a block only after a blank line (or a heading), so a wrapped line
   # that happens to open with "2019. ", "12) ", "> 5" or "#" stays in its
   # paragraph. Inside a list a list marker starts the next item, and inside a

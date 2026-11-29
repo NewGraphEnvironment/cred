@@ -197,30 +197,38 @@ crd_aud_upd <- function(
                    existing$paraphrase %in% merged$.legacy[[i]])
     if (length(hit) == 0L) next
     # A key cited on two lines of one paragraph had a row per line; they all
-    # become this row. Carry a verdict only when the human ones agree.
+    # become this row, and every column takes all of them into account. A
+    # verdict is carried only when every one of them holds the same human
+    # verdict: one unreviewed line means the joined claim was not reviewed.
     e <- existing[hit, , drop = FALSE]
-    human <- which(!is.na(e$verified) & e$verified %in% human_reviewed)
-    if (length(unique(e$verified[human])) > 1L) {
-      conflicts <- c(conflicts, paste0(merged$section[i], ": ", merged$citation_key[i]))
-    } else if (length(human) > 0L) {
-      for (col in intersect(c("verified", "quote", "page_or_section",
-                              "candidate_quotes"), names(e))) {
-        merged[[col]][i] <- e[[col]][human[1L]]
+    human <- !is.na(e$verified) & e$verified %in% human_reviewed
+    if (all(human) && length(unique(e$verified)) == 1L) {
+      merged$verified[i] <- e$verified[1L]
+      merged$quote[i] <- .join_distinct(e$quote, " | ")
+      merged$page_or_section[i] <- .join_distinct(e$page_or_section, "; ")
+      # Candidates are JSON for one row's search; they do not combine.
+      if ("candidate_quotes" %in% names(e) && nrow(e) == 1L) {
+        merged$candidate_quotes[i] <- e$candidate_quotes
       }
+    } else if (any(human)) {
+      conflicts <- c(conflicts, paste0(merged$section[i], ": ", merged$citation_key[i]))
     }
-    if ("notes" %in% names(e) && any(!is.na(e$notes))) {
-      merged$notes[i] <- paste(unique(e$notes[!is.na(e$notes)]), collapse = " | ")
+    if ("notes" %in% names(e)) merged$notes[i] <- .join_distinct(e$notes, " | ")
+    if ("claim_type" %in% names(e)) {
+      ct <- e$claim_type[!is.na(e$claim_type)]
+      # The riskiest type among them, as crd_aud_scr_risk() ranks them
+      merged$claim_type[i] <- c(intersect(c("statistic", "finding", "context"), ct),
+                                ct, NA_character_)[1L]
     }
-    if ("claim_type" %in% names(e)) merged$claim_type[i] <- e$claim_type[1L]
-    merged$.old_group[i] <- e$.old_group[1L]
+    merged$.old_group[i] <- c(e$.old_group[!is.na(e$.old_group)], NA_integer_)[1L]
     merged$.row[i] <- e$.row[1L]
     used <- c(used, e$.row)
     n_migrated <- n_migrated + 1L
   }
   if (length(conflicts) > 0L) {
     warning(
-      "Rows written from separate lines of one paragraph had conflicting reviews, ",
-      "so the joined row is left unreviewed (their notes are kept): ",
+      "Rows written from separate lines of one paragraph had conflicting or partial ",
+      "reviews, so the joined row is left unreviewed (their notes are kept): ",
       paste(conflicts, collapse = "; "), call. = FALSE
     )
   }
@@ -1210,6 +1218,12 @@ crd_aud_fmt_xlsx <- function(audit_file, out_file = NULL) {
 }
 
 # --- internal helpers --------------------------------------------------------
+
+# The distinct non-NA values of `x` joined by `sep`, or NA when there are none.
+.join_distinct <- function(x, sep) {
+  x <- unique(as.character(x[!is.na(x)]))
+  if (length(x) == 0L) NA_character_ else paste(x, collapse = sep)
+}
 
 # Element-wise equality that treats two NAs as equal and NA vs a value as not.
 .same_value <- function(x, y) {

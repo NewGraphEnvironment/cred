@@ -246,3 +246,18 @@ test_that("a marker-like start inside a wrapped paragraph does not split it", {
   expect_equal(para("doe2021NoFile"), "Turbidity readings exceeded > 5 NTU on few days [@doe2021NoFile].")
   expect_match(para("headingkey2020"), "^The heading convention is # a comment")
 })
+
+test_that("a fenced div's fences end the paragraph inside them", {
+  tmp <- write_tmp_rmd(c(
+    "::: {.rmdnote}",
+    "Beaver dams raise water tables in small valleys [@jones2019BeaverEcology].",
+    ":::",
+    "Sediment settles behind them over several seasons [@smith2020SalmonHabitat]."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$paraphrase[res$citation_key == "jones2019BeaverEcology"],
+    "Beaver dams raise water tables in small valleys [@jones2019BeaverEcology].")
+  expect_equal(res$paraphrase[res$citation_key == "smith2020SalmonHabitat"],
+    "Sediment settles behind them over several seasons [@smith2020SalmonHabitat].")
+})

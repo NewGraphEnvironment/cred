@@ -26,8 +26,8 @@ is returned whole, not as the one line the key sits on.
 }
 \details{
 A paragraph is a run of non-blank lines, read as pandoc reads it. A blank
-line, a code chunk or a horizontal rule ends one. A heading, table row or
-fenced div (\code{:::}) after a blank line is a block of its own; a list or
+line, a code chunk, a horizontal rule or a fenced div's fence (\code{:::}) ends
+one. A heading or table row after a blank line is a block of its own; a list or
 blockquote after a blank line starts a block, each list item its own, and a
 blockquote's lines are joined without their \code{>} markers. In the middle of a
 paragraph none of these markers starts anything, so a wrapped line that

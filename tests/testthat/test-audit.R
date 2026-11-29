@@ -850,7 +850,7 @@ test_that("crd_aud_upd does not pick between conflicting reviews of one merged p
 
   expect_warning(
     res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir)),
-    "conflicting"
+    "conflicting or partial"
   )
 
   expect_equal(nrow(res), 1L)
@@ -867,4 +867,32 @@ test_that("crd_aud_upd carries agreeing reviews of one merged paragraph", {
 
   expect_equal(res$verified, "yes")
   expect_equal(res$notes, "first | second")
+})
+
+# --- code-check round 2 ------------------------------------------------------
+
+test_that("crd_aud_upd leaves a merged row unreviewed when only some of its lines were reviewed", {
+  env <- setup_two_line_upd(c("yes", NA), c(NA, NA))
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+
+  expect_warning(
+    res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir)),
+    "conflicting or partial"
+  )
+  expect_true(is.na(res$verified))
+})
+
+test_that("crd_aud_upd keeps every merged row's quote, location and claim type", {
+  env <- setup_two_line_upd(c("yes", "yes"), c(NA, NA))
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+  d <- readr::read_csv(env$audit_file, show_col_types = FALSE)
+  d$claim_type <- c(NA, "statistic")
+  readr::write_csv(d, env$audit_file, na = "")
+
+  res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir))
+
+  expect_equal(res$verified, "yes")
+  expect_equal(res$quote, "passage one | passage two")
+  expect_equal(res$page_or_section, "3; 4")
+  expect_equal(res$claim_type, "statistic")
 })
