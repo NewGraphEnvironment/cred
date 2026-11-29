@@ -1,6 +1,6 @@
 # Changelog
 
-## cred (development version)
+## cred 0.11.0
 
 - **[`crd_cit_ext_rmd()`](https://newgraphenvironment.github.io/cred/reference/crd_cit_ext_rmd.md)
   joins each paragraph’s lines before taking a key’s sentence**, so Rmd
