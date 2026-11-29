@@ -48,6 +48,18 @@ Owner, 2026-11-29, at the plan gate:
    blank on a single-source claim. Matched: `auto`, `abstract_match`, `yes`, `corrected`. Not
    matched: `no_match`, `no`, `NA`. `context` rows are left out of the count.
 
+Owner, 2026-11-29, after the Plan review raised them:
+
+4. **A first sentence that falls back to its paragraph, where the paragraph is exactly what the
+   audit already holds** (a list item, or a paragraph starting lower-case or with markup, citing
+   one key in two sentences). The first sentence's row keeps its review by the exact join, a
+   `no` included, because its text did not change. The second sentence's new row inherits from
+   that same old row what any split row does under decision 2: `yes` with quote and page, and
+   notes, and nothing else. No warning, since no review is dropped.
+5. **A sentence too short to stand alone, whose new row is the whole paragraph while the old row
+   was the key's joined sentences, takes notes only**, and its old review is named. The
+   paragraph can hold sentences the reviewer never saw in the claim.
+
 Decided in the plan (mechanism), each with its reason:
 
 - **`claim_group` stays one per `(section, paraphrase)`.** With sentence rows the paraphrase is
@@ -86,30 +98,6 @@ Decided in the plan (mechanism), each with its reason:
   cited its key twice and now cites it once, and a fell-back row whose paragraph cites the key
   in another sentence, are named for review instead of carried. One case is still carried: the
   other sentence is deleted and this one gains a citation of the key.
-
-## Open decisions
-
-Both were raised by the Plan review as the owner's, and both concern which reviews an update
-carries. The phases below are written to the recommended answer; an answer that differs changes
-the split step and the tests marked "open decision".
-
-1. **A first sentence that falls back to its paragraph, where the paragraph is exactly what the
-   audit already holds.** A list item, or a paragraph starting lower-case or with markup, that
-   cites one key in two sentences: today's row is the whole paragraph, and so is the first
-   sentence's new row, so the exact join keeps its review whole. The second sentence gets a new
-   row of its own. What does that row inherit from the same old row?
-   - (a) Recommended: what any split row inherits under gate decision 2 (`yes` with quote and
-     page, notes, nothing else), while the first row keeps its review, a `no` included, because
-     its text did not change. No warning, since no review was dropped.
-   - (b) Both rows are treated as split rows: a `no` on the unchanged paragraph is cleared and
-     named.
-   - (c) Nothing: the second row is new and unreviewed, and gets neither the `yes` nor the notes.
-2. **A sentence too short to stand alone, whose new row is the whole paragraph while the old row
-   was the key's joined sentences.** Gate decision 2 gives a `yes` to each sentence. The plan
-   withholds it here, because the paragraph can hold sentences the reviewer never saw in the
-   claim.
-   - (a) Recommended: notes only, and the old review is named.
-   - (b) Carry `yes` with its quote and page, as for any other split row.
 
 ## Phase 1: Sentence rows from the extractor (batch 11)
 
@@ -241,9 +229,9 @@ states are complete; six promised outcomes gain a test.
       update's and warns nothing (the first update after `crd_aud_write()` adds two columns, so
       it is not the comparison). An edited sentence of a two-sentence paragraph keeps its own
       row's review by the fuzzy pass, and the other sentence's row is untouched.
-  13. Open decision 2: a sentence that fell back to the paragraph, whose old row was the joined
+  13. Gate decision 5: a sentence that fell back to the paragraph, whose old row was the joined
       sentences, takes notes only, and its old review is named.
-  14. Open decision 1: a list item citing one key in two sentences, old row the whole item. The
+  14. Gate decision 4: a list item citing one key in two sentences, old row the whole item. The
       first row keeps the old row's review by the exact join; the second sentence's row takes
       `yes` with quote and page, and notes, and nothing from a `no`; no warning.
   15. A sentence citing the key is added after a sentence that another sentence already follows
@@ -263,12 +251,12 @@ states are complete; six promised outcomes gain a test.
       while its notes are carried. No verdict lands on text the reviewer did not see.
 - [ ] Split step. For each new row no join matched whose `.wider` is not empty, its ancestors are
   the existing rows of the same section and key whose paraphrase is exactly one of its `.wider`
-  texts, and which the exact join did not take (but see open decision 1: an ancestor the exact
-  join gave to a row of the same paragraph still serves). An ancestor serves every sentence
+  texts, and which the exact join did not take, except that an ancestor the exact join gave to a
+  row of the same paragraph still serves (gate decision 4). An ancestor serves every sentence
   that names it, then is marked used. A row with no ancestor is not settled and goes on to the
   later passes as it would today. A row with an ancestor:
   - takes `yes`, `quote` and `page_or_section` only when every ancestor holds `yes`, it did not
-    fall back (open decision 2), and it has no `.legacy` text other than its own paraphrase;
+    fall back (gate decision 5), and it has no `.legacy` text other than its own paraphrase;
   - otherwise is left unreviewed, and every human verdict among its ancestors, and among the
     old rows holding exactly one of its `.legacy` texts, is named and those rows marked used;
   - takes the notes, `claim_type` (the riskiest) and group number of those old rows either way;
