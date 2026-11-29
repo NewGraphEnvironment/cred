@@ -28,13 +28,18 @@ Default skips references, session-info, and change-log chapters.}
 fuzzy matching when a paraphrase changes between updates. Rows that fail
 the exact join are matched to existing rows with the same
 \verb{(section, citation_key)} by token similarity. Only rows no other match
-claimed take part. Each takes the existing row it fits best, or nothing
-when that row is unreviewed or already taken, or cites the key more
-often than the sentence does (it held other sentences: a person's work
-on it is named instead, unless that row holds the sentence's own old
-row, which is then taken). A reviewed row that several edited sentences
-want goes to none of them, and a warning names it. Set to \code{1} to disable
-fuzzy matching. Default \code{0.4}.}
+claimed take part, and only single claims: an existing row holding one
+sentence that cites the key once, and a new sentence that stands alone
+(one too short to stand alone never inherits this way). Which claim a
+row holding more made (a paragraph, a joined pair of sentences, a
+sentence citing the key twice) cannot be told from its words, so such a
+row is never matched by similarity, and its review is named. Each new
+sentence takes the existing row it fits best, or nothing when that row is
+unreviewed or already taken, when two rows fit it equally, or when a row
+holding more than one claim fits it as well without holding that row's
+text (its own old row was the wider one). A reviewed row that several
+edited sentences want goes to none of them, and a warning names it. Set
+to \code{1} to disable fuzzy matching. Default \code{0.4}.}
 }
 \value{
 Invisibly returns the updated \link[tibble:tibble]{tibble}.
@@ -48,8 +53,9 @@ columns; rows no longer present in the Rmd are dropped.
 \details{
 A review (a human verdict, or notes) that no row of the updated audit
 takes is named in a warning when an edited sentence resembled it but could
-not take it, so it can be done again; one whose sentence is simply gone is
-dropped.
+not take it, or when its row held more than one claim and its key is still
+cited in the section, so it can be done again; one whose sentence is simply
+gone is dropped.
 
 A claim keeps its \code{claim_group} number: each claim takes the number its
 matched rows carried, and a new claim gets the next number above any used

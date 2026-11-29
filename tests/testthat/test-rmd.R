@@ -255,7 +255,6 @@ test_that("a sentence too short or starting lower-case gives its paragraph, one 
   expect_equal(res$paraphrase, rep(para, 2L))
   hidden <- .cit_ext_rmd(tmp)
   expect_equal(hidden$fell_back, c(TRUE, TRUE))
-  expect_equal(hidden$n_cite, c(1L, 1L))
 
   lower <- "Rearing success was low; stream temperatures exceeded tolerance [@aaaa2019Key]."
   tmp2 <- write_tmp_rmd(lower)

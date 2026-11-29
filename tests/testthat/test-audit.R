@@ -1013,7 +1013,7 @@ write_line_audit <- function(audit_file, lines, verdicts) {
   ), audit_file, na = "")
 }
 
-test_that("crd_aud_upd keeps the review of a wrapped paragraph in an audit cred 0.11.0 wrote", {
+test_that("an edited sentence citing its key twice is not matched by similarity", {
   rmd_dir <- tempfile("rmd_")
   dir.create(rmd_dir)
   out <- tempfile(fileext = ".csv")
@@ -1026,13 +1026,15 @@ test_that("crd_aud_upd keeps the review of a wrapped paragraph in an audit cred 
   d$candidate_quotes <- "[{\"rank\":1}]"
   readr::write_csv(d, out, na = "")
 
-  # An edit to the line that carries no key
+  # An edit to the line that carries no key. Its old row cites the key twice,
+  # which a joined pair of sentences from cred 0.11 to 0.13 also does, so the
+  # similarity match does not take it (#65): a machine verdict is left for
+  # crd_aud_verify_all() to redo, and a human one would be named.
   write_intro(rmd_dir, c(p1_lines[1], sub("faster", "much faster", p1_lines[2]), p1_lines[3]))
   expect_no_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)))
 
-  expect_equal(res$verified, "auto")
-  expect_equal(res$quote, "a passage")
-  expect_equal(res$candidate_quotes, "[{\"rank\":1}]")
+  expect_true(is.na(res$verified))
+  expect_true(is.na(res$quote))
 })
 
 test_that("crd_aud_upd matches unchanged lines exactly before fuzzy-matching edited ones", {
@@ -1672,7 +1674,6 @@ test_that("the similarity match counts the sentence's own citations of the key",
   ))
   u <- upd65(env)
   expect_true(all(is.na(u$res$verified)))
-  expect_match(u$warnings, "more than one", fixed = TRUE)
   expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
   unlink(c(env$rmd_dir, env$out), recursive = TRUE)
 })
@@ -1937,7 +1938,46 @@ test_that("a sentence that stopped citing the key does not hand its row to its s
 
   expect_false(any(u$res$verified %in% "no"))
   expect_false(any(grepl("long note", u$res$notes, fixed = TRUE)))
+  # The short sentence's old row held the paragraph, so its review is named;
+  # the other sentence no longer cites the key, so its claim is gone
+  expect_match(u$warnings, "smithKey2020 (context)", fixed = TRUE)
+})
+
+# Code-check round 6, and the owner's decision it led to: only single claims
+# are matched by similarity, and any other unplaced review is named
+k6 <- "Gravel quality declined sharply in the lower reaches of the river [@smithKey2020]."
+
+test_that("a short sentence lengthened beside a citing sibling has its paragraph row named", {
+  env <- env65(paste(k6, "See Smith [@smithKey2020]."))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("yes", "no")
+  d$notes <- c(NA, "para note")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste(k6, "See Smith on how ponds store fine sediment [@smithKey2020]."))
+
+  u <- upd65(env)
+
+  expect_equal(u$res$verified, c("yes", NA))
   expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("a sentence that stops citing hands no review to a sibling grown short", {
+  env <- env65(paste("See also the road surveys of the upper basin by Smith [@smithKey2020].", s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("context", "no")
+  d$notes <- c("survey note", "fine note")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste(short65, sub(" \\[@smithKey2020\\]", "", s2)))
+
+  u <- upd65(env)
+
+  expect_true(is.na(u$res$verified))
+  expect_false(any(grepl("fine note", u$res$notes, fixed = TRUE)))
+  expect_match(u$warnings, "smithKey2020 (context)", fixed = TRUE)
 })
 
 test_that("an audit this branch wrote updates to the same bytes, and an edited sentence keeps its review", {
@@ -2144,17 +2184,14 @@ test_that("the similarity match takes a sentence's own row, and no other claim's
                c("WIDE_OTHER"), c("WIDE_OTHER", "NEIGH"), c("WIDE_HOLD"), c("WIDE_HOLD", "NEIGH"),
                c("TWICE"), c("TWICE", "NEIGH"), c("NEIGH"),
                c("FELL_OTHER"), c("OWN", "FELL_OTHER"), c("FELL_OTHER", "NEIGH"))
-  # The kind whose review the edited sentence takes, or NA
+  # The kind whose review the edited sentence takes, or NA. Only single
+  # claims (OWN, NEIGH) are taken; a row holding more is taken by no one, and
+  # beside one that fits as well without holding its text, a single claim is
+  # another's (FELL_OTHER held this sentence's words without the citation)
   expected <- function(set, lay) {
-    # A row citing the key twice in one sentence is not wider for a sentence
-    # citing it twice, and a joined row whose other sentence is gone is the
-    # plan's one accepted carry; a list item's paragraph row holds two citing
-    # sentences, so it stays wider
-    first <- if (lay == "gains") c("OWN", "TWICE", "WIDE_OTHER") else "OWN"
-    pick <- intersect(first, set)
-    if (length(pick) > 0L) return(pick[1])
+    if ("OWN" %in% set && !"FELL_OTHER" %in% set) return("OWN")
     # a lone resembling neighbour is taken, as on main
-    if ("NEIGH" %in% set && all(set %in% c("NEIGH", "FELL_OTHER"))) "NEIGH" else NA_character_
+    if (identical(set, "NEIGH")) "NEIGH" else NA_character_
   }
   n <- 0L
   for (lay in names(layouts)) for (ord in c("fwd", "rev")) for (set0 in sets) {
@@ -2208,11 +2245,9 @@ test_that("a short sentence takes only its own paragraph row, and a joined row's
     shared = paste0(ctx, " [@smithKey2020]. ", t_new)     # cites it in the other sentence too
   )
   sets <- list("OWNP", "JOINED", "NEIGH", c("OWNP", "NEIGH"), c("JOINED", "NEIGH"), c("OWNP", "JOINED"))
-  # OWNP and JOINED hold the same words, so beside JOINED (wider) OWNP is a
-  # tie the short sentence does not break
-  expected <- function(set, lay) {
-    if (lay == "alone" && "OWNP" %in% set && !"JOINED" %in% set) "OWNP" else NA_character_
-  }
+  # A short sentence never takes a row by similarity: its few words cannot
+  # say which claim it was
+  expected <- function(set, lay) NA_character_
   n <- 0L
   for (lay in names(layouts)) for (ord in c("fwd", "rev")) for (set0 in sets) {
     set <- if (ord == "rev") rev(set0) else set0

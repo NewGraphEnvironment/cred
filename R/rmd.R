@@ -75,7 +75,7 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   rows[, c("line_num", "citation_key", "paraphrase")]
 }
 
-# crd_cit_ext_rmd() plus four columns crd_aud_upd() needs to carry an older
+# crd_cit_ext_rmd() plus the columns crd_aud_upd() needs to carry an older
 # audit's reviews, each about the texts an older cred wrote for the key:
 #
 # - `legacy_paraphrase` (list): what the line-by-line extractor before cred
@@ -89,10 +89,8 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 #   upgrade, which needs every line found, carries nothing when it does not.
 # - `fell_back`: the sentence cannot stand alone, so the paraphrase is the
 #   paragraph.
-# - `n_cite`: how many times the sentence cites the key, by the key matcher
-#   crd_sent_ext_key() uses.
 # - `sentence` (list): the sentence itself, which differs from the paraphrase
-#   only when it fell back; crd_aud_upd() judges such a row by it.
+#   only when it fell back; crd_aud_upd() judges a row by it.
 #
 # Older texts are classified with crd_sent_ext_key()'s own matcher, which read
 # `[@key-suppl]` as citing `key`, because that matcher wrote them.
@@ -146,7 +144,6 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
           ))),
           wider_paraphrase  = list(unique(wider[wider != para_text])),
           fell_back         = !informative,
-          n_cite            = .sent_cites(fr$frag[s], key),
           sentence          = list(sentence)
         )
       }
@@ -163,7 +160,6 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
       legacy_paraphrase = list(),
       wider_paraphrase  = list(),
       fell_back         = logical(),
-      n_cite            = integer(),
       sentence          = list()
     ))
   }
@@ -171,9 +167,9 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 }
 
 # One row per distinct combination of `by`, the first in order, with the old
-# texts of every row it stands for united, `fell_back` true if any was, and
-# `n_cite` the smallest. Two sentences of a key that each fall back to the
-# paragraph, or a sentence repeated, are one claim.
+# texts and sentences of every row it stands for united, and `fell_back` true
+# if any was. Two sentences of a key that each fall back to the paragraph, or
+# a sentence repeated, are one claim.
 .collapse_claims <- function(rows, by) {
   k <- do.call(paste, c(unname(as.list(rows[by])), sep = "\r"))
   first <- !duplicated(k)
@@ -182,8 +178,6 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   }
   rows$fell_back <- vapply(k, function(x) any(rows$fell_back[k == x]), logical(1L),
                            USE.NAMES = FALSE)
-  rows$n_cite <- vapply(k, function(x) min(rows$n_cite[k == x]), integer(1L),
-                        USE.NAMES = FALSE)
   rows[first, , drop = FALSE]
 }
 

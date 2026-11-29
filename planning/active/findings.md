@@ -210,7 +210,36 @@ whole, a `no` included, and the second would be reported as a conflict.
   expectations moved to the conservative side: a list item's reworded first sentence whose
   sibling now cites the key has its review named, not carried; and a short claim rewritten as
   a full sentence that claims more has its review named, where `main` carried it.
-- **The enumeration, as it stands:** `test-audit.R`, "the similarity match takes a
+- **Round 6 found two more inside round 5's fix** (a short sentence lengthened beside a citing
+  sibling lost its paragraph row's `no` unnamed; a sentence that stopped citing handed its `no`
+  to a short sibling and its `context` was dropped unnamed). That made five rounds in a row
+  each finding a defect inside the previous fix, all in the similarity match's guess at which
+  claim a multi-claim row makes, so the loop stopped and the choice went to the owner, who
+  chose decision 6: **only single claims are matched by similarity** (an old row holding one
+  sentence that cites the key once, and a new sentence that stands alone); a short sentence
+  never takes, but contests every single claim it holds or resembles; and a review on a row
+  holding more than one claim that no join took is always named while its key is still cited.
+  The guesses of rounds 1 to 5 (citation counts, containment of other rows, claim fragments,
+  `.n_cite`) are gone with it; `.n_cite` is removed from the scan. Costs, each named rather
+  than carried, where `main` carried: an edited list item, an edited paragraph whose citing
+  sentence is too short, and an edited sentence citing the same key twice, which a joined pair
+  from cred 0.11 to 0.13 cannot be told apart from (its machine verdict cleared, a human one
+  named). The plan's one accepted carry (a joined row's other sentence deleted and this one
+  gaining a citation) is named now too.
+- **What ended the loop, an enumeration in three parts.** (1) The single-claim test is the one
+  classifier left, so its soundness was enumerated (`single_enum.R`, session scratchpad): every
+  row the pre-0.11, 0.11 to 0.13 and this branch's writers produce over 12 paragraph shapes
+  (one sentence, a sentence citing twice, two and three sentences, a short first, last or only
+  citing sentence, one- and two-sentence list items, an uncited middle sentence, narrative
+  citations, a hard-wrapped paragraph), 45 rows, against an independent count of the source
+  sentences citing the key that each row covers, located by position: none of the 20 rows
+  classified single covers more than one claim, and all 18 rows covering more are classified
+  not single; 7 one-claim rows are refused (the sentence citing twice, the short-only paragraph,
+  a pre-0.11 line piece), each named or cleared, never carried. (2) Only single rows are
+  candidates for a take, by construction (`cand` is built from `single`; mutation 27). (3) The
+  two table-driven tests enumerate 142 compositions of old rows an edited sentence can meet,
+  and the current tests fail on round 5's code (5 tests).
+- **The enumeration tests, as they stand:** `test-audit.R`, "the similarity match takes a
   sentence's own row, and no other claim's": every composition of six old-row kinds (the
   sentence's own row; a paragraph row holding it; a joined row that is its real old row; a
   resembling neighbour; its own row citing the key twice; a paragraph whose one citing sentence
@@ -252,7 +281,10 @@ whole, a `no` included, and the second would be reported as a conflict.
 | 23 | a sharing short sentence contests only by its words, not word for word | 2: the word-less sibling; the short-target enumeration |
 | 24 | a short sentence alone in its paragraph scored by its own words (round 4) | 2: short new sentence; sentence that stopped citing |
 | 25 | a short sentence may fall through to a row inside a wider one | 1: sentence that stopped citing |
-| 26 | whole-text resemblance does not count as resembled | 1: short claim rewritten |
+| 26 | whole-text resemblance does not count as resembled (round 5, since replaced) | 1: short claim rewritten |
+| 27 | rows holding more than one claim are candidates for a take | 8, both enumerations among them |
+| 28 | an unplaced multi-claim review is named only when resembled | 8, both enumerations among them |
+| 29 | a short sentence may take by similarity | 2: short new sentence; sentence grown short |
 
 Mutation 1 goes red because the split step sets `.row`, which the line upgrade reads as an exact
 match and re-decides.

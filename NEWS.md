@@ -2,6 +2,7 @@
 
 - The audit has one row per sentence and key: a key cited in two sentences of a paragraph gets a row for each, so each claim is checked against its source on its own, where before the pair shared one row, one passage and one verdict (#65).
 - The first `crd_aud_upd()` after upgrading splits each row that held several sentences: a `yes` goes to each sentence with its quote and page; a `no`, `corrected` or `context` does not say which sentence it was about, so those rows come back unreviewed and a warning names each; notes go to every sentence; a machine verdict is cleared. Run it before editing the Rmd, then `crd_aud_verify_all()` and `crd_aud_score()`.
+- `crd_aud_upd()` carries a review to an edited sentence by similarity only between single claims: a row holding one sentence that cites the key once, and a sentence that stands alone. Editing a list item, a paragraph whose citing sentence is too short to stand alone, or a sentence citing the same source twice now names its review for you to redo (a machine verdict is cleared for `crd_aud_verify_all()`), where earlier releases carried it, sometimes onto the wrong claim.
 
 # cred 0.13.0
 

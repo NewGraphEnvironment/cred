@@ -60,6 +60,19 @@ Owner, 2026-11-29, after the Plan review raised them:
    was the key's joined sentences, takes notes only**, and its old review is named. The
    paragraph can hold sentences the reviewer never saw in the claim.
 
+Owner, 2026-11-29, after `/code-check branch` round 6:
+
+6. **The similarity match carries only between single claims.** A review is carried by
+   similarity only from an old row holding one sentence that cites the key once, to a new
+   sentence that stands alone. A sentence too short to stand alone never inherits by similarity,
+   and a review on any other old row (a paragraph a short sentence fell back to, a joined pair
+   from cred 0.11 to 0.13, a sentence citing the key twice) that no exact join or split takes is
+   always named, while its key is still cited in the section. Cost: editing a list item, or a
+   paragraph whose citing sentence is short, names its review where `main` carried it. Rounds
+   1 to 6 each found a better guess at which claim such a row makes failing for a new shape;
+   this removes the guess. It also ends the plan's one accepted carry (a joined row's other
+   sentence deleted and this one gaining a citation): that review is named now.
+
 Decided in the plan (mechanism), each with its reason:
 
 - **`claim_group` stays one per `(section, paraphrase)`.** With sentence rows the paraphrase is
@@ -98,20 +111,6 @@ Decided in the plan (mechanism), each with its reason:
   cited its key twice and now cites it once, and a fell-back row whose paragraph cites the key
   in another sentence, are named for review instead of carried. One case is still carried: the
   other sentence is deleted and this one gains a citation of the key.
-
-## Open decisions
-
-1. **How the similarity match treats rows that hold more than one sentence, and sentences too
-   short to stand alone** (raised 2026-11-29 by `/code-check branch`, after six rounds, five of
-   them each finding a defect inside the previous round's fix, all in this one place; findings
-   in `review-round1.md` to `review-round6.md`). Every fix has been a better proxy for "which
-   claim does this old row make", and each round found a new shape where the proxy fails.
-   Round 6's two, reproduced: a short sentence lengthened beside a citing sibling loses its
-   paragraph row's `no` unnamed; a sentence that stops citing hands its `no` to a short sibling
-   and its `context` is dropped unnamed. Options: (a) similarity only between a sentence that
-   stands alone and an old row holding one citing sentence, every other unplaced review named;
-   (b) keep refining with more rounds; (c) `main`'s comparison for short sentences, accepting
-   its mis-carries there.
 
 ## Phase 1: Sentence rows from the extractor (batch 11)
 
