@@ -1582,7 +1582,7 @@ crd_search <- function(store, query, top_k = 5L,
 .crd_zot_collection_pdfs <- function(collection, zotero_dir = "~/Zotero",
                                      library = getOption("cred.zotero_library")) {
   con <- .crd_zot_connect(zotero_dir)
-  on.exit(RSQLite::dbDisconnect(con), add = TRUE)
+  on.exit(.crd_zot_disconnect(con), add = TRUE)
   lib_id <- .crd_zot_library(con, library)
   libs <- .crd_zot_libraries(con)
 
@@ -1678,7 +1678,7 @@ crd_search <- function(store, query, top_k = 5L,
 .crd_zot_key_pdfs <- function(citation_keys, zotero_dir = "~/Zotero",
                               library = getOption("cred.zotero_library")) {
   con <- .crd_zot_connect(zotero_dir)
-  on.exit(RSQLite::dbDisconnect(con), add = TRUE)
+  on.exit(.crd_zot_disconnect(con), add = TRUE)
   lib_id <- .crd_zot_library(con, library)
 
   keys <- unique(citation_keys[!is.na(citation_keys)])

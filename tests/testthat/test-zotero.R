@@ -372,3 +372,134 @@ test_that("the toy database has every table and column the queries read", {
     expect_true(all(want %in% have), info = paste(tbl, ":", setdiff(want, have)))
   }
 })
+
+# ---------------------------------------------------------------------------
+# Zotero 10's WAL mode (#45): commits not yet checkpointed are read
+# ---------------------------------------------------------------------------
+
+test_that("the WAL fixture reaches the failure: an immutable read misses the log", {
+  dir <- zot_wal(zot_fixture())
+  expect_gt(file.size(file.path(dir, "zotero.sqlite-wal")), 0)
+  con <- DBI::dbConnect(RSQLite::SQLite(),
+                        paste0("file:", file.path(dir, "zotero.sqlite"), "?mode=ro&immutable=1"))
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  expect_identical(DBI::dbGetQuery(con, "SELECT count(*) AS n FROM items WHERE itemID = 300")$n, 0L)
+})
+
+test_that("a lookup reads an item whose commit is still in the -wal", {
+  dir <- zot_wal(zot_fixture())
+  res <- crd_zot_src_lookup("wal2026Synced", zotero_dir = dir, library = "Central")
+  expect_identical(src_file(res, "wal2026Synced"), "wal_synced.pdf")
+  abs <- crd_zot_abstract_lookup("wal2026Synced", zotero_dir = dir, library = "Central")
+  expect_identical(abs$abstract, "Synced abstract.")
+})
+
+test_that("a store's sources and a search's citation keys read the -wal too", {
+  dir <- zot_wal(zot_fixture())
+  src <- .crd_zot_key_pdfs("wal2026Synced", zotero_dir = dir, library = "Central")$sources
+  expect_identical(basename(src$src_path), "wal_synced.pdf")
+  expect_identical(
+    .crd_zot_key_from_path(file.path(dir, "storage", "ATT00301", "wal_synced.pdf"), zotero_dir = dir),
+    "wal2026Synced"
+  )
+})
+
+test_that("a read through a snapshot leaves no copy behind", {
+  dir <- zot_wal(zot_fixture())
+  before <- zot_snapshots()
+  crd_zot_src_lookup("wal2026Synced", zotero_dir = dir, library = "Central")
+  .crd_zot_key_from_path(file.path(dir, "storage", "ATT00301", "wal_synced.pdf"), zotero_dir = dir)
+  expect_identical(zot_snapshots(), before)
+})
+
+test_that("with no -wal, the database itself is opened, immutable, and never copied", {
+  dir <- zot_fixture()
+  con <- .crd_zot_connect(dir)
+  db <- con@dbname
+  .crd_zot_disconnect(con)
+  expect_match(db, "immutable=1", fixed = TRUE)
+  expect_identical(normalizePath(sub("[?].*$", "", sub("^file:", "", db))),
+                   normalizePath(file.path(dir, "zotero.sqlite")))
+  expect_true(file.exists(file.path(dir, "zotero.sqlite")))
+})
+
+test_that("an empty -wal, as a checkpoint leaves it, is read without a copy", {
+  dir <- zot_fixture()
+  file.create(file.path(dir, "zotero.sqlite-wal"))
+  con <- .crd_zot_connect(dir)
+  db <- con@dbname
+  .crd_zot_disconnect(con)
+  expect_false(grepl("cred-zotero-snapshot-", db, fixed = TRUE))
+})
+
+test_that("crd_zot_snapshot() returns one self-contained file holding every commit", {
+  dir <- zot_wal(zot_fixture())
+  snap <- crd_zot_snapshot(dir)
+  on.exit(unlink(dirname(snap), recursive = TRUE), add = TRUE)
+  expect_identical(list.files(dirname(snap)), "zotero.sqlite")
+  # Bytes 18-19 of the header: 01 01 is a rollback journal, 02 02 WAL.
+  expect_identical(readBin(snap, "raw", 20L)[19:20], as.raw(c(1, 1)))
+  con <- DBI::dbConnect(RSQLite::SQLite(), paste0("file:", snap, "?mode=ro&immutable=1"))
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  expect_identical(DBI::dbGetQuery(con, "SELECT count(*) AS n FROM items WHERE itemID = 300")$n, 1L)
+})
+
+test_that("crd_zot_snapshot() refuses a dest that exists, and leaves it alone", {
+  dir <- zot_fixture()
+  dest <- withr::local_tempdir()
+  writeLines("mine", file.path(dest, "keep.txt"))
+  expect_error(crd_zot_snapshot(dir, dest = dest), "already exists")
+  expect_true(file.exists(file.path(dest, "keep.txt")))
+})
+
+test_that("a database that changes during every copy is refused, and nothing is left", {
+  dir <- zot_wal(zot_fixture())
+  db <- file.path(dir, "zotero.sqlite-wal")
+  n <- 0L
+  local_mocked_bindings(.crd_zot_copy_files = function(from, to_dir) {
+    n <<- n + 1L
+    ok <- all(file.copy(from, to_dir, overwrite = TRUE))
+    # Zotero writing mid-copy: the log grows.
+    cat("more", file = db, append = TRUE)
+    ok
+  })
+  dest <- file.path(withr::local_tempdir(), "snap")
+  err <- expect_error(crd_zot_snapshot(dir, dest = dest, tries = 2L),
+                      class = "cred_zot_snapshot_unstable")
+  expect_match(conditionMessage(err), "each of 2 attempts")
+  expect_identical(n, 2L)
+  expect_false(file.exists(dest))
+})
+
+test_that("a copy that raced a write is taken again, and the retry is kept", {
+  dir <- zot_wal(zot_fixture())
+  n <- 0L
+  local_mocked_bindings(.crd_zot_copy_files = function(from, to_dir) {
+    n <<- n + 1L
+    ok <- all(file.copy(from, to_dir, overwrite = TRUE))
+    if (n == 1L) Sys.setFileTime(from[1L], Sys.time() + 60)
+    ok
+  })
+  snap <- crd_zot_snapshot(dir)
+  on.exit(unlink(dirname(snap), recursive = TRUE), add = TRUE)
+  expect_identical(n, 2L)
+  con <- DBI::dbConnect(RSQLite::SQLite(), snap)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  expect_identical(DBI::dbGetQuery(con, "SELECT count(*) AS n FROM items WHERE itemID = 300")$n, 1L)
+})
+
+test_that("a search's citation keys fall back to the last checkpoint while Zotero keeps writing", {
+  dir <- zot_wal(zot_fixture())
+  local_mocked_bindings(crd_zot_snapshot = function(...) {
+    rlang::abort("unstable", class = "cred_zot_snapshot_unstable")
+  })
+  paths <- c(zot_att_path(dir, 111, "hagen_central.pdf"),
+             file.path(dir, "storage", "ATT00301", "wal_synced.pdf"))
+  expect_warning(keys <- .crd_zot_key_from_path(paths, zotero_dir = dir),
+                 class = "cred_zot_snapshot_fallback")
+  # The checkpointed key is named; the one only in the log is not.
+  expect_identical(keys, c("hagen2019Trend", NA))
+  # A lookup, unlike a search, refuses rather than read a stale library.
+  expect_error(crd_zot_src_lookup("wal2026Synced", zotero_dir = dir, library = "Central"),
+               class = "cred_zot_snapshot_unstable")
+})
