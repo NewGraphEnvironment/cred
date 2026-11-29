@@ -1,4 +1,4 @@
-# cred (development version)
+# cred 0.12.0
 
 * **Zotero reads see commits still in Zotero's write-ahead log**
   ([#45](https://github.com/NewGraphEnvironment/cred/issues/45)). Zotero 10 keeps
