@@ -503,3 +503,15 @@ test_that("a search's citation keys fall back to the last checkpoint while Zoter
   expect_error(crd_zot_src_lookup("wal2026Synced", zotero_dir = dir, library = "Central"),
                class = "cred_zot_snapshot_unstable")
 })
+
+test_that("a snapshot the caller took is theirs: reading from it never removes it", {
+  dir <- zot_wal(zot_fixture())
+  snap <- crd_zot_snapshot(dir)
+  on.exit(unlink(dirname(snap), recursive = TRUE), add = TRUE)
+  # A snapshot used as a Zotero data directory, twice: the second read needs it still there.
+  for (i in 1:2) {
+    abs <- crd_zot_abstract_lookup("wal2026Synced", zotero_dir = dirname(snap), library = "Central")
+    expect_identical(abs$abstract, "Synced abstract.")
+  }
+  expect_true(file.exists(snap))
+})

@@ -4,9 +4,14 @@
 .crd_zot_pdf  <- "application/pdf"
 .crd_zot_docx <- "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
-# A snapshot directory's name starts with this, so `.crd_zot_disconnect()`
-# removes only a copy `.crd_zot_connect()` made.
+# The default name of a snapshot directory.
 .crd_zot_snapshot_prefix <- "cred-zotero-snapshot-"
+
+# The snapshot files `.crd_zot_connect()` made and `.crd_zot_disconnect()` has
+# not yet removed, by path. Ownership is recorded here, not read from a path:
+# a snapshot a caller took with crd_zot_snapshot() has the same name and place,
+# and is the caller's to remove.
+.crd_zot_owned <- new.env(parent = emptyenv())
 
 #' The path of `zotero.sqlite` in a Zotero data directory, which must exist
 #' @noRd
@@ -141,7 +146,10 @@ crd_zot_snapshot <- function(zotero_dir = "~/Zotero",
 #' @noRd
 .crd_zot_connect <- function(zotero_dir) {
   db_path <- .crd_zot_db_path(zotero_dir)
-  if (.crd_zot_has_wal(db_path)) db_path <- crd_zot_snapshot(zotero_dir)
+  if (.crd_zot_has_wal(db_path)) {
+    db_path <- crd_zot_snapshot(zotero_dir)
+    assign(db_path, TRUE, envir = .crd_zot_owned)
+  }
   RSQLite::dbConnect(RSQLite::SQLite(), paste0("file:", db_path, "?mode=ro&immutable=1"))
 }
 
@@ -153,11 +161,9 @@ crd_zot_snapshot <- function(zotero_dir = "~/Zotero",
 .crd_zot_disconnect <- function(con) {
   path <- sub("[?].*$", "", sub("^file:", "", con@dbname))
   RSQLite::dbDisconnect(con)
-  dir <- dirname(path)
-  if (startsWith(basename(dir), .crd_zot_snapshot_prefix) &&
-      identical(normalizePath(dirname(dir), mustWork = FALSE),
-                normalizePath(tempdir(), mustWork = FALSE))) {
-    unlink(dir, recursive = TRUE)
+  if (exists(path, envir = .crd_zot_owned, inherits = FALSE)) {
+    rm(list = path, envir = .crd_zot_owned)
+    unlink(dirname(path), recursive = TRUE)
   }
   invisible(NULL)
 }
