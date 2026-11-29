@@ -187,8 +187,8 @@ the fuzzy guard says what it counts and still contests; five tests had fixtures 
 fail and are re-specified (5, 8, 9, 11 and the restore-the-bug table); the enumeration's end
 states are complete; six promised outcomes gain a test.
 
-- [ ] Before building: the member re-check of Phase 1, same command and same stop.
-- [ ] Tests first, failing. Each builds an audit by hand in the old shape, as
+- [x] Before building: the member re-check of Phase 1, same command and same stop.
+- [x] Tests first, failing. Each builds an audit by hand in the old shape, as
   `setup_wrapped_upd_test()` does:
   1. An audit with `claim_group`, a joined row `yes` with quote, page, notes, `claim_type` and
      `abstract_check`: two rows, each `yes` with that quote, page, notes and `claim_type`;
@@ -249,7 +249,7 @@ states are complete; six promised outcomes gain a test.
       only); named in a warning as not carried; named as contested; or dropped because its
       sentence is gone. Its notes are tracked apart from its verdict, since a `no` can be named
       while its notes are carried. No verdict lands on text the reviewer did not see.
-- [ ] Split step. For each new row no join matched whose `.wider` is not empty, its ancestors are
+- [x] Split step. For each new row no join matched whose `.wider` is not empty, its ancestors are
   the existing rows of the same section and key whose paraphrase is exactly one of its `.wider`
   texts, and which the exact join did not take, except that an ancestor the exact join gave to a
   row of the same paragraph still serves (gate decision 4). An ancestor serves every sentence
@@ -261,16 +261,16 @@ states are complete; six promised outcomes gain a test.
     old rows holding exactly one of its `.legacy` texts, is named and those rows marked used;
   - takes the notes, `claim_type` (the riskiest) and group number of those old rows either way;
   - is settled: its `.row` is set, so neither later pass touches it.
-- [ ] Line upgrade: a row the split step settled takes no part, and a row is a line-upgrade row
+- [x] Line upgrade: a row the split step settled takes no part, and a row is a line-upgrade row
   only when `.legacy` holds a text other than its own paraphrase (an empty `.legacy` is not one;
   as written today it would be, and would clear the row's machine verdict). Nothing else in that
   block changes, and after Phase 1's re-fixture its existing tests pass unedited.
-- [ ] Fuzzy guard: when the old row a new row fits best cites the key more times (by
+- [x] Fuzzy guard: when the old row a new row fits best cites the key more times (by
   `.sent_cites()`'s pattern over its text) than the new row's `.n_cite`, nothing is carried and
   nothing else is tried. The old row counts as resembled, and the new row still counts as
   wanting it, so another row that wants it is contested.
-- [ ] One warning for split reviews not carried, and a count in the closing message.
-- [ ] Prove each guard fires, recorded as a table in `findings.md`, with fixtures the review
+- [x] One warning for split reviews not carried, and a count in the closing message.
+- [x] Prove each guard fires, recorded as a table in `findings.md`, with fixtures the review
   showed do go red:
   - let the line upgrade see split rows: test 8's fixture with both lines `no` (the first
     sentence takes `no`). Test 6 does not go red for this alone; its rows have an empty
@@ -282,7 +282,7 @@ states are complete; six promised outcomes gain a test.
   - carry every human verdict across a split: test 2.
   - drop the two-pieces rule: test 8.
   Restore each.
-- [ ] Run the enumeration's scenarios on `origin/main` in a `git worktree` and on the branch;
+- [x] Run the enumeration's scenarios on `origin/main` in a `git worktree` and on the branch;
   only the scenarios with a multi-sentence key may differ. Where a real audit is at hand, run
   `crd_aud_upd()` on a copy in a temp directory and record rows before and after and where each
   human verdict ended.

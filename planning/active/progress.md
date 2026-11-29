@@ -15,6 +15,17 @@
 - Commits: this phase's commit
 - Next: Phase 2, the split step in `crd_aud_upd()`
 
+## Phase 2, 2026-11-29
+- Member check: `FREE #65`.
+- Completed: the split step in `crd_aud_upd()` (ancestors by exact `.wider` text, `yes` only,
+  notes and type to each sentence, gate decisions 4 and 5, two pieces take notes only); the line
+  upgrade skips settled rows and counts only piece texts; the fuzzy guard by `.n_cite`; tests 1
+  to 17 plus three the work found; the restore table; `main` against the branch; two real audits.
+- Plan corrections: `.legacy` keeps shared lines, pieces need an old row, the line-upgrade test
+  excludes `.wider` (findings.md, Phase 2).
+- Commits: this phase's commit
+- Next: Phase 3, docs, NEWS, CLAUDE.md and backlog
+
 ### Resume into a fresh session
 
 ### Resume

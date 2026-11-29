@@ -118,7 +118,82 @@ whole, a `no` included, and the second would be reported as a conflict.
   No existing test outside the replaced `test-rmd.R` expectation and the re-fixtured helper
   needed a change, as the review's prototype found.
 
+## Phase 2, 2026-11-29
+
+### Plan corrections, each with the case that forced it
+
+- **`.legacy` holds every line the sentence cites the key on, shared lines included** (the
+  plan put a line holding two citing sentences in `.wider` only). With the lists disjoint, a
+  sentence running from a line of its own onto a shared line has only its own line in
+  `.legacy`; when the shared line was edited since the audit, the split step finds no ancestor
+  and the line upgrade then counted the sentence "covered" by its own line and carried that
+  fragment's verdict. `main` names that review. With the shared line in `.legacy` too, the line
+  upgrade needs it found and carries nothing. Test: "a sentence whose shared line was edited
+  takes no verdict from its own line" (red under the plan's lists, mutation 6).
+- **Pieces are `.legacy` texts outside `.wider` that an old row holds** (the plan: "no `.legacy`
+  text other than its own paraphrase"). In an audit written by cred 0.11 to 0.13 from
+  hard-wrapped Rmd, every sentence has line texts in `.legacy` that no old row holds (that cred
+  wrote the paragraph), so the plan's rule would withhold every `yes` there. A sentence is judged
+  in two pieces only when an old row holds a piece.
+- **A line-upgrade row has a `.legacy` text outside its paraphrase and `.wider`** (the plan:
+  outside its paraphrase). Found running the branch on a real audit: an old row held a sentence
+  alone; a sentence citing the key has since joined it on its line, so the sentence's only line
+  text is shared, and the row became a line-upgrade row, which takes no part in the similarity
+  match. `main` carried its `corrected` by that match. Test: "a sentence whose line now holds a
+  second citing sentence keeps its review" (red under mutations 2 and 9). With this, `.legacy`
+  is never empty, and the plan's empty-`.legacy` concern is covered by the same test.
+- "Exactly one end state" for each old review (test 17) is not what the rules give: a `yes` an
+  ancestor carries to one sentence and not to its sibling (which fell back, or was judged in two
+  pieces) is both carried and named. The enumeration asserts each review is carried or named,
+  and that no verdict lands on text its reviewer did not see.
+- The enumeration's "seen" check accepts, besides containment and resemblance, an old row whose
+  text is one of the sentence's own line texts: the line upgrade's precedent (a pre-0.11 row
+  holds the line a citation sat on, which can hold more of the next sentence than of its own).
+
+### Restore the bug: each guard, mutated in a scratch worktree of the branch
+
+`test-audit.R`, 77 tests, run with `testthat::test_file()` against the mutated copy.
+
+| # | mutation | tests that go red |
+|---|---|---|
+| 1 | the line upgrade sees split rows | 4: joined line row `no`; line holding two sentences; two pieces; the enumeration |
+| 2 | an empty `.legacy` (and a shared line's) is a line-upgrade row | 1: a sentence whose line now holds a second citing sentence |
+| 3 | no fuzzy guard | 1: a sentence left alone when its sibling stops citing the key |
+| 4 | every agreeing human verdict crosses a split | 7, test 2 among them |
+| 5 | no two-pieces rule | 1: two pieces |
+| 6 | `.legacy` without shared lines (the plan's lists) | 1: shared line edited |
+| 7 | a fell-back row's sibling cannot split from the row it kept | 1: list item (gate decision 4) |
+| 8 | a fell-back sentence takes a `yes` | 1: falling back takes notes only (gate decision 5) |
+| 9 | the line-upgrade test ignores `.wider` | 1: line now holds a second citing sentence |
+
+Mutation 1 goes red because the split step sets `.row`, which the line upgrade reads as an exact
+match and re-decides.
+
+### `main` against the branch, the enumeration's 96 scenarios
+
+Script `enum.R` in the session scratchpad, run on a worktree of `origin/main` (a079673) and on
+the branch. The control paragraph (a key cited once) gives identical rows, verdicts and notes in
+all 96. The two-sentence key gives one row on `main` and two on the branch. Where they differ:
+a joined row's `yes` goes to both sentences while `no`, `corrected`, `context` and machine
+verdicts do not (as decided); an edit anywhere in a two-sentence paragraph of a 0.11 to 0.13 or
+one-line pre-0.11 audit now names the review where `main` fuzzy-carried it onto the edited
+joined row (the guard's stated cost); and a pre-0.11 hard-wrapped paragraph whose other sentence
+was edited now keeps the untouched sentence's own line verdict, which `main` dropped.
+
+### Real audits, run on temp copies (the report repos read only)
+
+| | report 1 | report 2 |
+|---|---|---|
+| rows, `main` / branch | 263 / 273 | 96 / 108 (101 before) |
+| rows split from a row holding several sentences | 18 | 14 |
+| human verdicts placed as on `main` | 7 of 8 | 10 of 11 |
+| the other | one `corrected`, named as contested: the edited sentence and a sentence added beside it both resemble the old single-sentence row; `main` put it on one joined row holding both | one `corrected` on a two-sentence row, named (gate decision 2); its `yes` sibling went to both sentences |
+
+Report 1's 263-row unreviewed copy gives 273 rows, 20 split, no warning.
+After Phase 2, `devtools::test()` reads `[ FAIL 0 | SKIP 2 | PASS 1862 ]`.
+
 ## Errors Encountered
 
 | Error | Resolution |
 |-------|------------|
+| An all-blank `verified` column reads back logical, so `expect_equal(x, NA_character_)` fails on type | Compare `as.character()` of both sides |

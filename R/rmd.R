@@ -80,12 +80,13 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 #
 # - `legacy_paraphrase` (list): what the line-by-line extractor before cred
 #   0.11.0 wrote, crd_sent_ext_key() of each line the sentence cites the key
-#   on, where that line holds no other sentence citing the key. A text holding
-#   this sentence alone (or part of it).
+#   on. For a key cited in one sentence this is what it always was.
 # - `wider_paraphrase` (list): texts holding this sentence with another one it
 #   read as citing the key: crd_sent_ext_key() of the paragraph (what cred 0.11
-#   to 0.13 wrote) and of each such line (before 0.11), where they differ from
-#   the row's paraphrase.
+#   to 0.13 wrote) and of each line holding two such sentences (before 0.11),
+#   where they differ from the row's paraphrase. Such a line's text is in both
+#   lists: crd_aud_upd() splits from it when the audit holds it, and the line
+#   upgrade, which needs every line found, carries nothing when it does not.
 # - `fell_back`: the sentence cannot stand alone, so the paraphrase is the
 #   paragraph.
 # - `n_cite`: how many times the sentence cites the key, by the key matcher
@@ -139,7 +140,7 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
           citation_key      = key,
           paraphrase        = para_text,
           legacy_paraphrase = list(unique(vapply(
-            key_lines[!multi], function(l) crd_sent_ext_key(lines[l], key), character(1L)
+            key_lines, function(l) crd_sent_ext_key(lines[l], key), character(1L)
           ))),
           wider_paraphrase  = list(unique(wider[wider != para_text])),
           fell_back         = !informative,
