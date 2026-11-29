@@ -35,6 +35,17 @@
 - Commits: this phase's commit
 - Next: `/code-check branch`, `/planning-archive`, `/gh-pr-push`
 
+## Code check, 2026-11-29
+- `/code-check branch`, six rounds (19:23 to 20:43 UTC), one reviewer agent each. Round 1 found
+  one defect; rounds 2 to 6 each found defects inside the previous round's fix, all in
+  `crd_aud_upd()`'s similarity match guessing which claim a multi-claim row makes. After round 6
+  the choice went to the owner, who chose single-claim matching (decision 6, also in #67's
+  body). The loop ended on an enumeration (findings.md, Phase 2): the single-claim test is
+  sound over every row three writer generations produce for 12 paragraph shapes, and two
+  table-driven tests cover 142 compositions. Verdict: `review-verdict.md`.
+- Commits: 5abea77, 21b3280, 4e2888f, 4e2aa2d, aef7691, 9bce0db, 0c7273e
+- Next: `/planning-archive`, `/gh-pr-push`
+
 ### Resume into a fresh session
 
 ### Resume
