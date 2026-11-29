@@ -31,7 +31,8 @@ the exact join are matched to existing rows with the same
 claimed take part. Each takes the existing row it fits best, or nothing
 when that row is unreviewed or already taken, or cites the key more
 often than the sentence does (it held other sentences: a person's work
-on it is named instead). A reviewed row that several edited sentences
+on it is named instead, unless that row holds the sentence's own old
+row, which is then taken). A reviewed row that several edited sentences
 want goes to none of them, and a warning names it. Set to \code{1} to disable
 fuzzy matching. Default \code{0.4}.}
 }

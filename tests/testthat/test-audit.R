@@ -1700,6 +1700,57 @@ test_that("an edited sentence takes its own row, not its list item's paragraph r
   expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
 })
 
+test_that("an edited sentence whose old row held another sentence takes no third row's review", {
+  # Code-check round 2: falling through from the joined row to the next-best
+  # row handed the edited sentence another claim's review
+  cc <- "Fine sediment from forest roads was a minor source in the upper basin [@smithKey2020]."
+  env <- env65(c(paste(s1, s2), "", cc))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = function(p) ifelse(p == cc, "no", "yes"),
+                      notes = function(p) ifelse(p == cc, "c note", "j note")))
+  # The third sentence is deleted, and one word added to the second
+  write_intro(env$rmd_dir, paste(s1, sub("forest roads", "forest and mining roads", s2)))
+
+  u <- upd65(env)
+
+  expect_false(any(u$res$verified %in% "no"))
+  expect_false(any(grepl("c note", u$res$notes, fixed = TRUE)))
+  expect_match(u$warnings, "smithKey2020 (yes)", fixed = TRUE)
+})
+
+test_that("a sentence that cited the key twice takes no deleted sentence's review", {
+  twice <- "Gravel quality declined sharply in the lower reaches [@smithKey2020] and its tributaries [@smithKey2020]."
+  dd <- "Gravel quality declined in the upper reaches over the decade [@smithKey2020]."
+  env <- env65(c(twice, "", dd))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("yes", "no")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, sub(" \\[@smithKey2020\\] and", " and", twice))
+
+  u <- upd65(env)
+
+  expect_true(is.na(u$res$verified))
+  expect_match(u$warnings, "smithKey2020 (yes)", fixed = TRUE)
+})
+
+test_that("crd_aud_upd(min_similarity = 0) copes with a sentence whose only old row is wider", {
+  env <- env65(paste(s1, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  d <- old_audit(env, list(verified = "no"))
+  # A row whose paraphrase was blanked by hand, as a candidate too
+  d <- rbind(d, transform(d[1, ], paraphrase = NA_character_, verified = "yes", row_id = 2L))
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste(s1, sub(" \\[@smithKey2020\\]", "", s2)))
+
+  res <- suppressWarnings(suppressMessages(
+    crd_aud_upd(env$out, rmd_dir = env$rmd_dir, min_similarity = 0)
+  ))
+
+  expect_true(is.na(res$verified))
+})
+
 test_that("an audit this branch wrote updates to the same bytes, and an edited sentence keeps its review", {
   env <- env65(c(paste(s1, s2), "", "Beaver dams raise water tables in small valleys [@jonesKey2019]."))
   on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))

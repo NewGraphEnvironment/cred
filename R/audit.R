@@ -167,7 +167,8 @@ crd_aud_write <- function(
 #'   claimed take part. Each takes the existing row it fits best, or nothing
 #'   when that row is unreviewed or already taken, or cites the key more
 #'   often than the sentence does (it held other sentences: a person's work
-#'   on it is named instead). A reviewed row that several edited sentences
+#'   on it is named instead, unless that row holds the sentence's own old
+#'   row, which is then taken). A reviewed row that several edited sentences
 #'   want goes to none of them, and a warning names it. Set to `1` to disable
 #'   fuzzy matching. Default `0.4`.
 #' @inheritParams crd_aud_write
@@ -432,7 +433,7 @@ crd_aud_upd <- function(
   if (min_similarity < 1) {
     want <- data.frame(i = integer(), row = integer(), blocked = logical())
     for (i in setdiff(which(is.na(merged$.row)), mig_rows)) {
-      cand <- which(!is.na(existing$section) &
+      cand <- which(!is.na(existing$section) & !is.na(existing$paraphrase) &
                       existing$section == merged$section[i] &
                       !is.na(existing$citation_key) &
                       existing$citation_key == merged$citation_key[i])
@@ -456,16 +457,22 @@ crd_aud_upd <- function(
       # An old row citing the key more often than this sentence does covered
       # more claims than this one (a paragraph's sentences, before #65, or a
       # list item's paragraph, which holds its other sentences): nothing is
-      # carried from it, so the best fit is taken among the others. One that
-      # fits at least as well is still wanted, so a second sentence wanting
-      # it is contested and neither takes it.
+      # carried from it, and one that fits at least as well as any other row
+      # is still wanted, so a second sentence wanting it is contested. The
+      # best of the other rows is taken only when every such wider row holds
+      # its text: then it is this sentence's own old row inside its paragraph.
+      # Otherwise nothing is: it would be another claim's review.
       wider <- .sent_cites(existing$paraphrase[cand], merged$citation_key[i]) >
         merged$.n_cite[i]
       wider[is.na(wider)] <- FALSE
-      top <- if (any(!wider)) max(scores[!wider]) else 0
-      if (top >= min_similarity) {
+      top <- -Inf
+      if (any(!wider)) {
+        top <- max(scores[!wider])
         best <- cand[!wider][which.max(scores[!wider])]
-        if (free[match(best, cand)]) {
+        rivals <- existing$paraphrase[cand[wider & scores >= top]]
+        inside <- vapply(rivals, grepl, logical(1L), pattern = existing$paraphrase[best],
+                         fixed = TRUE, USE.NAMES = FALSE)
+        if (top >= min_similarity && all(inside) && free[match(best, cand)]) {
           want <- rbind(want, data.frame(i = i, row = existing$.row[best], blocked = FALSE))
         }
       }

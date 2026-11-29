@@ -162,6 +162,17 @@ whole, a `no` included, and the second would be reported as a conflict.
   test 11b's contest holds. Test: "an edited sentence takes its own row, not its list item's
   paragraph row" (red under mutations 10 and 11).
 
+- **Round 2 found two defects inside round 1's fix.** Taking the best fit among the other rows
+  fell through to another claim's review whenever the row the sentence came from was wider (a
+  0.11 to 0.13 joined row, or the sentence's own old row that cited the key twice): an edited
+  sentence took a deleted neighbour's `no`. Now the best other row is taken only when every
+  wider row fitting at least as well holds its text, which is round 1's case (the sentence's
+  own row inside its list item's paragraph). And with every candidate wider, `min_similarity`
+  at 0 indexed an empty vector and errored; a hand-blanked old paraphrase could put `NA` into
+  the same test. Tests: "an edited sentence whose old row held another sentence takes no third
+  row's review", "a sentence that cited the key twice takes no deleted sentence's review",
+  "crd_aud_upd(min_similarity = 0) copes with a sentence whose only old row is wider".
+
 ### Restore the bug: each guard, mutated in a scratch worktree of the branch
 
 `test-audit.R`, 77 tests, run with `testthat::test_file()` against the mutated copy.
@@ -179,6 +190,9 @@ whole, a `no` included, and the second would be reported as a conflict.
 | 9 | the line-upgrade test ignores `.wider` | 1: line now holds a second citing sentence |
 | 10 | a fell-back sentence standing for a paragraph takes part in the match | 1: list item's edited sentence |
 | 11 | the best fit taken over every old row, as `which.max` took it (round 1's defect) | 1: list item's edited sentence |
+| 12 | the next-best row taken whether or not the wider rival holds it (round 2's defect) | 2: the two round-2 fall-through tests |
+| 13 | no guard on a candidate set that is all wider | 4, the `min_similarity = 0` test among them |
+| 14 | blank old paraphrases are candidates | 1: the `min_similarity = 0` test |
 
 Mutation 1 goes red because the split step sets `.row`, which the line upgrade reads as an exact
 match and re-decides.
