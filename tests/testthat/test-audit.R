@@ -458,14 +458,16 @@ test_that("crd_aud_upd keeps a review made against a hard-wrapped line", {
 })
 
 test_that("crd_aud_upd does not carry a review to a sentence that only shares words", {
-  # Each wrapped line is matched to its old row by the line-based rule the
-  # update used before, so the old sentence shares no word with the cited line.
   env <- setup_wrapped_upd_test(
     "Agriculture is described elsewhere in the report [@smith2020SalmonHabitat]."
   )
   on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
 
-  result <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir))
+  # The old review matches nothing, so the first update names it instead
+  expect_warning(
+    result <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir)),
+    "not carried"
+  )
 
   expect_true(is.na(result$verified))
 })
@@ -1237,4 +1239,43 @@ test_that("a joined row weighs a line's old review that another paragraph absorb
   p1_row <- u$res[startsWith(u$res$paraphrase, "Juvenile coho rear in beaver ponds during the winter [@smithKey2020] and grow"), ]
   expect_true(is.na(p1_row$verified))
   expect_match(u$warnings, "conflicting or partial")
+})
+
+# --- code-check round 9 ------------------------------------------------------
+
+qn <- "Juvenile coho rear in beaver ponds during the winter and spring months [@smithKey2020]."
+
+test_that("the fuzzy match gives an old review to the new row it fits best, not the first", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  write_intro(rmd_dir, tt)
+  suppressMessages(crd_aud_write(rmd_dir, out_file = out))
+  d <- readr::read_csv(out, show_col_types = FALSE)
+  d$verified <- "no"
+  d$notes <- "contradicts source"
+  readr::write_csv(d, out, na = "")
+
+  # A new sentence lands before the edited one, and also resembles it
+  write_intro(rmd_dir, c(qn, "", tt2))
+  res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir))
+
+  expect_equal(res$verified[grepl("large rivers", res$paraphrase)], "no")
+  expect_true(is.na(res$verified[grepl("spring months", res$paraphrase)]))
+})
+
+test_that("the fuzzy match takes nothing when its best old row is already taken", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  old_line_audit(out, c(p1_lines, "", tt),
+                 function(p) if (startsWith(p, "Juvenile coho rear in beaver ponds during the winter,")) "no" else "yes")
+  write_intro(rmd_dir, c(p1_lines, "", qn, "", tt2))
+
+  u <- upd_collect(out, rmd_dir)
+
+  expect_equal(u$res$verified[grepl("large rivers", u$res$paraphrase)], "no")
+  expect_true(is.na(u$res$verified[grepl("spring months", u$res$paraphrase)]))
 })

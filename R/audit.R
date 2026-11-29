@@ -141,8 +141,9 @@ crd_aud_write <- function(
 #'   fuzzy matching when a paraphrase changes between updates. Rows that fail
 #'   the exact join are matched to existing rows with the same
 #'   `(section, citation_key)` by token similarity. Only rows no other match
-#'   claimed take part, and each existing row is used once. Set to `1` to
-#'   disable fuzzy matching. Default `0.4`.
+#'   claimed take part. Each takes the existing row it fits best, or nothing
+#'   when that row is already taken; a row wanted by several goes to the one
+#'   it fits best. Set to `1` to disable fuzzy matching. Default `0.4`.
 #' @inheritParams crd_aud_write
 #' @return Invisibly returns the updated [tibble][tibble::tibble].
 #' @export
@@ -307,34 +308,47 @@ crd_aud_upd <- function(
   # --- Fuzzy fallback for rows still unmatched ---
   # Recover manual work from an existing row with the same
   # (section, citation_key) by token similarity on the paraphrase text. Only
-  # rows the joins above did not match take part, and each existing row is
-  # used once, so an unreviewed row never inherits a neighbour's review.
-  # A row joined from an older audit's lines takes part only through the
-  # lines above: matched as a whole it could take one fragment's verdict.
+  # rows no join matched take part (a row joined from an older audit's lines
+  # only through its lines), so an unreviewed row never inherits a
+  # neighbour's review. Each takes the old row it fits best among all of
+  # them, or nothing when that row is already taken: falling through to a
+  # next-best row would hand it another claim's review. An old row wanted by
+  # several goes to the one it fits best, whatever the order of the text.
   n_fuzzy <- 0L
   if (min_similarity < 1) {
+    want <- data.frame(i = integer(), row = integer(), score = numeric())
     for (i in setdiff(which(is.na(merged$.row)), mig_rows)) {
-      cand <- existing[has_manual & same_claim(i), , drop = FALSE]
-      if (nrow(cand) == 0L) next
+      cand <- which(has_manual & !is.na(existing$section) &
+                      existing$section == merged$section[i] &
+                      !is.na(existing$citation_key) &
+                      existing$citation_key == merged$citation_key[i])
+      if (length(cand) == 0L) next
 
       tokens <- .paraphrase_tokens(merged$paraphrase[i])
       if (length(tokens) == 0L) next
 
-      scores <- vapply(cand$paraphrase, function(p) {
+      scores <- vapply(existing$paraphrase[cand], function(p) {
         if (is.na(p)) return(0)
         .token_score(p, tokens)
       }, numeric(1L))
 
       best <- which.max(scores)
-      if (scores[best] >= min_similarity) {
-        for (col in c(manual_cols, ".old_group", ".row")) {
-          if (col %in% names(cand)) {
-            merged[[col]][i] <- cand[[col]][best]
-          }
-        }
-        used <- c(used, cand$.row[best])
-        n_fuzzy <- n_fuzzy + 1L
+      if (scores[best] >= min_similarity && !existing$.row[cand[best]] %in% used) {
+        want <- rbind(want, data.frame(i = i, row = existing$.row[cand[best]],
+                                       score = scores[best]))
       }
+    }
+    # Highest score first; on a tie, the earlier row in the document
+    want <- want[order(-want$score, want$i), , drop = FALSE]
+    want <- want[!duplicated(want$row), , drop = FALSE]
+    for (k in seq_len(nrow(want))) {
+      i <- want$i[k]
+      e <- existing[want$row[k], , drop = FALSE]
+      for (col in c(manual_cols, ".old_group", ".row")) {
+        if (col %in% names(e)) merged[[col]][i] <- e[[col]]
+      }
+      used <- c(used, want$row[k])
+      n_fuzzy <- n_fuzzy + 1L
     }
   }
 
