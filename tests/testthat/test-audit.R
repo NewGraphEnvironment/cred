@@ -1049,3 +1049,31 @@ test_that("a joined row whose lines all fail to match takes no fragment's verdic
   res <- suppressWarnings(suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)))
   expect_true(all(is.na(res$verified)))
 })
+
+# --- code-check round 5 ------------------------------------------------------
+
+test_that("a joined row the exact join found still weighs its other lines' old rows", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  one <- "Fine sediment from roads is the main source of gravel decline [@smithKey2020]."
+  wrapped <- c("Fine sediment from roads is the main source of",
+               "gravel decline [@smithKey2020].")
+  # One sentence twice in a section: once on one line, once hard-wrapped
+  write_intro(rmd_dir, c(one, "", wrapped))
+  readr::write_csv(tibble::tibble(
+    section = "intro", citation_key = "smithKey2020", verified = c("yes", "no"),
+    notes = c(NA, "not in source"),
+    paraphrase = c(crd_sent_ext_key(one, "smithKey2020"),
+                   crd_sent_ext_key(wrapped[2], "smithKey2020")),
+    quote = NA_character_, claim_type = NA_character_, page_or_section = NA_character_,
+    row_id = 1:2
+  ), out, na = "")
+
+  expect_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
+                 "conflicting or partial")
+  expect_equal(nrow(res), 1L)
+  expect_true(is.na(res$verified))
+  expect_equal(res$notes, "not in source")
+})

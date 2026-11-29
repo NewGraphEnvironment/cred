@@ -214,12 +214,26 @@ crd_aud_upd <- function(
   joined <- vapply(seq_len(nrow(merged)), function(i) {
     !identical(merged$.legacy[[i]], merged$paraphrase[i])
   }, logical(1L))
-  mig_rows <- if (migrate) which(is.na(merged$.row) & joined) else integer()
+  # A joined row the exact join already matched is one too when that match is
+  # one of its lines' old rows (the sentence also stood alone on a line): it
+  # absorbs the other lines' rows as well, so it is decided over all of them.
+  pre_matched <- vapply(seq_len(nrow(merged)), function(i) {
+    !is.na(merged$.row[i]) && merged$paraphrase[i] %in% merged$.legacy[[i]]
+  }, logical(1L))
+  mig_rows <- if (migrate) which(joined & (is.na(merged$.row) | pre_matched)) else integer()
   has_manual <- !is.na(existing$verified) | !is.na(existing$quote) |
     !is.na(existing$notes)
   line_row <- lapply(mig_rows, function(i) {
-    rep(NA_integer_, length(merged$.legacy[[i]]))
+    lr <- rep(NA_integer_, length(merged$.legacy[[i]]))
+    if (!is.na(merged$.row[i])) {
+      lr[match(merged$paraphrase[i], merged$.legacy[[i]])] <- merged$.row[i]
+    }
+    lr
   })
+  # What the exact join carried onto those rows is decided again below.
+  for (i in mig_rows[!is.na(merged$.row[mig_rows])]) {
+    for (col in c(manual_cols, ".old_group")) merged[[col]][i] <- NA
+  }
   for (pass in c("exact", "fuzzy")) {
     if (pass == "fuzzy" && min_similarity >= 1) break
     for (m in seq_along(mig_rows)) {
