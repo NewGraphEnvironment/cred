@@ -125,11 +125,14 @@ crd_aud_write <- function(
 #' An audit written by cred before 0.11.0 (one with no `claim_group` column)
 #' from hard-wrapped Rmd holds a row for each line a key sat on, where the
 #' paragraph now gives one row. On its first update, each of those lines is
-#' matched to its old row as the line-based update matched it (every exact
-#' match first, then by `min_similarity`). The joined row takes a human verdict
-#' only when every line's row holds the same one, and is otherwise left
-#' unreviewed with a warning; notes are kept, and a machine verdict, matched
-#' against a fragment, is cleared for [crd_aud_verify_all()] to redo.
+#' matched to the old row holding exactly its old text; nothing is matched
+#' fuzzily here, so no review can move onto another claim. The joined row
+#' takes a human verdict only when its whole sentence or every line matched,
+#' and every old row holding one of its texts (whichever new row took it)
+#' holds the same verdict; otherwise it is left unreviewed with a warning. Notes are kept, and a machine verdict, matched
+#' against a fragment, is cleared for [crd_aud_verify_all()] to redo. Every
+#' human review this update could not place (a line edited since, say) is
+#' named in a warning, to be done again on the joined text.
 #'
 #' @param out_file `character(1)` path to the existing audit CSV.
 #' @param rmd_dir `character(1)` directory containing Rmd files.
@@ -204,10 +207,9 @@ crd_aud_upd <- function(
   # An audit written from hard-wrapped Rmd by cred before 0.11.0 holds a row
   # for each line a key sat on, and no claim_group column; every audit cred
   # writes since has one, so this runs once, on the first update. A row of
-  # the new audit joined from several lines takes over the old rows of those
-  # lines, matched as the line-based update matched them: every exact match
-  # first, across all rows, then the fuzzy rule below, each old row once. It
-  # carries what a person decided (a human verdict with its quote and
+  # the new audit joined from several lines takes over the old rows whose
+  # text is exactly one of those lines' old paraphrases, each old row once.
+  # It carries what a person decided (a human verdict with its quote and
   # location, notes, claim_type) but not a machine verdict: that was matched
   # against a fragment, so the row is left for crd_aud_verify_all() to match
   # again.
@@ -228,46 +230,29 @@ crd_aud_upd <- function(
   for (i in mig_rows[!is.na(exact_row)]) {
     for (col in c(manual_cols, ".old_group")) merged[[col]][i] <- NA
   }
-  # A line with an exact old row never goes to the fuzzy pass, as in the
-  # line-based update: when another row already took that old row, the line
-  # stays unfound (its claim is then not covered), unless the taker is this
-  # row's own exact match, which then stands for the line.
-  blocked <- lapply(line_row, function(lr) rep(FALSE, length(lr)))
-  for (pass in c("exact", "fuzzy")) {
-    if (pass == "fuzzy" && min_similarity >= 1) break
-    for (m in seq_along(mig_rows)) {
-      i <- mig_rows[m]
-      for (j in which(is.na(line_row[[m]]) & !blocked[[m]])) {
-        l <- merged$.legacy[[i]][j]
-        pool <- same_claim(i)
-        hit <- integer()
-        if (pass == "exact") {
-          same_text <- which(!is.na(existing$section) & existing$section == merged$section[i] &
-                               !is.na(existing$citation_key) &
-                               existing$citation_key == merged$citation_key[i] &
-                               !is.na(existing$paraphrase) & existing$paraphrase == l)
-          hit <- same_text[pool[same_text]]
-          if (length(hit) == 0L && length(same_text) > 0L) {
-            if (!is.na(exact_row[m]) && exact_row[m] %in% existing$.row[same_text]) {
-              line_row[[m]][j] <- exact_row[m]
-            } else {
-              blocked[[m]][j] <- TRUE
-            }
-          }
-        } else {
-          tokens <- .paraphrase_tokens(l)
-          cand <- which(pool & has_manual)
-          if (length(tokens) > 0L && length(cand) > 0L) {
-            sc <- vapply(existing$paraphrase[cand], function(p) {
-              if (is.na(p)) 0 else .token_score(p, tokens)
-            }, numeric(1L))
-            if (max(sc) >= min_similarity) hit <- cand[which.max(sc)]
-          }
-        }
-        if (length(hit) > 0L) {
-          line_row[[m]][j] <- existing$.row[hit[1L]]
-          used <- c(used, existing$.row[hit[1L]])
-        }
+  # Lines are matched to old rows by exact text only: a fuzzy match here can
+  # take another claim's row, and a review moved onto the wrong claim is the
+  # costly error. When the only old row with a line's text was already taken,
+  # it stands for the line if it is this row's own exact match; otherwise the
+  # line is unfound, and its claim not covered. `seen` keeps every old row
+  # with one of the row's line texts, whoever absorbed it: the verdict is
+  # decided over all of them.
+  seen <- lapply(mig_rows, function(i) integer())
+  for (m in seq_along(mig_rows)) {
+    i <- mig_rows[m]
+    for (j in seq_along(line_row[[m]])) {
+      l <- merged$.legacy[[i]][j]
+      same_text <- which(!is.na(existing$section) & existing$section == merged$section[i] &
+                           !is.na(existing$citation_key) &
+                           existing$citation_key == merged$citation_key[i] &
+                           !is.na(existing$paraphrase) & existing$paraphrase == l)
+      seen[[m]] <- c(seen[[m]], existing$.row[same_text])
+      hit <- same_text[same_claim(i)[same_text]]
+      if (length(hit) > 0L) {
+        line_row[[m]][j] <- existing$.row[hit[1L]]
+        used <- c(used, existing$.row[hit[1L]])
+      } else if (!is.na(exact_row[m]) && exact_row[m] %in% existing$.row[same_text]) {
+        line_row[[m]][j] <- exact_row[m]
       }
     }
   }
@@ -286,11 +271,11 @@ crd_aud_upd <- function(
     # its old row; a verdict is carried only then, and only when every
     # absorbed row holds the same human verdict.
     e <- existing[match(found, existing$.row), , drop = FALSE]
-    human <- !is.na(e$verified) & e$verified %in% human_reviewed
+    ev <- existing$verified[match(unique(c(found, seen[[m]])), existing$.row)]
+    human <- !is.na(ev) & ev %in% human_reviewed
     covered <- !is.na(exact_row[m]) || !anyNA(line_row[[m]])
-    if (covered && all(human) &&
-          length(unique(e$verified)) == 1L) {
-      merged$verified[i] <- e$verified[1L]
+    if (covered && all(human) && length(unique(ev)) == 1L) {
+      merged$verified[i] <- ev[1L]
       merged$quote[i] <- .join_distinct(e$quote, " | ")
       merged$page_or_section[i] <- .join_distinct(e$page_or_section, "; ")
       # Candidates are JSON for one row's search; they do not combine.
@@ -350,6 +335,23 @@ crd_aud_upd <- function(
         used <- c(used, cand$.row[best])
         n_fuzzy <- n_fuzzy + 1L
       }
+    }
+  }
+
+  # A review the first update after cred 0.11.0 could not place is named,
+  # so it can be done again on the joined text.
+  if (migrate) {
+    lost <- which(!existing$.row %in% used & !is.na(existing$verified) &
+                    existing$verified %in% human_reviewed)
+    if (length(lost) > 0L) {
+      warning(
+        "Reviews in this audit, written before cred 0.11.0, that matched no ",
+        "row exactly after paragraphs were joined were not carried; review ",
+        "these again: ",
+        paste0(existing$section[lost], ": ", existing$citation_key[lost],
+               " (", existing$verified[lost], ")", collapse = "; "),
+        call. = FALSE
+      )
     }
   }
 

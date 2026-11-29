@@ -8,11 +8,13 @@
   sentences of a paragraph is one row holding both, as it already was for Rmd written one
   paragraph per line.
   * The first `crd_aud_upd()` after upgrading carries reviews across: the rows written from
-    each line of a hard-wrapped paragraph are matched to its whole sentence, line by line as the
-    update matched them before. A human verdict comes with them only when every line's row holds
-    the same one; otherwise the joined row is left unreviewed, with a warning, and every note is
-    kept. A machine verdict (`auto`, `no_match`, `abstract_match`) is cleared, because it was
-    matched against a fragment, so the next `crd_aud_verify_all()` matches the sentence.
+    each line of a hard-wrapped paragraph are matched, by exact text, to its whole sentence. A
+    human verdict comes with them only when every line matched and all hold the same one;
+    otherwise the joined row is left unreviewed, with a warning, and its notes are kept. A line
+    edited since the audit was written matches nothing, so a paragraph edited before upgrading
+    comes back unreviewed, and a warning names every review that update could not carry. A
+    machine verdict (`auto`, `no_match`, `abstract_match`) is cleared, because it was matched
+    against a fragment, so the next `crd_aud_verify_all()` matches the sentence.
   * YAML front matter is no longer read as prose, and a blockquote's lines are joined without
     their `>` markers.
 * **`crd_aud_verify_abstract()` also checks `no_match` rows against the abstract**, recording

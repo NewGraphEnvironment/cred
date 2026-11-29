@@ -51,11 +51,14 @@ document order.
 An audit written by cred before 0.11.0 (one with no \code{claim_group} column)
 from hard-wrapped Rmd holds a row for each line a key sat on, where the
 paragraph now gives one row. On its first update, each of those lines is
-matched to its old row as the line-based update matched it (every exact
-match first, then by \code{min_similarity}). The joined row takes a human verdict
-only when every line's row holds the same one, and is otherwise left
-unreviewed with a warning; notes are kept, and a machine verdict, matched
-against a fragment, is cleared for \code{\link[=crd_aud_verify_all]{crd_aud_verify_all()}} to redo.
+matched to the old row holding exactly its old text; nothing is matched
+fuzzily here, so no review can move onto another claim. The joined row
+takes a human verdict only when its whole sentence or every line matched,
+and every old row holding one of its texts (whichever new row took it)
+holds the same verdict; otherwise it is left unreviewed with a warning. Notes are kept, and a machine verdict, matched
+against a fragment, is cleared for \code{\link[=crd_aud_verify_all]{crd_aud_verify_all()}} to redo. Every
+human review this update could not place (a line edited since, say) is
+named in a warning, to be done again on the joined text.
 }
 \examples{
 \dontrun{

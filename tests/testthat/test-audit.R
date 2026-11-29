@@ -901,6 +901,19 @@ test_that("crd_aud_upd keeps every merged row's quote, location and claim type",
 
 # --- code-check round 3 ------------------------------------------------------
 
+# crd_aud_upd() with every warning it raised collected, not only the first
+upd_collect <- function(out, rmd_dir) {
+  w <- character()
+  res <- withCallingHandlers(
+    suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
+    warning = function(x) {
+      w <<- c(w, conditionMessage(x))
+      invokeRestart("muffleWarning")
+    }
+  )
+  list(res = res, warnings = paste(w, collapse = "\n"))
+}
+
 test_that("crd_aud_upd weighs an edited line's old review before carrying a verdict", {
   env <- setup_two_line_upd(c("yes", "no"), c(NA, "absent claim wrong"))
   on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
@@ -910,12 +923,11 @@ test_that("crd_aud_upd weighs an edited line's old review before carrying a verd
     "from forest roads was the main source [@smith2020SalmonHabitat]."
   ), file.path(env$rmd_dir, "0100-intro.Rmd"))
 
-  expect_warning(
-    res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir)),
-    "conflicting or partial"
-  )
-  expect_true(is.na(res$verified))
-  expect_match(res$notes, "absent claim wrong", fixed = TRUE)
+  u <- upd_collect(env$audit_file, env$rmd_dir)
+  expect_true(is.na(u$res$verified))
+  expect_match(u$warnings, "conflicting or partial")
+  # The edited line's old row matched nothing exactly; its review is named
+  expect_match(u$warnings, "smith2020SalmonHabitat (no)", fixed = TRUE)
 })
 
 test_that("crd_aud_upd weighs every line's old review when both lines were edited", {
@@ -926,14 +938,13 @@ test_that("crd_aud_upd weighs every line's old review when both lines were edite
     "from forest roads was the main source [@smith2020SalmonHabitat]."
   ), file.path(env$rmd_dir, "0100-intro.Rmd"))
 
-  expect_warning(
-    res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir)),
-    "conflicting or partial"
-  )
-  expect_true(is.na(res$verified))
+  u <- upd_collect(env$audit_file, env$rmd_dir)
+  expect_true(is.na(u$res$verified))
+  expect_match(u$warnings, "smith2020SalmonHabitat (yes)", fixed = TRUE)
+  expect_match(u$warnings, "smith2020SalmonHabitat (no)", fixed = TRUE)
 })
 
-test_that("crd_aud_upd still carries agreeing reviews when a line was lightly edited", {
+test_that("crd_aud_upd leaves a lightly edited wrapped paragraph for review, naming its reviews", {
   env <- setup_two_line_upd(c("yes", "yes"), c("first", "second"))
   on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
   writeLines(c("# Intro {#intro}", "",
@@ -941,9 +952,9 @@ test_that("crd_aud_upd still carries agreeing reviews when a line was lightly ed
     "from forest roads was the main source [@smith2020SalmonHabitat]."
   ), file.path(env$rmd_dir, "0100-intro.Rmd"))
 
-  res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir))
-  expect_equal(res$verified, "yes")
-  expect_equal(res$notes, "first | second")
+  u <- upd_collect(env$audit_file, env$rmd_dir)
+  expect_true(is.na(u$res$verified))
+  expect_match(u$warnings, "smith2020SalmonHabitat (yes)", fixed = TRUE)
 })
 
 test_that("crd_aud_upd weighs both paragraphs of a sentence repeated in one section", {
@@ -1029,9 +1040,9 @@ test_that("crd_aud_upd matches unchanged lines exactly before fuzzy-matching edi
   # Line 1 is edited to resemble line 3, which is unchanged
   write_intro(rmd_dir, c("Juvenile ponds matter for overwinter survival [@smithKey2020] and",
                          p1_lines[2:3]))
-  expect_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
-                 "conflicting or partial")
-  expect_true(is.na(res$verified))
+  u <- upd_collect(out, rmd_dir)
+  expect_true(is.na(u$res$verified))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
 })
 
 test_that("a joined row whose lines all fail to match takes no fragment's verdict", {
@@ -1182,4 +1193,48 @@ test_that("a line shared by two paragraphs does not fuzzy-take a neighbour's row
   expect_equal(t_row$verified, "yes")
   expect_false(any(grepl(t_row$notes, res$notes[!grepl("large rivers", res$paraphrase)],
                          fixed = TRUE)))
+})
+
+# --- code-check round 8 ------------------------------------------------------
+
+test_that("an edited line of a joined paragraph does not fuzzy-take a neighbour's review", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  old_line_audit(out, c(p1_lines, "", tt),
+                 function(p) if (startsWith(p, "Juvenile coho rear in beaver ponds during the winter,")) "no" else "yes")
+  # Line 3 of the paragraph and the neighbouring sentence are both reworded
+  write_intro(rmd_dir, c(p1_lines[1:2],
+                         "suggests ponds during the winter let fish grow faster [@smithKey2020].",
+                         "", tt2))
+
+  u <- upd_collect(out, rmd_dir)
+
+  t_row <- u$res[grepl("large rivers", u$res$paraphrase), ]
+  expect_equal(t_row$verified, "no")
+  j_row <- u$res[startsWith(u$res$paraphrase, "Juvenile coho rear in beaver ponds during the winter [@"), ]
+  expect_true(is.na(j_row$verified))
+  expect_false(grepl(t_row$notes, j_row$notes, fixed = TRUE))
+})
+
+test_that("a joined row weighs a line's old review that another paragraph absorbed", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  p2 <- c(p1_lines[1], "spread out along the side channels, where they",
+          "feed on drifting insects until spring [@smithKey2020].")
+  lines <- c(p2, "", one_line, "", p1_lines)
+  # p2 and p1 share their first line, reviewed `no`; the whole sentence `yes`
+  old_line_audit(out, lines, function(p) {
+    if (startsWith(p, "feed on") || p == crd_sent_ext_key(p1_lines[1], "smithKey2020")) "no" else "yes"
+  })
+  write_intro(rmd_dir, lines)
+
+  u <- upd_collect(out, rmd_dir)
+
+  p1_row <- u$res[startsWith(u$res$paraphrase, "Juvenile coho rear in beaver ponds during the winter [@smithKey2020] and grow"), ]
+  expect_true(is.na(p1_row$verified))
+  expect_match(u$warnings, "conflicting or partial")
 })
