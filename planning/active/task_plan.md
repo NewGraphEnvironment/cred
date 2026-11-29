@@ -99,6 +99,20 @@ Decided in the plan (mechanism), each with its reason:
   in another sentence, are named for review instead of carried. One case is still carried: the
   other sentence is deleted and this one gains a citation of the key.
 
+## Open decisions
+
+1. **How the similarity match treats rows that hold more than one sentence, and sentences too
+   short to stand alone** (raised 2026-11-29 by `/code-check branch`, after six rounds, five of
+   them each finding a defect inside the previous round's fix, all in this one place; findings
+   in `review-round1.md` to `review-round6.md`). Every fix has been a better proxy for "which
+   claim does this old row make", and each round found a new shape where the proxy fails.
+   Round 6's two, reproduced: a short sentence lengthened beside a citing sibling loses its
+   paragraph row's `no` unnamed; a sentence that stops citing hands its `no` to a short sibling
+   and its `context` is dropped unnamed. Options: (a) similarity only between a sentence that
+   stands alone and an old row holding one citing sentence, every other unplaced review named;
+   (b) keep refining with more rounds; (c) `main`'s comparison for short sentences, accepting
+   its mis-carries there.
+
 ## Phase 1: Sentence rows from the extractor (batch 11)
 
 Touches `R/sentence.R`, `R/rmd.R`, `R/audit.R` (`.aud_scan()`, `crd_aud_write()`),
