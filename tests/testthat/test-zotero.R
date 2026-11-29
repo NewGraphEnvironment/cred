@@ -536,3 +536,26 @@ test_that("a copy that fails while the files hold still is a copy error, not Zot
     class = "cred_zot_snapshot_copy"
   )
 })
+
+test_that("a read-only database is copied writable, so its log can be folded in", {
+  dir <- zot_wal(zot_fixture())
+  db <- file.path(dir, c("zotero.sqlite", "zotero.sqlite-wal"))
+  Sys.chmod(db, "0444")
+  withr::defer(Sys.chmod(db, "0644"))
+  res <- crd_zot_src_lookup("wal2026Synced", zotero_dir = dir, library = "Central")
+  expect_identical(src_file(res, "wal2026Synced"), "wal_synced.pdf")
+})
+
+test_that("a log that cannot be folded in stops with its own class and cause", {
+  dir <- zot_wal(zot_fixture())
+  # A copy left read-only: the checkpoint cannot write it.
+  local_mocked_bindings(.crd_zot_copy_files = function(from, to_dir) {
+    ok <- all(file.copy(from, to_dir, overwrite = TRUE))
+    Sys.chmod(file.path(to_dir, basename(from)), "0444")
+    ok
+  })
+  dest <- file.path(withr::local_tempdir(), "snap")
+  err <- expect_error(crd_zot_snapshot(dir, dest = dest), class = "cred_zot_snapshot_fold")
+  expect_match(conditionMessage(err), "Could not fold")
+  expect_false(file.exists(dest))
+})

@@ -36,7 +36,8 @@
 #' Copy files, one call per snapshot attempt (a seam for the tests)
 #' @noRd
 .crd_zot_copy_files <- function(from, to_dir) {
-  all(file.copy(from, to_dir, overwrite = TRUE, copy.date = TRUE))
+  # Not the source's mode: the copy is cred's, and folding the log writes it.
+  all(file.copy(from, to_dir, overwrite = TRUE, copy.mode = FALSE, copy.date = TRUE))
 }
 
 #' Take a consistent copy of a live Zotero database
@@ -143,11 +144,16 @@ crd_zot_snapshot <- function(zotero_dir = "~/Zotero",
   # Fold the log into the copy and leave it in rollback-journal mode, so the
   # copy is one self-contained file any reader, immutable or not, sees whole.
   con <- RSQLite::dbConnect(RSQLite::SQLite(), copy)
-  RSQLite::dbGetQuery(con, "PRAGMA wal_checkpoint(TRUNCATE)")
-  mode <- RSQLite::dbGetQuery(con, "PRAGMA journal_mode = DELETE")[[1L]]
-  RSQLite::dbDisconnect(con)
-  if (!identical(tolower(mode), "delete") || file.exists(paste0(copy, "-wal"))) {
-    stop("Could not fold the write-ahead log into the copy of zotero.sqlite.", call. = FALSE)
+  mode <- tryCatch({
+    RSQLite::dbGetQuery(con, "PRAGMA wal_checkpoint(TRUNCATE)")
+    RSQLite::dbGetQuery(con, "PRAGMA journal_mode = DELETE")[[1L]]
+  }, error = function(e) e, finally = RSQLite::dbDisconnect(con))
+  why <- if (inherits(mode, "error")) conditionMessage(mode) else
+    if (!identical(tolower(mode), "delete")) paste0("journal mode stayed ", mode) else
+      if (file.exists(paste0(copy, "-wal"))) "a log was left beside the copy"
+  if (!is.null(why)) {
+    rlang::abort(paste0("Could not fold the write-ahead log into the copy of zotero.sqlite: ", why),
+                 class = "cred_zot_snapshot_fold")
   }
   done <- TRUE
   copy
