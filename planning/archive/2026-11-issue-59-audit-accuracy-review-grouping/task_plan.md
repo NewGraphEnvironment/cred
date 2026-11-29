@@ -172,7 +172,7 @@ waited on, merged in PR #62 (v0.10.0). The four members were all FREE on 2026-11
 - [x] `pkgdown::check_pkgdown()` (no new export expected)
 - [x] `/code-check branch` clean
 - [x] PWF checkboxes match landed work
-- [ ] `/planning-archive` on completion
+- [x] `/planning-archive` on completion
 
 **How each change is proved:**
 
