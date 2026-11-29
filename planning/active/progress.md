@@ -26,6 +26,15 @@
 - Commits: this phase's commit
 - Next: Phase 3, docs, NEWS, CLAUDE.md and backlog
 
+## Phase 3, 2026-11-29
+- Member check: `FREE #65`.
+- Completed: `crd_aud_upd()` roxygen; vignette's update passes (four now); README; NEWS under a
+  new development heading; CLAUDE.md (architecture, the paragraphs bullet, the update bullet,
+  Open Issues); backlog section 12. `devtools::check()`: 0 errors, 0 warnings, 3 notes (all on
+  `main`).
+- Commits: this phase's commit
+- Next: `/code-check branch`, `/planning-archive`, `/gh-pr-push`
+
 ### Resume into a fresh session
 
 ### Resume

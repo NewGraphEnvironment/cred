@@ -192,6 +192,17 @@ was edited now keeps the untouched sentence's own line verdict, which `main` dro
 Report 1's 263-row unreviewed copy gives 273 rows, 20 split, no warning.
 After Phase 2, `devtools::test()` reads `[ FAIL 0 | SKIP 2 | PASS 1862 ]`.
 
+## Phase 3, 2026-11-29
+
+- The vignette's toy chapters are one sentence per paragraph, so "9 citation rows from 2
+  chapters" stands; `devtools::check()` built it: 0 errors, 0 warnings, 3 notes, all three
+  present on `main` (`.lintr`, `README.html`, `.data` in `.aud_scan()` and three others).
+- `README.Rmd` and `README.md` changed together and the tracked `README.html` was left, as #45
+  did.
+- `planning/backlog.md`: only section 12's first line changed, as planned. The Moves row for
+  move 5 still reads "11, 12" and the Order table's batch 12 row still names #67; the next
+  backlog sweep, which places batch 12, rewrites both.
+
 ## Errors Encountered
 
 | Error | Resolution |

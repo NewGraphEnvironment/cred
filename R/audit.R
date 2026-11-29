@@ -130,6 +130,21 @@ crd_aud_write <- function(
 #' keeps it. An audit written before `claim_group` existed is numbered in
 #' document order.
 #'
+#' An audit written by cred before 0.14.0 holds one row for a key cited in
+#' several sentences of a paragraph, where each sentence now has its own row.
+#' On its first update each sentence takes over that row by its exact text
+#' (nothing is matched fuzzily here either). A `yes` goes to each sentence,
+#' with its quote and page, when every old row holding the sentence says
+#' `yes`, the sentence stands alone (one too short falls back to its
+#' paragraph, which can hold sentences the reviewer never saw in the claim),
+#' and no old row holds a piece of it on its own; a `no`, `corrected` or
+#' `context`, or a `yes` failing those tests, does not say which sentence it
+#' was about, so the row is left unreviewed and a warning names the review.
+#' Notes and `claim_type` go to each sentence, and a machine verdict is
+#' cleared for [crd_aud_verify_all()] to redo. Run this update before editing
+#' the Rmd: a sentence edited since cannot be recognised, and its review is
+#' named instead.
+#'
 #' An audit written by cred before 0.11.0 (one with no `claim_group` column)
 #' from hard-wrapped Rmd holds a row for each line a key sat on, where the
 #' paragraph now gives one row. On its first update, each of those lines is
@@ -150,9 +165,11 @@ crd_aud_write <- function(
 #'   the exact join are matched to existing rows with the same
 #'   `(section, citation_key)` by token similarity. Only rows no other match
 #'   claimed take part. Each takes the existing row it fits best, or nothing
-#'   when that row is unreviewed or already taken. A reviewed row that
-#'   several edited sentences want goes to none of them, and a warning names
-#'   it. Set to `1` to disable fuzzy matching. Default `0.4`.
+#'   when that row is unreviewed or already taken, or cites the key more
+#'   often than the sentence does (it held other sentences: a person's work
+#'   on it is named instead). A reviewed row that several edited sentences
+#'   want goes to none of them, and a warning names it. Set to `1` to disable
+#'   fuzzy matching. Default `0.4`.
 #' @inheritParams crd_aud_write
 #' @return Invisibly returns the updated [tibble][tibble::tibble].
 #' @export

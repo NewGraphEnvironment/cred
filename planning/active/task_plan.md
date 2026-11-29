@@ -295,26 +295,26 @@ Touches `R/audit.R` (roxygen), `vignettes/citation-audit.Rmd`, `NEWS.md`, `READM
 What the Plan review changed here: `NEWS.md` has no development heading to write under, and the
 vignette's row count is expected to stay.
 
-- [ ] Before building: the member re-check of Phase 1, same command and same stop.
-- [ ] roxygen for `crd_aud_upd()`: the split, what a split row inherits, the warning, and what
+- [x] Before building: the member re-check of Phase 1, same command and same stop.
+- [x] roxygen for `crd_aud_upd()`: the split, what a split row inherits, the warning, and what
   the fuzzy pass no longer carries.
-- [ ] Vignette: the update passes ("Hard-wrapped lines" and after) gain the split. Re-derive
+- [x] Vignette: the update passes ("Hard-wrapped lines" and after) gain the split. Re-derive
   every number its prose quotes: the toy chapters are one sentence per paragraph, so "9 citation
   rows from 2 chapters" is expected to stay.
-- [ ] Grep `R/`, `vignettes/`, `README.md` and `CLAUDE.md` for the sentence, not the instance:
+- [x] Grep `R/`, `vignettes/`, `README.md` and `CLAUDE.md` for the sentence, not the instance:
   "paragraph, key", "both sentences", "one row holding both". `NEWS.md` history stays.
-- [ ] `NEWS.md`: add `# cred (development version)` above `# cred 0.13.0` (there is none), and
+- [x] `NEWS.md`: add `# cred (development version)` above `# cred 0.13.0` (there is none), and
   under it: one row per sentence; what the first `crd_aud_upd()` after upgrading does to a row
   that held several; run it before editing the Rmd, then `crd_aud_verify_all()` and
   `crd_aud_score()`. No version change; `Bump: minor` on its own line in the PR body.
-- [ ] `CLAUDE.md`: the `audit.R`, `rmd.R` and `sentence.R` lines, "Paragraphs, not lines", the
+- [x] `CLAUDE.md`: the `audit.R`, `rmd.R` and `sentence.R` lines, "Paragraphs, not lines", the
   `crd_aud_upd()` bullet, and Open Issues without #65.
-- [ ] `planning/backlog.md`: the first line of section 12 becomes `- [ ] Not yet in a move`;
+- [x] `planning/backlog.md`: the first line of section 12 becomes `- [x] Not yet in a move`;
   `backlog_moves.sh list planning/backlog.md` still reads the table.
 
 ## Validation
 
-- [ ] Tests pass
+- [x] Tests pass
 - [ ] `/code-check` clean (once over the branch with `/code-check branch`)
 - [ ] PWF checkboxes match landed work
 - [ ] `/planning-archive` on completion

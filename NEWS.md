@@ -1,3 +1,8 @@
+# cred (development version)
+
+- The audit has one row per sentence and key: a key cited in two sentences of a paragraph gets a row for each, so each claim is checked against its source on its own, where before the pair shared one row, one passage and one verdict (#65).
+- The first `crd_aud_upd()` after upgrading splits each row that held several sentences: a `yes` goes to each sentence with its quote and page; a `no`, `corrected` or `context` does not say which sentence it was about, so those rows come back unreviewed and a warning names each; notes go to every sentence; a machine verdict is cleared. Run it before editing the Rmd, then `crd_aud_verify_all()` and `crd_aud_score()`.
+
 # cred 0.13.0
 
 * **A store records the Zotero item each document belongs to**
