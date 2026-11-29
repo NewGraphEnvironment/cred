@@ -1,4 +1,4 @@
-# cred backlog: move order
+# cred backlog: move order: move order
 
 **Verified:** 2026-11-27 against 18 open issues · **Produced by:** a read of every unbatched open
 issue body (`gh issue list --state open`) and its comments (none had any) · each older premise
@@ -28,6 +28,8 @@ names it once the move is done, for the next pass to place. A `NONE` from
 plain `NONE` is not the end either while an open issue is named nowhere here (`/compact-prep`
 counts them): run `/backlog-sweep` again, the backlog is not finished.
 
+**Verified:** 2026-11-29 against 11 open issues · **Produced by:** a read of the two open issues the file placed nowhere (#71, #72) and their comments, and `backlog_moves.sh lanes` over a draft · batch 12 is left in move 5 here: its PR, still open, sets that batch to not yet in a move, and the pass after that merge places it
+
 ## Moves
 
 | move | umbrella | batches | state | lane | waits on | model |
@@ -35,7 +37,7 @@ counts them): run `/backlog-sweep` again, the backlog is not finished.
 | - [x] 1 | #58 | 1, 2, 3, 4: check clean, ingest reporting, push manifest, search fallback (7 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/62 | A | — | sonnet |
 | - [x] 2 | #59 | 5, 6: audit match accuracy, review app grouping (4 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/66 | B | 1 | opus |
 | - [x] 3 | #60 | 7, 8: store document identity and page, WAL-safe Zotero read (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/69 | A | 1 | fable then opus |
-| - [ ] 4 | #61 | 9, 10: docs, pre-commit hook (3 issues) | open | B | 2, 3 | sonnet |
+| - [ ] 4 | #61 | 9, 10: docs, pre-commit hook (4 issues) | open | B | 2, 3, 5 | sonnet |
 | - [ ] 5 | #67 | 11, 12: sentence rows, grouped review (3 issues) | open | C | — | fable then opus |
 
 Tracks are separate efforts, not moves: none in this repo.
@@ -52,7 +54,7 @@ Tracks are separate efforts, not moves: none in this repo.
 | 6 | #59 | Review app grouping: #21, #18 | 2 | the `claim_group` column (stored in the CSV) and which tiers are in scope | — | one review-app module; grouping also flows through `crd_aud_write`, `crd_aud_upd`, `crd_aud_score` |
 | 7 | #60 | Store document identity and page: #53, #56 | 2 | the new per-document tables or columns (stored data); measure first whether the markdown reader's text aligns with pdftools' pages | — | both add a record per document at ingest, so one rebuild of every store pays for both |
 | 8 | #60 | WAL-safe Zotero read: #45 | 1 | export a guarded-copy reader, or only document quitting Zotero before a build | — | the Zotero read layer batch 7 extends |
-| 9 | #61 | Docs: #34, #17 | 2 | none | likely | one pkgdown build and one review copy; the vignette describes the app as batch 6 leaves it |
+| 9 | #61 | Docs: #34, #17, #71 | 3 | none | likely | one pkgdown build and one review copy; the vignette describes the app as batch 6 leaves it, and #71 rewrites the README opening #34 also rewrites |
 | 10 | #61 | Pre-commit hook: #3 | 1 | the default audit CSV path; block only on newly staged `no_match` rows | — | blocks on the statuses batch 5 may redefine |
 | 11 | #67 | Sentence rows: #65 | 1 | one row per (sentence, key), which rewrites every multi-sentence paraphrase stored in an audit; how `crd_aud_upd()` carries reviews from the joined rows, and whether `claim_group` keys on the sentence | — | changes the row shape batch 12 groups, and a downstream report's audit with it |
 | 12 | #67 | Grouped review: #63, #64 | 2 | the group risk flag's column and values (stored data); the grouped view's layout; what keys an unsaved edit for re-apply | — | one review-app module and one test file, built on the claim groups batch 11 settles |
@@ -143,10 +145,13 @@ waits on the fix.
 
 - [ ] Carried by move 4, #61
 
-**Touches:** `README.Rmd`, `README.md`, a new `vignettes/audit-trail.Rmd`
+**Touches:** `README.Rmd`, `README.md`, `DESCRIPTION`, `vignettes/citation-audit.Rmd`, a new `vignettes/audit-trail.Rmd`
 
 #34: the README describes corpus search beside the audit, and drops the shipped roadmap item.
 #17: an audit-trail vignette on the CSV-as-state, git-as-history workflow.
+#71: describe cred by what it checks rather than by bookdown and `@citekey`, in the vignette
+opening, the README tagline and opening, `DESCRIPTION`'s Title and Description, and the GitHub
+About text, together. It rewrites the same README opening as #34, so the two land in one edit.
 
 ### 10. Pre-commit hook
 
@@ -182,6 +187,10 @@ results and the reviewer's unsaved edits, re-applied by row identity rather than
 
 ## Singles
 
+- #72: measure the audit's citation regex against pandoc's citation parser over real chapters
+  before deciding anything; the result decides whether any code changes, so it stands alone
+  until then, and joins a move touching `R/rmd.R` if the decision is to change extraction
+  (model: sonnet).
 - #2: pre-draft passage retrieval, mostly covered by `crd_search()` now. Its open asks are a
   page for each passage (batch 7), docx sources and a formatter for drafting prompts. Re-scope
   it after move 3 lands, or close it on the owner's word.
