@@ -1077,3 +1077,50 @@ test_that("a joined row the exact join found still weighs its other lines' old r
   expect_true(is.na(res$verified))
   expect_equal(res$notes, "not in source")
 })
+
+# --- code-check round 6 ------------------------------------------------------
+
+test_that("a joined row matching a removed one-line copy still weighs its own lines' rows", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  one <- "Fine sediment from roads is the main source of gravel decline [@smithKey2020]."
+  wrapped <- c("Fine sediment from roads is the main source of",
+               "gravel decline [@smithKey2020].")
+  readr::write_csv(tibble::tibble(
+    section = "intro", citation_key = "smithKey2020", verified = c("yes", "no"),
+    notes = c(NA, "not in source"),
+    paraphrase = c(crd_sent_ext_key(one, "smithKey2020"),
+                   crd_sent_ext_key(wrapped[2], "smithKey2020")),
+    quote = NA_character_, claim_type = NA_character_, page_or_section = NA_character_,
+    row_id = 1:2
+  ), out, na = "")
+  # The one-line copy is gone; only the wrapped one remains
+  write_intro(rmd_dir, wrapped)
+
+  expect_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
+                 "conflicting or partial")
+  expect_true(is.na(res$verified))
+  expect_equal(res$notes, "not in source")
+})
+
+test_that("a sentence reviewed on one line keeps its review once hard-wrapped", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  one <- "Fine sediment from roads is the main source of gravel decline [@smithKey2020]."
+  readr::write_csv(tibble::tibble(
+    section = "intro", citation_key = "smithKey2020", verified = "yes",
+    notes = "checked", paraphrase = crd_sent_ext_key(one, "smithKey2020"),
+    quote = "a passage", claim_type = NA_character_, page_or_section = "4", row_id = 1L
+  ), out, na = "")
+  write_intro(rmd_dir, c("Fine sediment from roads is the main source of",
+                         "gravel decline [@smithKey2020]."))
+
+  expect_no_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)))
+  expect_equal(res$verified, "yes")
+  expect_equal(res$quote, "a passage")
+  expect_equal(res$notes, "checked")
+})

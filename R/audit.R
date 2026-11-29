@@ -214,24 +214,18 @@ crd_aud_upd <- function(
   joined <- vapply(seq_len(nrow(merged)), function(i) {
     !identical(merged$.legacy[[i]], merged$paraphrase[i])
   }, logical(1L))
-  # A joined row the exact join already matched is one too when that match is
-  # one of its lines' old rows (the sentence also stood alone on a line): it
-  # absorbs the other lines' rows as well, so it is decided over all of them.
-  pre_matched <- vapply(seq_len(nrow(merged)), function(i) {
-    !is.na(merged$.row[i]) && merged$paraphrase[i] %in% merged$.legacy[[i]]
-  }, logical(1L))
-  mig_rows <- if (migrate) which(joined & (is.na(merged$.row) | pre_matched)) else integer()
+  # Every joined row takes part, including one the exact join matched (the
+  # same sentence was reviewed whole, on one line): that row is one of those
+  # it absorbs, and what the join carried is decided again below over all of
+  # them.
+  mig_rows <- if (migrate) which(joined) else integer()
+  exact_row <- merged$.row[mig_rows]
   has_manual <- !is.na(existing$verified) | !is.na(existing$quote) |
     !is.na(existing$notes)
   line_row <- lapply(mig_rows, function(i) {
-    lr <- rep(NA_integer_, length(merged$.legacy[[i]]))
-    if (!is.na(merged$.row[i])) {
-      lr[match(merged$paraphrase[i], merged$.legacy[[i]])] <- merged$.row[i]
-    }
-    lr
+    rep(NA_integer_, length(merged$.legacy[[i]]))
   })
-  # What the exact join carried onto those rows is decided again below.
-  for (i in mig_rows[!is.na(merged$.row[mig_rows])]) {
+  for (i in mig_rows[!is.na(exact_row)]) {
     for (col in c(manual_cols, ".old_group")) merged[[col]][i] <- NA
   }
   for (pass in c("exact", "fuzzy")) {
@@ -266,16 +260,19 @@ crd_aud_upd <- function(
   conflicts  <- character()
   for (m in seq_along(mig_rows)) {
     i <- mig_rows[m]
-    found <- line_row[[m]][!is.na(line_row[[m]])]
+    found <- c(exact_row[m], line_row[[m]])
+    found <- found[!is.na(found)]
     if (length(found) == 0L) next
     # A key cited on two lines of one paragraph had a row per line; they all
-    # become this row, and every column takes all of them into account. A
-    # verdict is carried only when every line found its old row and all of
-    # them hold the same human verdict: one unreviewed or unfound line means
-    # the joined claim was not reviewed.
+    # become this row, with the row the exact join found, and every column
+    # takes all of them into account. The claim counts as reviewed when the
+    # whole sentence matched an old row exactly, or else when every line found
+    # its old row; a verdict is carried only then, and only when every
+    # absorbed row holds the same human verdict.
     e <- existing[match(found, existing$.row), , drop = FALSE]
     human <- !is.na(e$verified) & e$verified %in% human_reviewed
-    if (!anyNA(line_row[[m]]) && all(human) &&
+    covered <- !is.na(exact_row[m]) || !anyNA(line_row[[m]])
+    if (covered && all(human) &&
           length(unique(e$verified)) == 1L) {
       merged$verified[i] <- e$verified[1L]
       merged$quote[i] <- .join_distinct(e$quote, " | ")
