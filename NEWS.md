@@ -34,7 +34,9 @@
   and asks before reloading over unsaved edits or saving over a changed file
   ([#18](https://github.com/NewGraphEnvironment/cred/issues/18)).
 * `crd_aud_upd()`'s fuzzy match no longer gives an unreviewed row that matched exactly the review
-  of a similar neighbouring row, and uses each existing row once.
+  of a similar neighbouring row. Each row takes the old row it fits best, or nothing when that
+  row is unreviewed or already taken, and a review that several edited sentences match goes to
+  none of them, with a warning naming it.
 * In `crd_aud_review()`, an `abstract_match` row keeps its status when only its notes are edited.
   It used to become `auto`, because `abstract_match` was missing from the status dropdown.
 

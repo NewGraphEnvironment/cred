@@ -755,9 +755,11 @@ test_that("crd_aud_upd uses each existing review once", {
     "Beaver dams cool small streams in late summer [@jones2019].", "",
     "Beaver dams cool small streams in early summer [@jones2019]."
   ), file.path(rmd_dir, "0100-intro.Rmd"))
-  res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir))
+  # Both reworded sentences want the one review: neither gets it, and it is named
+  expect_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
+                 "more than one")
 
-  expect_equal(sum(res$verified == "yes", na.rm = TRUE), 1L)
+  expect_equal(sum(res$verified == "yes", na.rm = TRUE), 0L)
 })
 
 test_that("crd_aud_upd gives a merged claim the number most of its rows carried", {
@@ -1245,7 +1247,7 @@ test_that("a joined row weighs a line's old review that another paragraph absorb
 
 qn <- "Juvenile coho rear in beaver ponds during the winter and spring months [@smithKey2020]."
 
-test_that("the fuzzy match gives an old review to the new row it fits best, not the first", {
+test_that("the fuzzy match gives an old review wanted by two new rows to neither, and names it", {
   rmd_dir <- tempfile("rmd_")
   dir.create(rmd_dir)
   out <- tempfile(fileext = ".csv")
@@ -1259,10 +1261,11 @@ test_that("the fuzzy match gives an old review to the new row it fits best, not 
 
   # A new sentence lands before the edited one, and also resembles it
   write_intro(rmd_dir, c(qn, "", tt2))
-  res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir))
+  expect_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
+                 "smithKey2020 \\(no\\)")
 
-  expect_equal(res$verified[grepl("large rivers", res$paraphrase)], "no")
-  expect_true(is.na(res$verified[grepl("spring months", res$paraphrase)]))
+  expect_true(all(is.na(res$verified)))
+  expect_true(all(is.na(res$notes)))
 })
 
 test_that("the fuzzy match takes nothing when its best old row is already taken", {
@@ -1278,4 +1281,56 @@ test_that("the fuzzy match takes nothing when its best old row is already taken"
 
   expect_equal(u$res$verified[grepl("large rivers", u$res$paraphrase)], "no")
   expect_true(is.na(u$res$verified[grepl("spring months", u$res$paraphrase)]))
+})
+
+# --- code-check round 10 -----------------------------------------------------
+
+# An audit this branch writes, with the given verdicts by paraphrase prefix
+new_audit <- function(rmd_dir, out, lines, verdicts) {
+  write_intro(rmd_dir, lines)
+  suppressMessages(crd_aud_write(rmd_dir, out_file = out))
+  d <- readr::read_csv(out, show_col_types = FALSE)
+  for (p in names(verdicts)) {
+    hit <- startsWith(d$paraphrase, p)
+    d$verified[hit] <- verdicts[[p]]
+    d$notes[hit] <- paste("note", p)
+  }
+  readr::write_csv(d, out, na = "")
+}
+
+test_that("a short new sentence does not take a review from its edited owner", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  x <- "Beaver dams slow floods in small valleys each spring [@smithKey2020]."
+  new_audit(rmd_dir, out, x, list("Beaver dams slow" = "yes"))
+
+  write_intro(rmd_dir, c(
+    "Beaver dams slow floods in small valleys each spring and store sediment behind them [@smithKey2020].",
+    "", "Beaver dams slow floods [@smithKey2020]."
+  ))
+  expect_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
+                 "smithKey2020 \\(yes\\)")
+  expect_true(all(is.na(res$verified)))
+})
+
+test_that("a new row whose best match is unreviewed takes no other row's review", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  y <- "Beaver dams raise water tables in small valleys [@smithKey2020]."
+  x <- "Beaver dams slow floods in small valleys each spring [@smithKey2020]."
+  new_audit(rmd_dir, out, c(y, "", x), list("Beaver dams slow" = "yes"))
+
+  write_intro(rmd_dir, c(
+    y, "",
+    "Beaver dams raise water tables in small valleys and slow floods [@smithKey2020].", "",
+    "In small valleys, beaver dams slow the spring floods that scour gravel beds downstream [@smithKey2020]."
+  ))
+  res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir))
+
+  expect_true(is.na(res$verified[grepl("and slow floods", res$paraphrase)]))
+  expect_equal(res$verified[startsWith(res$paraphrase, "In small valleys")], "yes")
 })

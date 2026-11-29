@@ -29,8 +29,9 @@ fuzzy matching when a paraphrase changes between updates. Rows that fail
 the exact join are matched to existing rows with the same
 \verb{(section, citation_key)} by token similarity. Only rows no other match
 claimed take part. Each takes the existing row it fits best, or nothing
-when that row is already taken; a row wanted by several goes to the one
-it fits best. Set to \code{1} to disable fuzzy matching. Default \code{0.4}.}
+when that row is unreviewed or already taken. A reviewed row that
+several edited sentences want goes to none of them, and a warning names
+it. Set to \code{1} to disable fuzzy matching. Default \code{0.4}.}
 }
 \value{
 Invisibly returns the updated \link[tibble:tibble]{tibble}.

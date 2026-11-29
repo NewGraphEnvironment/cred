@@ -142,8 +142,9 @@ crd_aud_write <- function(
 #'   the exact join are matched to existing rows with the same
 #'   `(section, citation_key)` by token similarity. Only rows no other match
 #'   claimed take part. Each takes the existing row it fits best, or nothing
-#'   when that row is already taken; a row wanted by several goes to the one
-#'   it fits best. Set to `1` to disable fuzzy matching. Default `0.4`.
+#'   when that row is unreviewed or already taken. A reviewed row that
+#'   several edited sentences want goes to none of them, and a warning names
+#'   it. Set to `1` to disable fuzzy matching. Default `0.4`.
 #' @inheritParams crd_aud_write
 #' @return Invisibly returns the updated [tibble][tibble::tibble].
 #' @export
@@ -310,15 +311,18 @@ crd_aud_upd <- function(
   # (section, citation_key) by token similarity on the paraphrase text. Only
   # rows no join matched take part (a row joined from an older audit's lines
   # only through its lines), so an unreviewed row never inherits a
-  # neighbour's review. Each takes the old row it fits best among all of
-  # them, or nothing when that row is already taken: falling through to a
-  # next-best row would hand it another claim's review. An old row wanted by
-  # several goes to the one it fits best, whatever the order of the text.
+  # neighbour's review. Each scores every old row of its section and key and
+  # takes its best, but only when that row holds manual work and nothing has
+  # taken it: falling through to a next-best row would hand it another
+  # claim's review. An old row that several rows want goes to none of them
+  # and is named, since their scores do not rank them (a short sentence can
+  # outscore the edited sentence that owns the review).
   n_fuzzy <- 0L
+  contested <- integer()
   if (min_similarity < 1) {
-    want <- data.frame(i = integer(), row = integer(), score = numeric())
+    want <- data.frame(i = integer(), row = integer())
     for (i in setdiff(which(is.na(merged$.row)), mig_rows)) {
-      cand <- which(has_manual & !is.na(existing$section) &
+      cand <- which(!is.na(existing$section) &
                       existing$section == merged$section[i] &
                       !is.na(existing$citation_key) &
                       existing$citation_key == merged$citation_key[i])
@@ -330,17 +334,16 @@ crd_aud_upd <- function(
       scores <- vapply(existing$paraphrase[cand], function(p) {
         if (is.na(p)) return(0)
         .token_score(p, tokens)
-      }, numeric(1L))
+      }, numeric(1L), USE.NAMES = FALSE)
 
-      best <- which.max(scores)
-      if (scores[best] >= min_similarity && !existing$.row[cand[best]] %in% used) {
-        want <- rbind(want, data.frame(i = i, row = existing$.row[cand[best]],
-                                       score = scores[best]))
+      best <- cand[which.max(scores)]
+      if (max(scores) >= min_similarity && has_manual[best] &&
+            !existing$.row[best] %in% used) {
+        want <- rbind(want, data.frame(i = i, row = existing$.row[best]))
       }
     }
-    # Highest score first; on a tie, the earlier row in the document
-    want <- want[order(-want$score, want$i), , drop = FALSE]
-    want <- want[!duplicated(want$row), , drop = FALSE]
+    contested <- unique(want$row[duplicated(want$row)])
+    want <- want[!want$row %in% contested, , drop = FALSE]
     for (k in seq_len(nrow(want))) {
       i <- want$i[k]
       e <- existing[want$row[k], , drop = FALSE]
@@ -351,12 +354,23 @@ crd_aud_upd <- function(
       n_fuzzy <- n_fuzzy + 1L
     }
   }
+  contested <- contested[!is.na(existing$verified[contested]) &
+                           existing$verified[contested] %in% human_reviewed]
+  if (length(contested) > 0L) {
+    warning(
+      "Reviews matched by more than one edited sentence were not carried to ",
+      "any of them; review these again: ",
+      paste0(existing$section[contested], ": ", existing$citation_key[contested],
+             " (", existing$verified[contested], ")", collapse = "; "),
+      call. = FALSE
+    )
+  }
 
   # A review the first update after cred 0.11.0 could not place is named,
   # so it can be done again on the joined text.
   if (migrate) {
-    lost <- which(!existing$.row %in% used & !is.na(existing$verified) &
-                    existing$verified %in% human_reviewed)
+    lost <- which(!existing$.row %in% c(used, contested) &
+                    !is.na(existing$verified) & existing$verified %in% human_reviewed)
     if (length(lost) > 0L) {
       warning(
         "Reviews in this audit, written before cred 0.11.0, that matched no ",
