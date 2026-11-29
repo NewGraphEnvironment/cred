@@ -335,7 +335,7 @@ test_that("the hidden columns stay out of what crd_cit_ext_rmd() and crd_aud_wri
   cols <- names(readr::read_csv(out, show_col_types = FALSE))
   expect_false(any(startsWith(cols, ".")))
   expect_false(any(cols %in% c("legacy_paraphrase", "wider_paraphrase", "fell_back", "n_cite",
-                               "legacy", "wider")))
+                               "sentence", "legacy", "wider")))
 })
 
 test_that("a quoted paragraph is joined without its markers", {

@@ -173,6 +173,26 @@ whole, a `no` included, and the second would be reported as a conflict.
   row's review", "a sentence that cited the key twice takes no deleted sentence's review",
   "crd_aud_upd(min_similarity = 0) copes with a sentence whose only old row is wider".
 
+- **Round 3 named the mechanism of rounds 1 and 2:** the similarity match never knows which old
+  row a sentence came from and guesses by resemblance, the citation count and containment, with
+  the contest as the only stop; each fix changed one of two lists that agreed by accident (the
+  sentences allowed to want a row, the rows each may take). Round 1's fix took fell-back
+  sentences off the first list, so their old paragraph rows were free: a sibling gaining a
+  citation, a sentence added to a list item, or a sentence gaining a citation beside a short
+  sibling took that row's `no`, unnamed. Both lists are now closed by construction: an old row
+  is wider when it cites the key more often than the sentence **or holds another candidate's
+  text**; and a fell-back sentence, judged by **its own sentence** (a fifth hidden column,
+  `.sentence`), wants every old row holding or resembling that sentence. Judging it by its
+  paragraph's best fit instead contested a sibling's own row when the item's own old row was
+  absent (found by the enumeration below, mutation 17).
+- **The enumeration that ended the loop:** `test-audit.R`, "the similarity match takes a
+  sentence's own row, and no other claim's": every composition of five old-row kinds (the
+  sentence's own row; a paragraph row holding it; a joined row that is its real old row; a
+  resembling neighbour; its own row citing the key twice), 11 sets, each in both orders, for the
+  edited sentence alone, as a list item's second sentence, and citing the key twice: 66 cases,
+  each kind holding its own verdict. Run as a script at each commit: 8 wrong before round 1's
+  fix (b3ad188), 12 wrong after it (5abea77), 2 wrong after round 2's (21b3280), 0 now.
+
 ### Restore the bug: each guard, mutated in a scratch worktree of the branch
 
 `test-audit.R`, 77 tests, run with `testthat::test_file()` against the mutated copy.
@@ -193,6 +213,9 @@ whole, a `no` included, and the second would be reported as a conflict.
 | 12 | the next-best row taken whether or not the wider rival holds it (round 2's defect) | 2: the two round-2 fall-through tests |
 | 13 | no guard on a candidate set that is all wider | 4, the `min_similarity = 0` test among them |
 | 14 | blank old paraphrases are candidates | 1: the `min_similarity = 0` test |
+| 15 | a row holding another candidate is not wider | 2: sibling gaining a citation; the enumeration |
+| 16 | a fell-back row contests nothing (round 3's defect) | 2: sentence added to an item; gaining beside a short sibling |
+| 17 | a fell-back row judged by its paragraph, best fit only | 1: the enumeration |
 
 Mutation 1 goes red because the split step sets `.row`, which the line upgrade reads as an exact
 match and re-decides.

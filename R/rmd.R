@@ -91,6 +91,8 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 #   paragraph.
 # - `n_cite`: how many times the sentence cites the key, by the key matcher
 #   crd_sent_ext_key() uses.
+# - `sentence` (list): the sentence itself, which differs from the paraphrase
+#   only when it fell back; crd_aud_upd() judges such a row by it.
 #
 # Older texts are classified with crd_sent_ext_key()'s own matcher, which read
 # `[@key-suppl]` as citing `key`, because that matcher wrote them.
@@ -144,7 +146,8 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
           ))),
           wider_paraphrase  = list(unique(wider[wider != para_text])),
           fell_back         = !informative,
-          n_cite            = .sent_cites(fr$frag[s], key)
+          n_cite            = .sent_cites(fr$frag[s], key),
+          sentence          = list(sentence)
         )
       }
     }
@@ -160,7 +163,8 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
       legacy_paraphrase = list(),
       wider_paraphrase  = list(),
       fell_back         = logical(),
-      n_cite            = integer()
+      n_cite            = integer(),
+      sentence          = list()
     ))
   }
   dplyr::bind_rows(rows)
@@ -173,7 +177,7 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 .collapse_claims <- function(rows, by) {
   k <- do.call(paste, c(unname(as.list(rows[by])), sep = "\r"))
   first <- !duplicated(k)
-  for (col in c("legacy_paraphrase", "wider_paraphrase")) {
+  for (col in c("legacy_paraphrase", "wider_paraphrase", "sentence")) {
     rows[[col]] <- lapply(k, function(x) unique(unlist(rows[[col]][k == x])))
   }
   rows$fell_back <- vapply(k, function(x) any(rows$fell_back[k == x]), logical(1L),

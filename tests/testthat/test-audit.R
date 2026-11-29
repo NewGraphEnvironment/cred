@@ -1751,6 +1751,61 @@ test_that("crd_aud_upd(min_similarity = 0) copes with a sentence whose only old 
   expect_true(is.na(res$verified))
 })
 
+# Code-check round 3: a sentence falling back to its paragraph wanted nothing,
+# so nothing contested its old row and a sibling took it
+s2twice <- sub("decline", "decline [@smithKey2020] in the lower basin", s2)
+
+test_that("a sibling gaining a citation takes its own row, not its list item's", {
+  env <- env65(paste("-", s1, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("no", "yes")
+  d$notes <- c("item note", "sentence note")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste("-", s1, s2twice))
+
+  u <- upd65(env)
+
+  expect_equal(u$res$verified[2], "yes")
+  expect_equal(u$res$notes[2], "sentence note")
+  expect_true(is.na(u$res$verified[1]))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("a sentence added to a list item does not take the item's review", {
+  env <- env65(paste("-", s1))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- "no"
+  d$notes <- "item note"
+  readr::write_csv(d, env$out, na = "")
+  added <- "Gravel quality declined sharply in the upper reaches of the river too [@smithKey2020]."
+  write_intro(env$rmd_dir, paste("-", s1, added))
+
+  u <- upd65(env)
+
+  expect_false(any(u$res$verified %in% "no"))
+  expect_false(any(grepl("item note", u$res$notes, fixed = TRUE)))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("a sentence gaining a citation beside a short sibling takes no joined row's no", {
+  env <- env65(paste(s1, short65))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = "no", notes = "joined note"))
+  write_intro(env$rmd_dir, paste(
+    "Gravel quality declined sharply in the lower reaches of the river [@smithKey2020] and its tributaries [@smithKey2020].",
+    short65
+  ))
+
+  u <- upd65(env)
+
+  expect_false(any(u$res$verified %in% "no"))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
 test_that("an audit this branch wrote updates to the same bytes, and an edited sentence keeps its review", {
   env <- env65(c(paste(s1, s2), "", "Beaver dams raise water tables in small valleys [@jonesKey2019]."))
   on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
@@ -1919,4 +1974,67 @@ test_that("no review lands on text its reviewer did not see, and every one is pl
     }
   }
   expect_equal(n, 96L)
+})
+
+# Code-check rounds 1 to 3 each found the similarity match taking, or failing
+# to take, a row by resemblance alone, when old rows hold one sentence, a
+# joined pair, or a paragraph holding its sentences' rows. Every composition
+# of old rows an edited sentence can be scored against, each kind holding its
+# own verdict, so where a verdict lands says which old row it came from: the
+# edited sentence alone, as a list item's second sentence (beside a sentence
+# falling back to the item), and citing the key twice; each set in both
+# orders, since a tie goes to the earlier row.
+test_that("the similarity match takes a sentence's own row, and no other claim's", {
+  own_old <- s2
+  sib <- s1p
+  kinds <- list(
+    OWN        = list(text = own_old, v = "yes"),
+    WIDE_HOLD  = list(text = paste0("- ", sib, ". ", own_old), v = "corrected"),
+    WIDE_OTHER = list(text = paste(sib, own_old), v = "context"),
+    NEIGH      = list(text = "Fine sediment from forest roads was a minor source in the upper basin [@smithKey2020].",
+                      v = "no"),
+    TWICE      = list(text = sub("decline", "decline [@smithKey2020] and its tributaries", own_old),
+                      v = "corrected")
+  )
+  new_one <- sub("forest roads", "forest and mining roads", own_old)
+  new_two <- sub("decline", "decline [@smithKey2020] and its tributaries", new_one)
+  layouts <- list(alone = new_one, item = paste0("- ", sib, ". ", new_one), gains = new_two)
+  sets <- list(c("OWN"), c("OWN", "NEIGH"), c("OWN", "WIDE_HOLD"), c("OWN", "WIDE_HOLD", "NEIGH"),
+               c("WIDE_OTHER"), c("WIDE_OTHER", "NEIGH"), c("WIDE_HOLD"), c("WIDE_HOLD", "NEIGH"),
+               c("TWICE"), c("TWICE", "NEIGH"), c("NEIGH"))
+  expected <- function(set, lay) {
+    if (lay == "gains") {
+      # A row citing the key twice is not wider for a sentence citing it
+      # twice; a joined row whose other sentence is gone is the plan's one
+      # accepted carry
+      return(kinds[[intersect(c("OWN", "TWICE", "WIDE_OTHER", "WIDE_HOLD", "NEIGH"), set)[1]]]$v)
+    }
+    if ("OWN" %in% set) "yes" else if (identical(set, "NEIGH")) "no" else NA_character_
+  }
+  n <- 0L
+  for (lay in names(layouts)) for (ord in c("fwd", "rev")) for (set0 in sets) {
+    set <- if (ord == "rev") rev(set0) else set0
+    info <- paste(lay, paste(set, collapse = "+"))
+    env <- env65(layouts[[lay]])
+    readr::write_csv(data.frame(
+      section = "intro", claim_group = seq_along(set), citation_key = "smithKey2020",
+      verified = vapply(set, function(x) kinds[[x]]$v, ""), notes = paste("note", set),
+      paraphrase = vapply(set, function(x) kinds[[x]]$text, ""), quote = NA, claim_type = NA,
+      page_or_section = NA, row_id = seq_along(set)
+    ), env$out, na = "")
+
+    u <- upd65(env)
+
+    got <- as.character(u$res$verified[startsWith(u$res$paraphrase, "Fine sediment")])
+    expect_identical(got, expected(set, lay), info = info)
+    # Every review not carried is named, unless its row was not resembled
+    for (x in set) {
+      if (!identical(got, kinds[[x]]$v) && x != "NEIGH") {
+        expect_match(u$warnings, paste0("smithKey2020 (", kinds[[x]]$v, ")"), fixed = TRUE, info = info)
+      }
+    }
+    n <- n + 1L
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+  expect_equal(n, 66L)
 })

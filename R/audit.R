@@ -65,11 +65,11 @@ crd_aud_write <- function(
 }
 
 # The columns .aud_scan() adds for crd_aud_upd(), never written to an audit
-.scan_hidden <- c(".legacy", ".wider", ".fell_back", ".n_cite")
+.scan_hidden <- c(".legacy", ".wider", ".fell_back", ".n_cite", ".sentence")
 
 # The rows crd_aud_write() writes, plus the columns crd_aud_upd() needs to
 # recognise what an older cred wrote for each row (.cit_ext_rmd() describes
-# them): `.legacy`, `.wider`, `.fell_back` and `.n_cite`. NULL, with a
+# them): `.legacy`, `.wider`, `.fell_back`, `.n_cite` and `.sentence`. NULL, with a
 # warning, when no Rmd file matches.
 .aud_scan <- function(rmd_dir, pattern, exclude) {
   rmd_files <- list.files(rmd_dir, pattern = pattern, full.names = TRUE)
@@ -99,7 +99,8 @@ crd_aud_write <- function(
   .collapse_claims(rows, c("section", "citation_key", "paraphrase")) |>
     dplyr::select("section", "citation_key", "paraphrase",
                   .legacy = "legacy_paraphrase", .wider = "wider_paraphrase",
-                  .fell_back = "fell_back", .n_cite = "n_cite") |>
+                  .fell_back = "fell_back", .n_cite = "n_cite",
+                  .sentence = "sentence") |>
     dplyr::mutate(
       claim_group     = .claim_group_ids(.data$section, .data$paraphrase),
       quote           = NA_character_,
@@ -448,23 +449,42 @@ crd_aud_upd <- function(
       }, numeric(1L), USE.NAMES = FALSE)
 
       reached <- c(reached, existing$.row[cand[scores >= min_similarity]])
-      # A sentence that fell back to a paragraph whose other sentences also
-      # cite the key: its paraphrase holds those sentences, so whatever it
-      # resembles is the old paragraph or a sibling's claim. It wants nothing,
-      # and the reviews it resembled are named if no row takes them.
-      if (.sent_cites(merged$paraphrase[i], merged$citation_key[i]) > merged$.n_cite[i]) next
       free <- has_manual[cand] & !existing$.row[cand] %in% used
-      # An old row citing the key more often than this sentence does covered
-      # more claims than this one (a paragraph's sentences, before #65, or a
-      # list item's paragraph, which holds its other sentences): nothing is
-      # carried from it, and one that fits at least as well as any other row
-      # is still wanted, so a second sentence wanting it is contested. The
-      # best of the other rows is taken only when every such wider row holds
-      # its text: then it is this sentence's own old row inside its paragraph.
+      # A sentence that fell back to a paragraph whose other sentences also
+      # cite the key: its paraphrase holds those sentences, so it takes
+      # nothing. Judged by its own sentence, it still wants every old row
+      # that holds that sentence or resembles it (its old paragraph, as a
+      # rule), so a sibling or a new sentence wanting such a row is contested
+      # rather than handed it; a sibling's own row it does not resemble.
+      if (.sent_cites(merged$paraphrase[i], merged$citation_key[i]) > merged$.n_cite[i]) {
+        mine <- vapply(existing$paraphrase[cand], function(p) {
+          any(vapply(merged$.sentence[[i]], function(st) {
+            tok <- .paraphrase_tokens(st)
+            grepl(st, p, fixed = TRUE) ||
+              (length(tok) > 0L && .token_score(p, tok) >= min_similarity)
+          }, logical(1L)))
+        }, logical(1L), USE.NAMES = FALSE)
+        over <- cand[mine & free]
+        if (length(over) > 0L) {
+          want <- rbind(want, data.frame(i = i, row = existing$.row[over], blocked = TRUE))
+        }
+        next
+      }
+      # An old row covering more claims than this one is wider: it cites the
+      # key more often than this sentence does (a paragraph's sentences,
+      # before #65), or its text holds another candidate's (a list item's
+      # paragraph, holding its sentences' own rows). Nothing is carried from
+      # it, and one that fits at least as well as any other row is still
+      # wanted, so a second sentence wanting it is contested. The best of the
+      # other rows is taken only when every such wider row holds its text:
+      # then it is this sentence's own old row inside its paragraph.
       # Otherwise nothing is: it would be another claim's review.
-      wider <- .sent_cites(existing$paraphrase[cand], merged$citation_key[i]) >
-        merged$.n_cite[i]
-      wider[is.na(wider)] <- FALSE
+      ctext <- existing$paraphrase[cand]
+      holds <- vapply(seq_along(cand), function(j) {
+        any(vapply(ctext[-j], grepl, logical(1L), x = ctext[j], fixed = TRUE) &
+              ctext[-j] != ctext[j])
+      }, logical(1L))
+      wider <- .sent_cites(ctext, merged$citation_key[i]) > merged$.n_cite[i] | holds
       top <- -Inf
       if (any(!wider)) {
         top <- max(scores[!wider])
