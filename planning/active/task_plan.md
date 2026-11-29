@@ -47,8 +47,8 @@ repo is waiting on #53 and #45. One rebuild of each store fills both #53 and #56
 
 ## Phase 1: Batch 8, WAL-safe Zotero read (#45)
 
-- [ ] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 60 <branch> --batch 8` (T from `soul_published_tree`); on a non-zero exit or any line but `FREE`, build nothing of this batch: write it under `## Open decisions` and stop
-- [ ] Tests first (`test-zotero.R`):
+- [x] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 60 <branch> --batch 8` (T from `soul_published_tree`); on a non-zero exit or any line but `FREE`, build nothing of this batch: write it under `## Open decisions` and stop
+- [x] Tests first (`test-zotero.R`):
   - the issue's reprex as a fixture (an RSQLite WAL database with an un-checkpointed insert):
     `.crd_zot_connect()` sees both rows;
   - with no `-wal`, the read is still immutable;
@@ -57,7 +57,7 @@ repo is waiting on #53 and #45. One rebuild of each store fills both #53 and #56
   - `crd_zot_snapshot()` returns one self-contained `zotero.sqlite` (WAL checkpointed into it)
     holding the committed rows;
   - `.crd_zot_key_from_path()` sees `-wal` commits too
-- [ ] `R/zotero.R`:
+- [x] `R/zotero.R`:
   - add `crd_zot_snapshot(zotero_dir, dest)`: copy `zotero.sqlite` and `-wal`, keep the pair only
     when both files' mtime and size held across the copy (a few tries), checkpoint the copy into
     one file, and return its path;
@@ -65,8 +65,8 @@ repo is waiting on #53 and #45. One rebuild of each store fills both #53 and #56
     read-only, and removes it on disconnect (the caller's `on.exit`);
   - `.crd_zot_key_from_path()` stops opening its own immutable connection (`R/zotero.R:439`) and
     goes through the same path
-- [ ] Roxygen (`@examples` on the toy database), `_pkgdown.yml` reference entry, update the `immutable` wording in `crd_zot_src_lookup()` docs
-- [ ] Real check on this Mac: the `items` count through `crd_zot_snapshot("~/Zotero")` ≥ the immutable read's, with the `-wal` present
+- [x] Roxygen (`@examples` on the toy database), `_pkgdown.yml` reference entry (none needed: the site has no reference index), update the `immutable` wording in `crd_zot_src_lookup()` docs
+- [x] Real check on this Mac: the `items` count through `crd_zot_snapshot("~/Zotero")` ≥ the immutable read's, with the `-wal` present: 7,543 = 7,543 items, same last change; the live 98 KB `-wal` touched no `items` row that day, so the fixture tests carry the proof
 
 ## Phase 2: Batch 7, store document identity and page (#53, #56)
 
