@@ -1,4 +1,4 @@
-# Code-check round 4, branch 67-backlog-move-5-sentence-rows-and-grouped (base origin/main a079673, HEAD 4e2888f)
+# Code-check round 4, branch 67-backlog-move-5-sentence-rows-and-grouped (base origin/main a079673, HEAD 6031427)
 
 ## Checklist read
 
@@ -16,7 +16,7 @@
 
 ## Method
 
-I made scratch worktrees of HEAD (4e2888f) and origin/main, loaded each with
+I made scratch worktrees of HEAD (6031427) and origin/main, loaded each with
 `pkgload::load_all()`, and ran `crd_aud_update()` at its defaults (section `intro`, key
 `smithKey2020`). Each case was run on both trees. The "steady" cases use an audit that this
 branch's own `crd_aud_write()` wrote, then gave a human verdict to.

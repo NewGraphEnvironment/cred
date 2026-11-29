@@ -1,4 +1,4 @@
-# Code-check round 5, branch 67-backlog-move-5-sentence-rows-and-grouped (base origin/main a079673, HEAD 4e2aa2d)
+# Code-check round 5, branch 67-backlog-move-5-sentence-rows-and-grouped (base origin/main a079673, HEAD 5c333fd)
 
 ## Checklist read
 
@@ -19,7 +19,7 @@
 
 ## Method
 
-I made scratch worktrees of HEAD (4e2aa2d) and origin/main (a079673), loaded each with
+I made scratch worktrees of HEAD (5c333fd) and origin/main (a079673), loaded each with
 `pkgload::load_all()`, and ran `crd_aud_upd()` at its defaults. Each case wrote a
 hand-built old audit (section `intro`, key `smithKey2020`, with `claim_group` unless stated)
 and a new chapter, and was run on both trees. Both worktrees have been removed.

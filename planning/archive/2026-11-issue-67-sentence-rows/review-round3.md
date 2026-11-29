@@ -1,4 +1,4 @@
-# Code-check round 3, branch 67-backlog-move-5-sentence-rows-and-grouped (base origin/main a079673, HEAD 21b3280)
+# Code-check round 3, branch 67-backlog-move-5-sentence-rows-and-grouped (base origin/main a079673, HEAD c19854e)
 
 ## Checklist read
 
@@ -48,20 +48,20 @@ Cases, by new row (N) and old row (O), as the code at HEAD treats them:
   being earlier, wins `which.max`. The review lands on a sentence its reviewer did not judge,
   and **nothing names the moved review**. Three reproductions on a scratch worktree of HEAD
   (section `intro`, key as in the tests, `crd_aud_upd()` at its defaults), each checked against
-  b3ad188 (before round 1's fix):
+  8e96b98 (before round 1's fix):
   1. Steady state, an audit this branch wrote: list item `- s1 s2` (rows: the item, which s1
      fell back to, `no` + note; s2, `yes`). s2 gains a second citation of the key. **HEAD: s2
      takes the item row's `no` and its note**; the only warning names s2's own `yes` as not
-     carried. b3ad188: both rows unreviewed, `no` named as contested, `yes` named. The same with
+     carried. 8e96b98: both rows unreviewed, `no` named as contested, `yes` named. The same with
      a plain paragraph whose first sentence is under 40 characters.
   2. Steady state: list item `- s1` alone (row `no` + note). A new sentence resembling s1 is
      added to the item. **HEAD: the new, never-reviewed sentence takes `no` and the note, with
-     no warning at all.** b3ad188 names the `no` as contested. Test 15's stated rule ("contested
+     no warning at all.** 8e96b98 names the `no` as contested. Test 15's stated rule ("contested
      and named when the new sentence resembles it") does not hold here.
   3. First update of a 0.11-0.13 audit: paragraph `A [@k]. See also [@k].` held as one joined
      row (`no` + note). A gains a citation of the key; the short sentence falls back and is
      skipped. **HEAD: A takes the joined row's `no` and note, no warning.** Gate decision 2 says a
-     `no` on several sentences never crosses a split; b3ad188 names it. The plan's one accepted
+     `no` on several sentences never crosses a split; 8e96b98 names it. The plan's one accepted
      carry ("the other sentence is deleted and this one gains a citation") does not cover this:
      the other sentence is still there.
   Round 1's and round 2's fixtures all have the sentence citing the key once, so the paragraph

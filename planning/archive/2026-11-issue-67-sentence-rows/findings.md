@@ -247,8 +247,8 @@ whole, a `no` included, and the second would be reported as a conflict.
   edited sentence alone, as a list item's second sentence beside the item's fell-back first
   sentence (as written and edited), and citing the key twice: 112 cases, each kind with its own
   note, so the note a row ends with names the old row it came from. As a script at each commit
-  (66 cases then): 8 wrong before round 1's fix (b3ad188), 12 after it (5abea77), 2 after round
-  2's (21b3280). The 112-case test fails on round 3's code (4e2888f) and round 2's, and passes now.
+  (66 cases then): 8 wrong before round 1's fix (8e96b98), 12 after it (ea942cf), 2 after round
+  2's (c19854e). The 112-case test fails on round 3's code (6031427) and round 2's, and passes now.
 
 ### Restore the bug: each guard, mutated in a scratch worktree of the branch
 

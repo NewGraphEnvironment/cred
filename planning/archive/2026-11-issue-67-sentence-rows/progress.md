@@ -43,7 +43,7 @@
   body). The loop ended on an enumeration (findings.md, Phase 2): the single-claim test is
   sound over every row three writer generations produce for 12 paragraph shapes, and two
   table-driven tests cover 142 compositions. Verdict: `review-verdict.md`.
-- Commits: 5abea77, 21b3280, 4e2888f, 4e2aa2d, aef7691, 9bce0db, 0c7273e
+- Commits: ea942cf, c19854e, 6031427, 5c333fd, 1145d0c, a50fbc2, 3fd15a9
 - Next: `/planning-archive`, `/gh-pr-push`
 
 ### Resume into a fresh session

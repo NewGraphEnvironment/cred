@@ -1,4 +1,4 @@
-# Code-check round 2, branch 67-backlog-move-5-sentence-rows-and-grouped (base origin/main a079673, HEAD 5abea77)
+# Code-check round 2, branch 67-backlog-move-5-sentence-rows-and-grouped (base origin/main a079673, HEAD ea942cf)
 
 ## Checklist read
 
@@ -24,22 +24,22 @@
   claim's review**. The header comment of this same block (R/audit.R:418-422) states that rule
   ("falling through to a next-best row would hand it another claim's review"), and the fix breaks
   it. The wider row is still wanted as blocked, but that does not stop the next-best row being
-  taken. Neither `main` nor the pre-fix commit (b3ad188) does this. The roxygen for
+  taken. Neither `main` nor the pre-fix commit (8e96b98) does this. The roxygen for
   `min_similarity` (R/audit.R:165-172, man/crd_aud_upd.Rd) also still says "nothing when that
   row ... cites the key more often than the sentence does", which is no longer what the code
-  does. Reproduced on worktree copies of HEAD, b3ad188 and origin/main (section `intro`, key
+  does. Reproduced on worktree copies of HEAD, 8e96b98 and origin/main (section `intro`, key
   `kkkk1111`, `crd_aud_upd()` at its defaults):
   1. A 0.11-0.13 audit holds the joined row of `A [@k]. B [@k].` (`yes`, note "J note") and a row
      for C, `Beaver ponds store sediment from upstream tributaries over many years [@k].`
      (`no`, note "C note"). Since then C was deleted (or its citation changed to another key,
      which is the natural fix after a `no`), and B gained one word. **HEAD: the edited B takes
      C's `no` and C's note**, while the only warning names the joined row's `yes` as contested.
-     Nothing tells the user that B now holds another sentence's verdict. b3ad188: both rows are
+     Nothing tells the user that B now holds another sentence's verdict. 8e96b98: both rows are
      left unreviewed, and both reviews are named. main: the joined row carries its own `yes`.
   2. Steady state, in an audit this branch writes: S cites the key twice
      (`... sediment [@k] from upstream reaches for decades [@k].`, `yes`) and is edited to cite
      it once, while D, a deleted sentence of the same section and key, held `no`. **HEAD: S
-     takes D's `no` and note**, and S's own `yes` is named as not carried. b3ad188 names both.
+     takes D's `no` and note**, and S's own `yes` is named as not carried. 8e96b98 names both.
      main carries S's own `yes`.
   So a review lands on a claim its reviewer did not judge, which is the costliest error this
   package names. Round 1's fixture had only the sentence's own row among the non-wider
@@ -55,7 +55,7 @@
   `best` is then `cand[integer(0)]`, and `if (free[match(best, cand)])` stops with "argument is
   of length zero". So `crd_aud_upd(min_similarity = 0)` errors on the commonest first update
   this branch targets: an edited sentence whose only old row is a 0.11-0.13 joined row.
-  Reproduced on HEAD; main and b3ad188 complete. Nothing is written, so nothing is lost, but a
+  Reproduced on HEAD; main and 8e96b98 complete. Nothing is written, so nothing is lost, but a
   documented argument value fails. Guarding the block on `any(!wider)` closes it.
   - **Rule:** code-check.md "Zero-length, empty, and unset are three different things"
 

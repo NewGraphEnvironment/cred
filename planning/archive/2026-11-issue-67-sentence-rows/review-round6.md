@@ -1,4 +1,4 @@
-# Code-check round 6, branch 67-backlog-move-5-sentence-rows-and-grouped (base origin/main a079673, HEAD aef7691)
+# Code-check round 6, branch 67-backlog-move-5-sentence-rows-and-grouped (base origin/main a079673, HEAD 1145d0c)
 
 ## Checklist read
 
@@ -14,7 +14,7 @@
 
 ## Method
 
-I made scratch worktrees of HEAD (aef7691) and origin/main (a079673) and loaded each with
+I made scratch worktrees of HEAD (1145d0c) and origin/main (a079673) and loaded each with
 `pkgload::load_all()`. For each case I wrote the old chapter, made the old audit with that
 tree's `crd_aud_write()`, set the verdicts and notes, rewrote the chapter, and ran
 `crd_aud_upd()` at its defaults, with warnings collected. Section `intro`, key
