@@ -508,3 +508,19 @@ local_pre040_store <- function(env = parent.frame(), n_docs = 3L) {
     indexes = q(paste("SELECT index_name || ': ' || coalesce(sql, '') FROM duckdb_indexes() WHERE", db))
   )
 }
+
+#' Resolved store sources as `.crd_zot_key_pdfs()` returns them, for mocks
+#'
+#' The identity columns follow from the key (item `ITEM_<key>` in My
+#' Library) and the path (its attachment directory), with a version per key
+#' that a test can move.
+#'
+#' @param citation_key,src_path `character`, parallel.
+#' @param version Named `integer` item version per key; default 1 for each.
+.crd_test_sources <- function(citation_key, src_path, version = NULL) {
+  v <- if (is.null(version)) rep(1L, length(citation_key)) else as.integer(version[citation_key])
+  tibble::tibble(citation_key = citation_key, src_path = src_path,
+                 item_key = paste0("ITEM_", citation_key), library = "user",
+                 attachment_key = basename(dirname(src_path)),
+                 item_version = v, item_modified = "2021-01-01 00:00:00")
+}

@@ -505,8 +505,7 @@ local_build_mocks <- function(ingest, env = parent.frame()) {
   local_mocked_bindings(
     .crd_zot_key_pdfs = function(...) {
       list(
-        sources = tibble::tibble(citation_key = c("keyA", "keyB", "keyC", "keyD"),
-                                 src_path = paths[c(1, 2, 3, 1)]),
+        sources = .crd_test_sources(c("keyA", "keyB", "keyC", "keyD"), paths[c(1, 2, 3, 1)]),
         left_out = tibble::tibble(citation_key = character(), item = character(),
                                   title = character(), reason = character())
       )

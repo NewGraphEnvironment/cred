@@ -46,3 +46,5 @@ the aligner needs anchors unique in the document and a longest-increasing-run fi
 
 | Error | Resolution |
 |-------|------------|
+| `test-zotero.R` failed only after `test-store-update.R` in one session | a new test's `on.exit()` lacked `add = TRUE`, replacing the mocks' deferred cleanup on the test frame; mocks leaked |
+| `@` on a plain list errors in a test standing in for a store | use the offline ragnar store from `local_ragnar_store()` |

@@ -1383,6 +1383,29 @@ crd_store_connect <- function(store,
   invisible(reason)
 }
 
+#' The recorded Zotero item of each search hit's document
+#'
+#' @param con The store's DBI connection.
+#' @param origin `character` hit origins.
+#' @return A `list` of two `character` vectors parallel to `origin`,
+#'   `item_key` and `library`: `NA` where the store holds no record, each
+#'   distinct value joined by `/` where a document has two items.
+#' @noRd
+.crd_search_items <- function(con, origin) {
+  na <- rep(NA_character_, length(origin))
+  rec <- .crd_items_read(con)
+  if (is.null(rec) || length(origin) == 0L) return(list(item_key = na, library = na))
+  ids <- .crd_origin_id(origin)
+  join <- function(col) {
+    by_id <- vapply(split(rec[[col]], rec$origin_id), function(v) {
+      v <- unique(v[!is.na(v)])
+      if (length(v) == 0L) NA_character_ else paste(v, collapse = "/")
+    }, character(1L))
+    unname(by_id[ids])
+  }
+  list(item_key = join("item_key"), library = join("library"))
+}
+
 #' Search a ragnar evidence store for passages supporting a claim
 #'
 #' Retrieves the passages most relevant to `query` and labels each with the
@@ -1475,6 +1498,14 @@ crd_store_connect <- function(store,
 #'   dplyr::arrange(dplyr::filter(res, metric == "bm25"), dplyr::desc(score))
 #'   ```
 #'   - `citation_key` (`character`) — BBT key, `NA` if unresolvable.
+#'   - `item_key`, `library` (`character`) — the Zotero item the passage's
+#'     document belongs to, as the store recorded it when the document was
+#'     read: the parent item's key, and `"user"` (My Library) or a group's
+#'     groupID. A key names an item only within its library, so the two
+#'     together identify it. `NA` for a store built before cred recorded
+#'     items, until it is rebuilt. A file that sits under two items lists
+#'     both, joined by `/`. [crd_store_check()] says whether each item is
+#'     still there and unchanged.
 #'   - `origin` (`character`) — source path recorded in the store.
 #'   - `chunk_id`, `start`, `end` (`integer`) — location within the document.
 #'     A returned passage may be several adjacent chunks merged into one, in
@@ -1531,7 +1562,8 @@ crd_search <- function(store, query, top_k = 5L,
   )
 
   if (is.null(res) || nrow(res) == 0L) {
-    return(tibble::tibble(citation_key = character(), origin = character(),
+    return(tibble::tibble(citation_key = character(), item_key = character(),
+                          library = character(), origin = character(),
                           chunk_id = integer(), start = integer(), end = integer(),
                           text = character(), score = numeric(),
                           metric = character(), method = character()))
@@ -1544,11 +1576,14 @@ crd_search <- function(store, query, top_k = 5L,
   # on a list rather than degrading to NA.
   origin <- .crd_flat(res$origin, "character", "first", n = nrow(res))
   scored <- .crd_retrieval_score(res)
+  items <- .crd_search_items(store@con, origin)
 
   # `chunk_id` takes the first constituent, matching ragnar's own
   # `start = first(start)` when it merges chunks into one row.
   tibble::tibble(
     citation_key = .crd_zot_key_from_path(origin, zotero_dir = zotero_dir),
+    item_key     = items$item_key,
+    library      = items$library,
     origin       = origin,
     chunk_id     = .crd_flat(res$chunk_id, "integer", "first", n = nrow(res)),
     start        = .crd_flat(res$start, "integer", "first", n = nrow(res)),
@@ -1576,7 +1611,9 @@ crd_search <- function(store, query, top_k = 5L,
 #' @param collection `character(1)` collection name or `parent/child` path.
 #' @param zotero_dir `character(1)` Zotero data directory.
 #' @param library As in [crd_zot_src_lookup()].
-#' @return A `list`: `sources` (`citation_key`, `src_path`, one row per PDF)
+#' @return A `list`: `sources` (`citation_key`, `src_path`, one row per PDF,
+#'   with its parent's identity from [.crd_zot_identity()], `item_key`,
+#'   `library`, `item_version`, `item_modified`, and its `attachment_key`)
 #'   and `left_out` (`citation_key`, `item`, `title`, `reason`).
 #' @noRd
 .crd_zot_collection_pdfs <- function(collection, zotero_dir = "~/Zotero",
@@ -1728,8 +1765,14 @@ crd_search <- function(store, query, top_k = 5L,
   members$reason[no_pdf] <- "no live PDF"
 
   left_out <- members[!is.na(members$reason), c("citation_key", "item", "title", "reason")]
+  idn <- .crd_zot_identity(con, att$item_id)
+  m <- match(att$item_id, idn$item_id)
   list(
-    sources = tibble::tibble(citation_key = att$citation_key, src_path = att$src_path),
+    sources = tibble::tibble(citation_key = att$citation_key, src_path = att$src_path,
+                             item_key = idn$item_key[m], library = idn$library[m],
+                             attachment_key = att$attachment_key,
+                             item_version = idn$item_version[m],
+                             item_modified = idn$item_modified[m]),
     left_out = tibble::as_tibble(left_out)
   )
 }
@@ -2111,6 +2154,92 @@ crd_search <- function(store, query, top_k = 5L,
   invisible(rec)
 }
 
+# The columns of `cred_items`, one source of truth for the table and its rows.
+.crd_items_cols <- c(
+  origin_id      = "VARCHAR NOT NULL",
+  item_key       = "VARCHAR",
+  library        = "VARCHAR",
+  attachment_key = "VARCHAR",
+  item_version   = "INTEGER",
+  item_modified  = "VARCHAR"
+)
+
+#' Read and write the Zotero item each stored document belongs to
+#'
+#' A document's origin names its attachment, which is the most changeable
+#' thing in a Zotero library: attach the same PDF again and its key changes.
+#' The work it belongs to is its parent item, named by key and library
+#' together, since a key is unique only within one library (#53). So
+#' [crd_store_build()] and [crd_store_update()] keep `cred_items` in the
+#' store: by [.crd_origin_id()], the parent's `item_key` and `library`, the
+#' `attachment_key`, and the parent's `item_version` and `item_modified` as
+#' they were when the document was read, which [crd_store_check()] compares
+#' with Zotero now. A file one item holds has one row; a file that sits under
+#' two items (a linked file) has one per item.
+#'
+#' @param con A DBI connection to the store, writable for the write.
+#' @param items `data.frame` with the columns of `.crd_items_cols`. A write
+#'   replaces the whole record.
+#' @return `.crd_items_read()`: a `data.frame`, or `NULL` for a store with no
+#'   record.
+#' @noRd
+.crd_items_read <- function(con) {
+  if (!DBI::dbExistsTable(con, "cred_items")) return(NULL)
+  DBI::dbGetQuery(con, paste("SELECT", paste(names(.crd_items_cols), collapse = ", "),
+                             "FROM cred_items ORDER BY origin_id, item_key"))
+}
+
+#' @rdname .crd_items_read
+#' @noRd
+.crd_items_write <- function(con, items) {
+  cols <- names(.crd_items_cols)
+  if (!all(cols %in% names(items))) {
+    stop("The item record needs the columns ", paste(cols, collapse = ", "), call. = FALSE)
+  }
+  items <- data.frame(origin_id = as.character(items$origin_id),
+                      item_key = as.character(items$item_key),
+                      library = as.character(items$library),
+                      attachment_key = as.character(items$attachment_key),
+                      item_version = as.integer(items$item_version),
+                      item_modified = as.character(items$item_modified))
+  if (anyNA(items$origin_id)) stop("The item record needs an origin on every row.", call. = FALSE)
+  key <- paste(items$origin_id, items$item_key, items$library, sep = "\r")
+  if (anyDuplicated(key)) {
+    stop("The item record holds each document's item once; repeated: ",
+         paste(unique(items$origin_id[duplicated(key)]), collapse = ", "), call. = FALSE)
+  }
+  ddl <- paste(names(.crd_items_cols), unname(.crd_items_cols), collapse = ", ")
+  DBI::dbWithTransaction(con, {
+    DBI::dbExecute(con, paste0("CREATE OR REPLACE TABLE cred_items (", ddl, ")"))
+    if (nrow(items) > 0L) DBI::dbAppendTable(con, "cred_items", items)
+  })
+  invisible(items)
+}
+
+#' The item record of some resolved sources
+#'
+#' @param src Sources from [.crd_store_sources()].
+#' @return A `data.frame` with the columns of `.crd_items_cols`, one row per
+#'   (document, item).
+#' @noRd
+.crd_items_of <- function(src) {
+  out <- data.frame(origin_id = .crd_origin_id(src$src_path),
+                    item_key = as.character(src$item_key),
+                    library = as.character(src$library),
+                    attachment_key = as.character(src$attachment_key),
+                    item_version = as.integer(src$item_version),
+                    item_modified = as.character(src$item_modified))
+  out <- out[!duplicated(paste(out$origin_id, out$item_key, out$library, sep = "\r")), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+#' Rows of two item records as comparable strings
+#' @noRd
+.crd_items_rows <- function(x) {
+  do.call(paste, c(lapply(x[names(.crd_items_cols)], as.character), sep = "\r"))
+}
+
 #' Read and write which ragnar last built or updated a store
 #'
 #' A store does not record the ragnar that wrote it, and a manifest value taken
@@ -2172,9 +2301,9 @@ crd_search <- function(store, query, top_k = 5L,
 #' for, before an ingest that can take hours.
 #'
 #' @inheritParams crd_store_build
-#' @return A [tibble][tibble::tibble] (`citation_key`, `src_path`), one row
-#'   per resolved PDF, whether or not the file is on this machine. Errors when
-#'   nothing resolved.
+#' @return A [tibble][tibble::tibble] (`citation_key`, `src_path`, and the
+#'   identity columns of [.crd_zot_pdf_sources()]), one row per resolved PDF,
+#'   whether or not the file is on this machine. Errors when nothing resolved.
 #' @noRd
 .crd_store_sources <- function(collection, citation_keys, zotero_dir, library) {
   resolved <- if (!is.null(collection)) {
@@ -2418,6 +2547,14 @@ crd_store_build <- function(store_path,
     }
   )
   tryCatch(
+    .crd_items_write(store@con, .crd_items_of(src[src$src_path %in% ing$ingested, , drop = FALSE])),
+    error = function(e) {
+      warning("Could not record the Zotero item of each document in the store: ",
+              conditionMessage(e), "\n  crd_search() will not name items, and crd_store_check() ",
+              "will report every document as not recorded, until a rebuild.", call. = FALSE)
+    }
+  )
+  tryCatch(
     .crd_ragnar_stamp_write(store@con),
     error = function(e) {
       warning("Could not record the ragnar version in the store: ", conditionMessage(e),
@@ -2437,7 +2574,7 @@ crd_store_build <- function(store_path,
 
   message("Store built: ", store_path, " | docs: ", n_docs, " | chunks: ", n_chunks,
           " | model: ", model)
-  invisible(src[src$src_path %in% ing$ingested, , drop = FALSE])
+  invisible(src[src$src_path %in% ing$ingested, c("citation_key", "src_path"), drop = FALSE])
 }
 
 #' Bring an existing evidence store up to date with Zotero
@@ -2570,6 +2707,7 @@ crd_store_update <- function(store_path,
           add = TRUE)
   docs <- DBI::dbGetQuery(store@con, "SELECT doc_id, origin FROM documents")
   rec <- .crd_sources_read(store@con)
+  old_items <- .crd_items_read(store@con)
   docs$id <- .crd_origin_id(docs$origin)
   stored <- ids %in% docs$id
 
@@ -2640,16 +2778,42 @@ crd_store_update <- function(store_path,
   same_rec <- function(x) {
     !is.null(rec) && setequal(paste(rec$origin_id, rec$md5), paste(x$origin_id, x$md5))
   }
+  # The item record the store should end with: one row per (document, parent)
+  # for every document it holds. A newly read document takes its parent as
+  # it is now; a kept one keeps the version and modification time it was read
+  # at, for every parent it still has, and a parent the record lacks (an older
+  # store, or an attachment moved to another item) is taken as it is now and
+  # counted in "unrecorded".
+  new_items <- function(ingested) {
+    held <- (stored & !replaced) | paths %in% ingested
+    out <- .crd_items_of(src[src$src_path %in% paths[held], , drop = FALSE])
+    fresh <- out$origin_id %in% .crd_origin_id(ingested)
+    m <- rep(NA_integer_, nrow(out))
+    if (!is.null(old_items)) {
+      key <- function(x) paste(x$origin_id, x$item_key, x$library, sep = "\r")
+      m <- match(key(out), key(old_items))
+      keep <- !fresh & !is.na(m)
+      out$item_version[keep] <- old_items$item_version[m[keep]]
+      out$item_modified[keep] <- old_items$item_modified[m[keep]]
+    }
+    attr(out, "unrecorded") <- sum(!fresh & is.na(m))
+    out
+  }
+  same_items <- function(x) {
+    !is.null(old_items) && setequal(.crd_items_rows(old_items), .crd_items_rows(x))
+  }
   # The resolved files the store holds once `gone` documents are dropped and
   # `ingested` files added.
   current <- function(ingested = character(), gone = integer()) {
     kept <- docs$id[!docs$doc_id %in% gone]
     held <- .crd_origin_id(src$src_path) %in% c(kept, .crd_origin_id(ingested))
-    invisible(src[held, , drop = FALSE])
+    invisible(src[held, c("citation_key", "src_path"), drop = FALSE])
   }
 
   dropped <- docs$doc_id[removed | docs$id %in% ids[replaced]]
-  if (length(to_ingest) == 0L && length(dropped) == 0L && same_rec(new_rec(character()))) {
+  kept_items <- new_items(character())
+  if (length(to_ingest) == 0L && length(dropped) == 0L && same_rec(new_rec(character())) &&
+      same_items(kept_items)) {
     message("Store is current: ", store_path, " | kept: ", nrow(docs))
     return(current())
   }
@@ -2657,6 +2821,11 @@ crd_store_update <- function(store_path,
     message("Recording the md5 of ", sum(unrecorded), " stored file(s) the store has no ",
             "record for, as they are now.\n  A change made to one of them before this ",
             "update cannot be seen; rebuild with crd_store_build() to be sure of them.")
+  }
+  if (attr(kept_items, "unrecorded") > 0L) {
+    message("Recording the Zotero item of ", attr(kept_items, "unrecorded"), " stored ",
+            "document(s) the store has no record of, as the item is now.\n  crd_store_check() ",
+            "cannot see a change made to one of those items before this update.")
   }
 
   # The work is done on a copy, and the copy replaces the store only once it
@@ -2706,12 +2875,14 @@ crd_store_update <- function(store_path,
   }
 
   final <- new_rec(ing$ingested)
+  final_items <- new_items(ing$ingested)
   n_docs <- DBI::dbGetQuery(store@con, "SELECT COUNT(*) AS n FROM documents")$n
   if (n_docs == 0L) {
     stop("This update would leave the store with no documents, so the store is unchanged.",
          if (nrow(ing$skipped) > 0L) paste0("\n", .crd_store_skipped(ing, src)), call. = FALSE)
   }
-  if (length(ing$ingested) == 0L && length(dropped) == 0L && same_rec(final)) {
+  if (length(ing$ingested) == 0L && length(dropped) == 0L && same_rec(final) &&
+      same_items(final_items)) {
     # Nothing could be ingested and nothing else changed: the copy differs
     # from the store only by its dropped indexes, and replacing the store with
     # a rebuilt one would change its md5 for nothing.
@@ -2720,6 +2891,7 @@ crd_store_update <- function(store_path,
     return(current())
   }
   .crd_sources_write(store@con, final$origin_id, final$md5)
+  .crd_items_write(store@con, final_items)
   .crd_ragnar_stamp_write(store@con)
 
   n_chunks <- DBI::dbGetQuery(store@con, "SELECT COUNT(*) AS n FROM chunks")$n
@@ -2752,6 +2924,140 @@ crd_store_update <- function(store_path,
           "crd_store_connect(verify = FALSE) until then, which would otherwise replace it ",
           "with the copy the manifest describes. Reconnect any session that had it open.")
   current(ing$ingested, dropped)
+}
+
+#' Check each stored document against the Zotero item it came from
+#'
+#' A store records, for each document, the Zotero item it belongs to: the
+#' parent item's key and library, the attachment, and the item's version and
+#' modification time when the document was read ([crd_store_build()] and
+#' [crd_store_update()] write the record). This compares that record with
+#' Zotero as it is now, so a document whose item has gone, or changed since,
+#' is found rather than quietly joining nothing.
+#'
+#' The store is opened read-only, and Zotero's database is read as
+#' [crd_zot_src_lookup()] reads it. Only DBI and duckdb are needed, not
+#' ragnar or Ollama.
+#'
+#' @param store a store: the path to a `.duckdb` file, or a store from
+#'   [crd_store_connect()].
+#' @inheritParams crd_zot_src_lookup
+#' @return A [tibble][tibble::tibble], one row per document and item (a file
+#'   that sits under two items has two), in `origin` order:
+#'   - `origin` (`character`) — the document's origin in the store.
+#'   - `citation_key` (`character`) — the item's citation key now, `NA` where
+#'     the item has none or is not found.
+#'   - `item_key`, `library`, `attachment_key` (`character`) — as recorded.
+#'     `library` is `"user"` for My Library, or a group's groupID.
+#'   - `item_version`, `item_version_now` (`integer`) — Zotero's sync version
+#'     of the item when the document was read, and now.
+#'   - `item_modified`, `item_modified_now` (`character`) — its modification
+#'     time (UTC) then and now. This moves with an edit not yet synced, which
+#'     the version does not.
+#'   - `status` (`character`):
+#'     - `"ok"` — the item is live and unchanged.
+#'     - `"changed"` — the item's version or modification time has moved;
+#'       its metadata, or its attachments, were edited.
+#'     - `"trashed"` — the item is in the trash. Zotero moves the items
+#'       merged into another to the trash.
+#'     - `"missing"` — no item with that key in that library: deleted, or
+#'       its trash emptied.
+#'     - `"no_library"` — the recorded library is not in this Zotero (a group
+#'       library this machine does not sync), so the item cannot be checked
+#'       here.
+#'     - `"not_recorded"` — the store has no record for the document (built
+#'       before records existed); rebuild it to record one.
+#' @seealso [crd_store_update()] to bring a store up to date with Zotero.
+#' @export
+#' @examples
+#' \dontrun{
+#' chk <- crd_store_check("data/rag/vca_refs.duckdb")
+#' chk[chk$status != "ok", c("origin", "citation_key", "status")]
+#' }
+crd_store_check <- function(store, zotero_dir = "~/Zotero") {
+  chk::chk_string(zotero_dir)
+  if (is.character(store)) {
+    chk::chk_string(store)
+    .crd_need(c("DBI", "duckdb"))
+    if (!file.exists(store)) stop("No store at ", store, call. = FALSE)
+    con <- DBI::dbConnect(duckdb::duckdb(), store, read_only = TRUE)
+    on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  } else {
+    con <- tryCatch(store@con, error = function(e) NULL)
+    if (!inherits(con, "DBIConnection")) {
+      stop("`store` must be a path to a store, or a store from crd_store_connect().",
+           call. = FALSE)
+    }
+  }
+
+  origins <- DBI::dbGetQuery(con, "SELECT origin FROM documents ORDER BY origin")$origin
+  ids <- .crd_origin_id(origins)
+  rec <- .crd_items_read(con)
+  if (is.null(rec)) rec <- .crd_items_of(tibble::tibble(src_path = character()))
+  rec <- rec[rec$origin_id %in% ids, , drop = FALSE]
+  # A document with no record gets one row of NA; every column is built at
+  # full length, since data.frame() cannot recycle a scalar against none.
+  bare <- origins[!ids %in% rec$origin_id]
+  na_chr <- rep(NA_character_, length(bare))
+  rows <- rbind(
+    data.frame(origin = origins[match(rec$origin_id, ids)], rec[names(.crd_items_cols)]),
+    data.frame(origin = bare, origin_id = .crd_origin_id(bare), item_key = na_chr,
+               library = na_chr, attachment_key = na_chr,
+               item_version = rep(NA_integer_, length(bare)), item_modified = na_chr)
+  )
+  rows <- rows[order(rows$origin, rows$item_key, method = "radix"), , drop = FALSE]
+
+  zcon <- .crd_zot_connect(zotero_dir)
+  on.exit(.crd_zot_disconnect(zcon), add = TRUE)
+  keys <- unique(rows$item_key[!is.na(rows$item_key)])
+  now <- if (length(keys) > 0L) {
+    RSQLite::dbGetQuery(zcon, sprintf("
+      SELECT i.key AS item_key, l.type AS type, g.groupID AS group_id,
+             i.version AS item_version, i.dateModified AS item_modified,
+             i.itemID IN (SELECT itemID FROM deletedItems) AS trashed,
+             (SELECT CAST(v.value AS TEXT) FROM itemData d
+                JOIN itemDataValues v ON v.valueID = d.valueID
+                JOIN fields f ON f.fieldID = d.fieldID
+               WHERE d.itemID = i.itemID AND f.fieldName = 'citationKey') AS citation_key
+      FROM items i
+      JOIN libraries l ON l.libraryID = i.libraryID
+      LEFT JOIN groups g ON g.libraryID = i.libraryID
+      WHERE i.key IN (%s)
+    ", paste(rep("?", length(keys)), collapse = ", ")), params = as.list(keys))
+  } else {
+    data.frame(item_key = character(), type = character(), group_id = integer(),
+               item_version = integer(), item_modified = character(), trashed = integer(),
+               citation_key = character())
+  }
+  now$library <- .crd_zot_library_name(now$type, now$group_id)
+  # A key is unique within a library, so (library, key) finds one item or none.
+  hit <- match(paste(rows$library, rows$item_key, sep = "\r"),
+               paste(now$library, now$item_key, sep = "\r"))
+  hit[is.na(rows$item_key) | is.na(rows$library)] <- NA_integer_
+
+  libs <- .crd_zot_libraries(zcon)
+  here <- rows$library %in% .crd_zot_library_name(libs$type, libs$group_id)
+  v_now <- as.integer(now$item_version[hit])
+  m_now <- as.character(now$item_modified[hit])
+  status <- ifelse(is.na(rows$item_key), "not_recorded",
+            ifelse(!here, "no_library",
+            ifelse(is.na(hit), "missing",
+            ifelse(now$trashed[hit] %in% 1L, "trashed",
+            ifelse(paste(rows$item_version) != paste(v_now) |
+                     paste(rows$item_modified) != paste(m_now), "changed", "ok")))))
+  rownames(rows) <- NULL
+  tibble::tibble(
+    origin = rows$origin,
+    citation_key = as.character(now$citation_key[hit]),
+    item_key = rows$item_key,
+    library = rows$library,
+    attachment_key = rows$attachment_key,
+    item_version = as.integer(rows$item_version),
+    item_version_now = v_now,
+    item_modified = rows$item_modified,
+    item_modified_now = m_now,
+    status = status
+  )
 }
 
 #' Drop a store's search indexes

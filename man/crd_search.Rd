@@ -50,6 +50,14 @@ dplyr::arrange(dplyr::filter(res, metric == "bm25"), dplyr::desc(score))
 }\if{html}{\out{</div>}}
 \itemize{
 \item \code{citation_key} (\code{character}) — BBT key, \code{NA} if unresolvable.
+\item \code{item_key}, \code{library} (\code{character}) — the Zotero item the passage's
+document belongs to, as the store recorded it when the document was
+read: the parent item's key, and \code{"user"} (My Library) or a group's
+groupID. A key names an item only within its library, so the two
+together identify it. \code{NA} for a store built before cred recorded
+items, until it is rebuilt. A file that sits under two items lists
+both, joined by \code{/}. \code{\link[=crd_store_check]{crd_store_check()}} says whether each item is
+still there and unchanged.
 \item \code{origin} (\code{character}) — source path recorded in the store.
 \item \code{chunk_id}, \code{start}, \code{end} (\code{integer}) — location within the document.
 A returned passage may be several adjacent chunks merged into one, in

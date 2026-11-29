@@ -51,7 +51,7 @@
 #' is opened.
 #'
 #' cred's own Zotero reads ([crd_zot_src_lookup()], [crd_zot_abstract_lookup()],
-#' [crd_store_build()], [crd_store_update()] and the
+#' [crd_store_build()], [crd_store_update()], [crd_store_check()] and the
 #' citation keys [crd_search()] names) take a snapshot like this whenever a
 #' log with commits in it sits beside the database. Call it yourself to read
 #' Zotero from your own code.
@@ -306,6 +306,56 @@ crd_zot_snapshot <- function(zotero_dir = "~/Zotero",
 
   items <- hits[!hits$citation_key %in% ambiguous, c("citation_key", "item_id", "item_key")]
   list(items = items, unresolved = c(elsewhere, ambiguous))
+}
+
+#' Name a Zotero library the way the `library` argument does
+#'
+#' `"user"` for My Library, a group's groupID as text, and `NA` for a library
+#' with neither (an RSS feed), whose only id is machine-local.
+#'
+#' @param type,group_id `libraries.type` and `groups.groupID`, parallel.
+#' @return `character`, parallel.
+#' @noRd
+.crd_zot_library_name <- function(type, group_id) {
+  out <- rep(NA_character_, length(type))
+  out[type %in% "user"] <- "user"
+  grp <- !is.na(group_id)
+  out[grp] <- format(group_id[grp], scientific = FALSE, trim = TRUE)
+  out
+}
+
+#' The portable identity of some Zotero items
+#'
+#' A Zotero key names an item within one library only, so an item is its key
+#' together with its library, named as [.crd_zot_library_name()] names it.
+#' `item_version` is `items.version`, the library's sync counter at the item's
+#' last synced change: an edit not yet synced leaves it where it was.
+#' `item_modified` is `items.dateModified` (UTC, as Zotero writes it), which
+#' any edit moves.
+#'
+#' @param con A connection from [.crd_zot_connect()].
+#' @param item_ids `integer` item ids.
+#' @return A `data.frame`: `item_id`, `item_key`, `library`, `item_version`,
+#'   `item_modified`, one row per item found.
+#' @noRd
+.crd_zot_identity <- function(con, item_ids) {
+  item_ids <- unique(item_ids[!is.na(item_ids)])
+  if (length(item_ids) == 0L) {
+    return(data.frame(item_id = integer(), item_key = character(), library = character(),
+                      item_version = integer(), item_modified = character()))
+  }
+  rows <- RSQLite::dbGetQuery(con, sprintf("
+    SELECT i.itemID AS item_id, i.key AS item_key, l.type AS type, g.groupID AS group_id,
+           i.version AS item_version, i.dateModified AS item_modified
+    FROM items i
+    JOIN libraries l ON l.libraryID = i.libraryID
+    LEFT JOIN groups g ON g.libraryID = i.libraryID
+    WHERE i.itemID IN (%s)
+  ", paste(rep("?", length(item_ids)), collapse = ", ")), params = as.list(item_ids))
+  data.frame(item_id = rows$item_id, item_key = rows$item_key,
+             library = .crd_zot_library_name(rows$type, rows$group_id),
+             item_version = as.integer(rows$item_version),
+             item_modified = as.character(rows$item_modified))
 }
 
 #' Every live attachment of some items, in Zotero's own order of preference

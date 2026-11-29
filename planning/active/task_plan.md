@@ -47,6 +47,12 @@ repo is waiting on #53 and #45. One rebuild of each store fills both #53 and #56
 
 ## Phase 1: Batch 8, WAL-safe Zotero read (#45)
 
+**Split into its own PR at the owner's word (2026-11-28, after the plan review):** branch
+`45-wal-safe-zotero-read`, PR #68, four code-check rounds (its archive directory
+`planning/archive/2026-11-issue-45-wal-snapshot/`). This branch merges that branch in, then
+`main` once #68 merges. #60 stays open until this branch's PR merges.
+
+
 - [x] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 60 <branch> --batch 8` (T from `soul_published_tree`); on a non-zero exit or any line but `FREE`, build nothing of this batch: write it under `## Open decisions` and stop
 - [x] Tests first (`test-zotero.R`):
   - the issue's reprex as a fixture (an RSQLite WAL database with an un-checkpointed insert):
@@ -70,12 +76,12 @@ repo is waiting on #53 and #45. One rebuild of each store fills both #53 and #56
 
 ## Phase 2: Batch 7, store document identity and page (#53, #56)
 
-- [ ] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 60 <branch> --batch 7`, same rule as above
+- [x] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 60 <branch> --batch 7`, same rule as above
 
 **2A. Identity (#53)**
 
-- [ ] Fixture: add `version`/`dateModified` to `zot_schema` (helper-zotero.R) and to the toy database (`data-raw/make_toy_zotero.R`, regenerate `inst/extdata/zotero.sqlite`); `test-zotero.R`'s schema check then covers them
-- [ ] Tests first:
+- [x] Fixture: add `version`/`dateModified` to `zot_schema` (helper-zotero.R) and to the toy database (`data-raw/make_toy_zotero.R`, regenerate `inst/extdata/zotero.sqlite`); `test-zotero.R`'s schema check then covers them
+- [x] Tests first:
   - `.crd_zot_pdf_sources()` returns `item_key`, `library`, `attachment_key`, `item_version` and
     `item_modified` for the collection path and the key path (a group library and My Library);
   - build writes `cred_items`;
@@ -83,48 +89,49 @@ repo is waiting on #53 and #45. One rebuild of each store fills both #53 and #56
     document with no record as it is now and says so, and drops rows for removed documents;
   - the compaction carries the table;
   - an older store with no table still connects and searches
-- [ ] `R/zotero.R` / `R/store.R`:
+- [x] `R/zotero.R` / `R/store.R`:
   - carry the identity columns from `.crd_zot_attachments()` and `.crd_zot_pdf_sources()` through
     `.crd_store_sources()`; the build and update return values stay `(citation_key, src_path)`;
   - add `.crd_items_read()`/`.crd_items_write()` alongside `.crd_sources_*`; build and update write
     them, and a write failure costs the record, not the store, as `cred_sources` does
-- [ ] `crd_store_check(store, zotero_dir, library)`, exported (path or connected store, read-only,
+- [x] `crd_store_check(store, zotero_dir)`, exported (`library` dropped: each row carries its own; review gap 9) (path or connected store, read-only,
   needs DBI and duckdb only): one row per (document, item) with `status` ∈ `ok`, `changed`
   (version or dateModified moved), `trashed`, `missing` (the key no longer resolves in its
-  library, e.g. merged away) and `not_recorded`. Tests on the multi-library fixture.
-- [ ] `crd_search()` adds `item_key` and `library` after `citation_key`, from `cred_items` by
+  library), `no_library` (the recorded library is not in this Zotero) and `not_recorded`. A merged-away item reads `trashed`. Tests on the multi-library fixture.
+- [x] `crd_search()` adds `item_key` and `library` after `citation_key`, from `cred_items` by
   origin id; NA where the store has no record, joined with `/` where one file has two parents.
   Update the empty-result tibble and `@return`.
 
-**2B. Pages (#56)**
+**2B. Pages (#56)**, reordered and corrected by the plan review (`review-plan.md`)
 
-- [ ] Measure first: write `research/store-pages.md`, running the aligner below over ≥ 20 real
-  Zotero PDFs (single- and two-column, reports and books). Record the share of pages located per
-  PDF, check by hand that 10 located starts sit on their page's text, and check that every located
-  start's anchor text appears at that offset in the raw document. The numbers go in the research
-  file and the PR.
-- [ ] Aligner (unit-tested on strings): for each pdftools page, try a few word windows and take one
-  that occurs exactly once in the normalised document text. Map it back to the raw offset, keep
-  only the longest increasing run of located pages, and give every other page NA. On the pdftools
-  fallback path the starts come exactly from the page lengths plus the `\n\n` join, checked
-  against the text `MarkdownDocument` keeps.
-- [ ] `.crd_ingest_prepare()`: for a document `pdftools` can paginate, write its page rows to a
-  `pages-*.tsv` of its own in `notes_dir`. The aligner is defined inside prepare's
-  `baseenv()`-parented environment, so the structure test (`topenv()` is `baseenv()`) still holds.
-  `.crd_store_ingest()` returns `pages`.
+- [ ] Aligner first, unit-tested on strings: for each pdftools page, take a word window that
+  begins within the page's first 30 words (past a running head) and occurs exactly once in the
+  normalised document text; map it back to the raw offset; keep the longest increasing run of
+  located pages; every other page NA. So `start` is the page's start to within those words
+  (review blocker 3); a hit on a page's first words can read one page early, said in the
+  research file and `?crd_search`.
+- [ ] pdftools fallback: starts from each page normalised on its own (as `MarkdownDocument()`
+  normalises: line ends, trailing whitespace) plus 2, asserted equal to the stored text, NA where
+  not (review blocker 2). Never `ragnar:::`.
+- [ ] Measure, as go/no-go, in `research/store-pages.md`: the aligner over ≥ 20 real Zotero PDFs
+  (single- and two-column, reports and books), share of pages located per PDF, and a hand check
+  of 10 located starts against the PDF. Rule: pages ship whatever the coverage (an unlocated page
+  widens the range, it never misplaces a hit); if the median share located on markdown-read PDFs
+  is under 50 %, ask the owner before Phase 3 whether to read PDFs for chunking through pdftools.
+- [ ] `.crd_ingest_prepare()` takes a page reader (default `pdftools::pdf_text`, a seam for the
+  tests) and writes page rows to its own `pages-*.tsv`; `.crd_ingest_notes()` reads only
+  `notes-*.tsv` (review blocker 1); pages are written on the embed-failure return too (gap 5);
+  the aligner joins prepare's `baseenv()` environment (gap 6). `.crd_store_ingest()` returns
+  `pages` for ingested documents only, and its mocks gain it.
 - [ ] Build and update write `cred_pages`: an update deletes rows for removed and replaced
   documents and adds the newly ingested ones; documents an older store kept have no rows.
 - [ ] `crd_search()` adds `page` and `page_end`: the first and last PDF page the passage can lie
-  on, from the located page starts around its `start` and `end`. They are equal when it sits within
-  one located page, and NA when the document has no rows. The help says this is the PDF page, not
-  the printed one.
-- [ ] Tests:
-  - the aligner on reordered and repeated-running-head text;
-  - an end-to-end build from a multi-page PDF made with `grDevices::pdf()` (offline), read through
-    a reader that reorders text, so that a hit on a known page reports that page, and a hit on an
-    unlocated page reports a range that contains it;
-  - the regression test goes through `ragnar_retrieve()` on documents long enough to chunk several
-    times (CLAUDE.md, #27)
+  on, from the located starts around its `start` and `end`; NA where the document has no rows;
+  the PDF page, not the printed one.
+- [ ] Tests: the aligner on reordered and running-head text; prepare with an injected page
+  reader on documents long enough to chunk several times, through `ragnar_retrieve()` (#27), a
+  hit on a located page reporting it and one on an unlocated page reporting a range holding it;
+  the fallback starts on CRLF and trailing-whitespace text.
 
 ## Phase 3: Docs, real-store check, close-out
 
@@ -137,6 +144,7 @@ repo is waiting on #53 and #45. One rebuild of each store fills both #53 and #56
   - revise "A ragnar store cannot fill `page_or_section`" and "`crd_search()` must never promise
     a page number". Grep the sentence across CLAUDE.md, `R/`, `research/` and tests, not just
     this one instance.
+- [ ] `README.Rmd` / `devtools::build_readme()` for any wording the move changes (review gap 10)
 - [ ] `research/zotero-sqlite.md` (WAL, `version`/`synced`/`dateModified`), `research/README.md` index row for `store-pages.md`
 - [ ] NEWS bullet under the development heading: rebuild stores to fill identity and pages
 - [ ] `devtools::document()`, `pkgdown::check_pkgdown()`, `lintr::lint_package()` (0 lints), `devtools::test()`, `devtools::check()`

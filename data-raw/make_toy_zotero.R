@@ -166,8 +166,10 @@ dbExecute(con, "CREATE TABLE items (
   itemID    INTEGER PRIMARY KEY,
   itemTypeID INTEGER,
   dateAdded TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  dateModified TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   libraryID INTEGER,
-  key       TEXT NOT NULL
+  key       TEXT NOT NULL,
+  version   INT NOT NULL DEFAULT 0
 )")
 dbExecute(con, "CREATE TABLE fields (
   fieldID   INTEGER PRIMARY KEY,
@@ -219,10 +221,12 @@ dbExecute(con, "INSERT INTO fields VALUES (2, 'title')")
 dbExecute(con, "INSERT INTO fields VALUES (3, 'abstractNote')")
 dbExecute(con, "INSERT INTO fields VALUES (4, 'url')")
 
-# A fixed dateAdded, so regenerating does not change the file for no reason
+# A fixed dateAdded and dateModified, so regenerating does not change the file
+# for no reason. version 0: a My Library that has never synced.
 .item <- function(id, type, key) {
-  dbExecute(con, "INSERT INTO items (itemID, itemTypeID, dateAdded, libraryID, key)
-                  VALUES (?, ?, '2020-01-01 00:00:00', 1, ?)", params = list(id, type, key))
+  dbExecute(con, "INSERT INTO items (itemID, itemTypeID, dateAdded, dateModified, libraryID, key, version)
+                  VALUES (?, ?, '2020-01-01 00:00:00', '2020-01-01 00:00:00', 1, ?, 0)",
+            params = list(id, type, key))
 }
 
 # Parent items
