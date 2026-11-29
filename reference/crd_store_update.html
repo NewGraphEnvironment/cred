@@ -44,7 +44,7 @@ would hold, at the cost of the changes alone."><meta property="og:image" content
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Bring an existing evidence store up to date with Zotero</h1>
-      <small class="dont-index">Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/v0.12.0/R/store.R" class="external-link"><code>R/store.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/main/R/store.R" class="external-link"><code>R/store.R</code></a></small>
       <div class="d-none name"><code>crd_store_update.Rd</code></div>
     </div>
 
@@ -115,7 +115,15 @@ replaced, removed and kept.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p><strong>How a document is matched.</strong> A store records each document by the path
+    <p><strong>What it records of each document.</strong> The Zotero item it belongs to (see
+<code><a href="crd_store_check.html">crd_store_check()</a></code>) and where its PDF pages start (see <code><a href="crd_search.html">crd_search()</a></code>). A
+newly read document takes its item as it is now; a kept one keeps the
+version and modification time its item had when it was read, so
+<code><a href="crd_store_check.html">crd_store_check()</a></code> can say the item changed since, where a fresh build
+would record it as it is now. A kept document of a store built before cred
+recorded items has its item recorded as it is now, and the update says so; one
+built before cred recorded pages has none until it is read again.</p>
+<p><strong>How a document is matched.</strong> A store records each document by the path
 its PDF had on the machine that built it. A file Zotero holds is matched by
 its <code>storage/&lt;attachment key&gt;/&lt;file name&gt;</code> instead, so a store built on a
 machine whose Zotero data directory is elsewhere updates cleanly. A linked

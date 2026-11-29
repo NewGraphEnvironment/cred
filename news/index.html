@@ -32,9 +32,18 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/v0.12.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="cred-development-version">cred (development version)<a class="anchor" aria-label="anchor" href="#cred-development-version"></a></h2>
+<ul><li>
+<strong>A store records the Zotero item each document belongs to</strong> (<a href="https://github.com/NewGraphEnvironment/cred/issues/53" class="external-link">#53</a>). A document was known only by its attachment’s path, which changes when a PDF is attached again, and carried no library. <code><a href="../reference/crd_store_build.html">crd_store_build()</a></code> and <code><a href="../reference/crd_store_update.html">crd_store_update()</a></code> now keep, for each document, the parent item’s key and library, the attachment key, and the item’s version and modification time when it was read. <code><a href="../reference/crd_search.html">crd_search()</a></code> returns <code>item_key</code> and <code>library</code> beside <code>citation_key</code>, and the new <a href="https://newgraphenvironment.github.io/cred/reference/crd_store_check.html"><code>crd_store_check()</code></a> says which documents’ items are trashed (merged items go there), missing or changed since, and which documents’ attachments are gone from their item.</li>
+<li>
+<strong><code><a href="../reference/crd_search.html">crd_search()</a></code> says which PDF pages a hit is on</strong> (<a href="https://github.com/NewGraphEnvironment/cred/issues/56" class="external-link">#56</a>). The markdown reader keeps no page break, so each page is located in the stored text at ingest, and <code>page</code> and <code>page_end</code> give the range a passage can lie on: its page where the pages around it were located, a wider range where one was not. A page counts as located only where its start follows the previous page’s end within 30 words of the stored text, and a passage on those few words (a footer, a page number, a running head) reads as the earlier page. 82.4 % of pages were located across 25 sampled PDFs. The page is the PDF’s own, counted from 1, not the number printed on it.</li>
+<li>
+<code><a href="../reference/crd_search.html">crd_search()</a></code> gains four columns: <code>item_key</code> and <code>library</code> after <code>citation_key</code>, and <code>page</code> and <code>page_end</code> after <code>end</code>, so code that picks its columns by position needs updating. A store built before this release returns <code>NA</code> in all four, and <code><a href="../reference/crd_store_check.html">crd_store_check()</a></code> reads its documents as not recorded, until it is rebuilt with <code><a href="../reference/crd_store_build.html">crd_store_build()</a></code>; <code><a href="../reference/crd_store_update.html">crd_store_update()</a></code> records the items of the documents it keeps, but reads no page without reading the document again.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.12.0" id="cred-0120">cred 0.12.0<a class="anchor" aria-label="anchor" href="#cred-0120"></a></h2>
 <ul><li>

@@ -69,6 +69,18 @@ kept.
 
 ## Details
 
+**What it records of each document.** The Zotero item it belongs to (see
+[`crd_store_check()`](https://newgraphenvironment.github.io/cred/reference/crd_store_check.md))
+and where its PDF pages start (see
+[`crd_search()`](https://newgraphenvironment.github.io/cred/reference/crd_search.md)).
+A newly read document takes its item as it is now; a kept one keeps the
+version and modification time its item had when it was read, so
+[`crd_store_check()`](https://newgraphenvironment.github.io/cred/reference/crd_store_check.md)
+can say the item changed since, where a fresh build would record it as
+it is now. A kept document of a store built before cred recorded items
+has its item recorded as it is now, and the update says so; one built
+before cred recorded pages has none until it is read again.
+
 **How a document is matched.** A store records each document by the path
 its PDF had on the machine that built it. A file Zotero holds is matched
 by its `storage/<attachment key>/<file name>` instead, so a store built

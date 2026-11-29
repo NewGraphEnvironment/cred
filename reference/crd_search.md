@@ -70,12 +70,33 @@ metric:
 
 - `citation_key` (`character`) — BBT key, `NA` if unresolvable.
 
+- `item_key`, `library` (`character`) — the Zotero item the passage's
+  document belongs to, as the store recorded it when the document was
+  read: the parent item's key, and `"user"` (My Library) or a group's
+  groupID. A key names an item only within its library, so the two
+  together identify it. `NA` for a store built before cred recorded
+  items, until it is rebuilt. A file that sits under two items lists
+  both, joined by `/`.
+  [`crd_store_check()`](https://newgraphenvironment.github.io/cred/reference/crd_store_check.md)
+  says whether each item is still there and unchanged.
+
 - `origin` (`character`) — source path recorded in the store.
 
 - `chunk_id`, `start`, `end` (`integer`) — location within the document.
   A returned passage may be several adjacent chunks merged into one, in
   which case `chunk_id` is the first of them and `start`/`end` span them
   all.
+
+- `page`, `page_end` (`integer`) — the first and last page of the PDF
+  the passage can lie on: the page in the PDF file, counted from 1, not
+  the number printed on it. Where the pages around a passage were
+  located in the stored text they are its pages; where one was not, the
+  range widens to hold it. A page counts as located only where the
+  stored text reaches its start within 30 words of the previous page's
+  end, and those few words between (a footer, a page number, a running
+  head) read as the earlier page. `NA` for a document not read from a
+  PDF, and for a store built before cred recorded pages, until it is
+  rebuilt.
 
 - `text` (`character`) — the retrieved passage, verbatim.
 

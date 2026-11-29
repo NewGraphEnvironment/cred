@@ -55,7 +55,8 @@ cred's own Zotero reads
 ([`crd_zot_src_lookup()`](https://newgraphenvironment.github.io/cred/reference/crd_zot_src_lookup.md),
 [`crd_zot_abstract_lookup()`](https://newgraphenvironment.github.io/cred/reference/crd_zot_abstract_lookup.md),
 [`crd_store_build()`](https://newgraphenvironment.github.io/cred/reference/crd_store_build.md),
-[`crd_store_update()`](https://newgraphenvironment.github.io/cred/reference/crd_store_update.md)
+[`crd_store_update()`](https://newgraphenvironment.github.io/cred/reference/crd_store_update.md),
+[`crd_store_check()`](https://newgraphenvironment.github.io/cred/reference/crd_store_check.md)
 and the citation keys
 [`crd_search()`](https://newgraphenvironment.github.io/cred/reference/crd_search.md)
 names) take a snapshot like this whenever a log with commits in it sits

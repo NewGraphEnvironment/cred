@@ -36,7 +36,7 @@ rather than chased back through a file path."><meta property="og:image" content=
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Search a ragnar evidence store for passages supporting a claim</h1>
-      <small class="dont-index">Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/v0.12.0/R/store.R" class="external-link"><code>R/store.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/main/R/store.R" class="external-link"><code>R/store.R</code></a></small>
       <div class="d-none name"><code>crd_search.Rd</code></div>
     </div>
 
@@ -106,10 +106,28 @@ single ranking to return. To take the best passages, sort within one
 metric:</p>
 <p></p><div class="sourceCode r"><pre><code><span><span class="va">res</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/crd_search.html">crd_search</a></span><span class="op">(</span><span class="va">store</span>, <span class="st">"bankfull width regression"</span><span class="op">)</span></span>
 <span><span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/arrange.html" class="external-link">arrange</a></span><span class="op">(</span><span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">res</span>, <span class="va">metric</span> <span class="op">==</span> <span class="st">"bm25"</span><span class="op">)</span>, <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/desc.html" class="external-link">desc</a></span><span class="op">(</span><span class="va">score</span><span class="op">)</span><span class="op">)</span></span></code></pre><p></p></div><ul><li><p><code>citation_key</code> (<code>character</code>) — BBT key, <code>NA</code> if unresolvable.</p></li>
+<li><p><code>item_key</code>, <code>library</code> (<code>character</code>) — the Zotero item the passage's
+document belongs to, as the store recorded it when the document was
+read: the parent item's key, and <code>"user"</code> (My Library) or a group's
+groupID. A key names an item only within its library, so the two
+together identify it. <code>NA</code> for a store built before cred recorded
+items, until it is rebuilt. A file that sits under two items lists
+both, joined by <code>/</code>. <code><a href="crd_store_check.html">crd_store_check()</a></code> says whether each item is
+still there and unchanged.</p></li>
 <li><p><code>origin</code> (<code>character</code>) — source path recorded in the store.</p></li>
 <li><p><code>chunk_id</code>, <code>start</code>, <code>end</code> (<code>integer</code>) — location within the document.
 A returned passage may be several adjacent chunks merged into one, in
 which case <code>chunk_id</code> is the first of them and <code>start</code>/<code>end</code> span them all.</p></li>
+<li><p><code>page</code>, <code>page_end</code> (<code>integer</code>) — the first and last page of the PDF
+the passage can lie on: the page in the PDF file, counted from 1, not
+the number printed on it. Where the pages around a passage were located
+in the stored text they are its pages; where one was not, the range
+widens to hold it. A page counts as located only where the stored text
+reaches its start within 30 words of the previous page's end, and those
+few words between (a footer, a page number, a running head) read as the
+earlier page. <code>NA</code> for
+a document not read from a PDF, and for a store built before cred
+recorded pages, until it is rebuilt.</p></li>
 <li><p><code>text</code> (<code>character</code>) — the retrieved passage, verbatim.</p></li>
 <li><p><code>score</code> (<code>numeric</code>) — retrieval metric value. Where a passage merges
 several chunks this is the best score among them: highest for <code>bm25</code>,
