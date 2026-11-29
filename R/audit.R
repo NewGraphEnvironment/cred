@@ -447,16 +447,31 @@ crd_aud_upd <- function(
       }, numeric(1L), USE.NAMES = FALSE)
 
       reached <- c(reached, existing$.row[cand[scores >= min_similarity]])
-      best <- cand[which.max(scores)]
-      if (max(scores) >= min_similarity && has_manual[best] &&
-            !existing$.row[best] %in% used) {
-        # An old row citing the key more often than this sentence does
-        # covered more claims than this one (a paragraph's sentences, before
-        # #65): nothing is carried from it, but the sentence still wants it,
-        # so a second sentence wanting it is contested.
-        blocked <- .sent_cites(existing$paraphrase[best], merged$citation_key[i]) >
-          merged$.n_cite[i]
-        want <- rbind(want, data.frame(i = i, row = existing$.row[best], blocked = blocked))
+      # A sentence that fell back to a paragraph whose other sentences also
+      # cite the key: its paraphrase holds those sentences, so whatever it
+      # resembles is the old paragraph or a sibling's claim. It wants nothing,
+      # and the reviews it resembled are named if no row takes them.
+      if (.sent_cites(merged$paraphrase[i], merged$citation_key[i]) > merged$.n_cite[i]) next
+      free <- has_manual[cand] & !existing$.row[cand] %in% used
+      # An old row citing the key more often than this sentence does covered
+      # more claims than this one (a paragraph's sentences, before #65, or a
+      # list item's paragraph, which holds its other sentences): nothing is
+      # carried from it, so the best fit is taken among the others. One that
+      # fits at least as well is still wanted, so a second sentence wanting
+      # it is contested and neither takes it.
+      wider <- .sent_cites(existing$paraphrase[cand], merged$citation_key[i]) >
+        merged$.n_cite[i]
+      wider[is.na(wider)] <- FALSE
+      top <- if (any(!wider)) max(scores[!wider]) else 0
+      if (top >= min_similarity) {
+        best <- cand[!wider][which.max(scores[!wider])]
+        if (free[match(best, cand)]) {
+          want <- rbind(want, data.frame(i = i, row = existing$.row[best], blocked = FALSE))
+        }
+      }
+      over <- cand[wider & free & scores >= max(min_similarity, top)]
+      if (length(over) > 0L) {
+        want <- rbind(want, data.frame(i = i, row = existing$.row[over], blocked = TRUE))
       }
     }
     contested <- unique(want$row[duplicated(want$row)])

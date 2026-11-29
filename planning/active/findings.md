@@ -150,6 +150,18 @@ whole, a `no` included, and the second would be reported as a conflict.
   text is one of the sentence's own line texts: the line upgrade's precedent (a pre-0.11 row
   holds the line a citation sat on, which can hold more of the next sentence than of its own).
 
+- **The similarity guard picks its best fit among old rows that do not cite the key more often
+  than the sentence** (the plan: when the best fit cites it more often, "nothing else is
+  tried"), and **a sentence that fell back to a paragraph whose other sentences cite the key
+  takes no part** in the match. Code-check round 1 found that a list item's first sentence falls
+  back to the whole item, so its row holds the item's other sentences: in an audit this branch
+  wrote, editing the second sentence made that paragraph row its best fit (equal score, earlier
+  row), the guard blocked it, and the sentence's own `yes` was lost, on every update, not only
+  the first. With a longer first sentence the fell-back row also fit the sibling's row well
+  enough to contest it. A row citing more that fits at least as well is still wanted, so
+  test 11b's contest holds. Test: "an edited sentence takes its own row, not its list item's
+  paragraph row" (red under mutations 10 and 11).
+
 ### Restore the bug: each guard, mutated in a scratch worktree of the branch
 
 `test-audit.R`, 77 tests, run with `testthat::test_file()` against the mutated copy.
@@ -165,6 +177,8 @@ whole, a `no` included, and the second would be reported as a conflict.
 | 7 | a fell-back row's sibling cannot split from the row it kept | 1: list item (gate decision 4) |
 | 8 | a fell-back sentence takes a `yes` | 1: falling back takes notes only (gate decision 5) |
 | 9 | the line-upgrade test ignores `.wider` | 1: line now holds a second citing sentence |
+| 10 | a fell-back sentence standing for a paragraph takes part in the match | 1: list item's edited sentence |
+| 11 | the best fit taken over every old row, as `which.max` took it (round 1's defect) | 1: list item's edited sentence |
 
 Mutation 1 goes red because the split step sets `.row`, which the line upgrade reads as an exact
 match and re-decides.

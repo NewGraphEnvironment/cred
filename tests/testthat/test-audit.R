@@ -1677,6 +1677,29 @@ test_that("the similarity match counts the sentence's own citations of the key",
   unlink(c(env$rmd_dir, env$out), recursive = TRUE)
 })
 
+test_that("an edited sentence takes its own row, not its list item's paragraph row", {
+  # Code-check round 1: the item's first sentence falls back to the paragraph,
+  # whose row holds the second sentence too and outscored that sentence's own
+  item <- function(b) paste("-", s1, b)
+  env <- env65(item(s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("no", "yes")
+  d$notes <- c("item note", "sentence note")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, item(sub("forest roads", "forest and mining roads", s2)))
+
+  u <- upd65(env)
+
+  expect_equal(u$res$verified[2], "yes")
+  expect_equal(u$res$notes[2], "sentence note")
+  expect_no_match(u$warnings, "(yes)", fixed = TRUE)
+  # The item's own review: its paragraph cites the key twice, so it is named
+  expect_true(is.na(u$res$verified[1]))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
 test_that("an audit this branch wrote updates to the same bytes, and an edited sentence keeps its review", {
   env <- env65(c(paste(s1, s2), "", "Beaver dams raise water tables in small valleys [@jonesKey2019]."))
   on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
