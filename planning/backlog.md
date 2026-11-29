@@ -6,6 +6,14 @@ checked against `origin/main` at 6b1874b (all 18 still hold: none disproved, non
 in downstream repos searched (`repo:<owner>/<repo> is:open cred`): a downstream corpus repo has open
 issues waiting on #45 and on #53 · move 2 split #63, #64 and #65 off as new work, placed by the next sweep
 
+**Verified:** 2026-11-29 against 12 open issues · **Produced by:** a read of the three issues no
+batch placed (#63, #64 and #65, each split from move 2 and filed after it was planned; none had
+comments) · their premises checked against `origin/main` after move 2's merge (`55da75e`): one
+row per (paragraph, key) and no grouped view or edit re-apply, so all three hold · open work in
+downstream repos searched (`org:NewGraphEnvironment is:open crd_aud_review OR claim_group OR
+crd_aud_upd`): a downstream report repo has an open issue running cred's citation audit, which a
+change to row shape reaches
+
 How to use this file: `/backlog-sweep` writes it. Take the first move in **Moves** that is not
 ticked and not **waiting**; `/planning-init <umbrella>` plans it, one phase per batch, one PR.
 A move that waits only on other moves is `open`, with them in `waits on`; `**waiting**` is for
@@ -28,23 +36,26 @@ counts them): run `/backlog-sweep` again, the backlog is not finished.
 | - [x] 2 | #59 | 5, 6: audit match accuracy, review app grouping (4 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/66 | B | 1 | opus |
 | - [ ] 3 | #60 | 7, 8: store document identity and page, WAL-safe Zotero read (3 issues) | open | A | 1 | fable then opus |
 | - [ ] 4 | #61 | 9, 10: docs, pre-commit hook (3 issues) | open | B | 2, 3 | sonnet |
+| - [ ] 5 | #67 | 11, 12: sentence rows, grouped review (3 issues) | open | C | — | fable then opus |
 
 Tracks are separate efforts, not moves: none in this repo.
 
 ## Order
 
-| # | tracking | batch | issues | gate | why here |
-|---|---|---|---:|---|---|
-| 1 | #58 | Check clean: #32, #38 | 2 | none: `Imports: tibble`, `Suggests: openxlsx`, ASCII strings, then drop `error-on` | one `R CMD check` run verifies all three warnings, and `error-on` goes only once all are cleared |
-| 2 | #58 | Ingest reporting on ragnar 0.4.0: #51, #49 | 2 | measure whether 0.4.0's progress message handles the file names that got it turned off | both live in `.crd_store_ingest()`, tested against one ragnar 0.4.0 ingest |
-| 3 | #58 | Push manifest output: #54, #26 | 2 | the dry run prints this store's entry by default, the full manifest behind an argument | both change what `crd_store_push()` writes or prints, one test file |
-| 4 | #58 | Search fallback: #47 | 1 | option 1, 2 or 3 of the issue (changes a public default) | a small change to `crd_search()`, in the store-side PR |
-| 5 | #59 | Audit match accuracy: #36, #9 | 2 | a new `weak` status and/or new `review_flag` values, stored in every audit CSV | both change what an automated verdict means, and meet in `crd_aud_score()` |
-| 6 | #59 | Review app grouping: #21, #18 | 2 | the `claim_group` column (stored in the CSV) and which tiers are in scope | one review-app module; grouping also flows through `crd_aud_write`, `crd_aud_upd`, `crd_aud_score` |
-| 7 | #60 | Store document identity and page: #53, #56 | 2 | the new per-document tables or columns (stored data); measure first whether the markdown reader's text aligns with pdftools' pages | both add a record per document at ingest, so one rebuild of every store pays for both |
-| 8 | #60 | WAL-safe Zotero read: #45 | 1 | export a guarded-copy reader, or only document quitting Zotero before a build | the Zotero read layer batch 7 extends |
-| 9 | #61 | Docs: #34, #17 | 2 | none | one pkgdown build and one review copy; the vignette describes the app as batch 6 leaves it |
-| 10 | #61 | Pre-commit hook: #3 | 1 | the default audit CSV path; block only on newly staged `no_match` rows | blocks on the statuses batch 5 may redefine |
+| # | tracking | batch | issues | gate | headless | why here |
+|---|---|---|---:|---|---|---|
+| 1 | #58 | Check clean: #32, #38 | 2 | none: `Imports: tibble`, `Suggests: openxlsx`, ASCII strings, then drop `error-on` | likely | one `R CMD check` run verifies all three warnings, and `error-on` goes only once all are cleared |
+| 2 | #58 | Ingest reporting on ragnar 0.4.0: #51, #49 | 2 | measure whether 0.4.0's progress message handles the file names that got it turned off | — | both live in `.crd_store_ingest()`, tested against one ragnar 0.4.0 ingest |
+| 3 | #58 | Push manifest output: #54, #26 | 2 | the dry run prints this store's entry by default, the full manifest behind an argument | — | both change what `crd_store_push()` writes or prints, one test file |
+| 4 | #58 | Search fallback: #47 | 1 | option 1, 2 or 3 of the issue (changes a public default) | — | a small change to `crd_search()`, in the store-side PR |
+| 5 | #59 | Audit match accuracy: #36, #9 | 2 | a new `weak` status and/or new `review_flag` values, stored in every audit CSV | — | both change what an automated verdict means, and meet in `crd_aud_score()` |
+| 6 | #59 | Review app grouping: #21, #18 | 2 | the `claim_group` column (stored in the CSV) and which tiers are in scope | — | one review-app module; grouping also flows through `crd_aud_write`, `crd_aud_upd`, `crd_aud_score` |
+| 7 | #60 | Store document identity and page: #53, #56 | 2 | the new per-document tables or columns (stored data); measure first whether the markdown reader's text aligns with pdftools' pages | — | both add a record per document at ingest, so one rebuild of every store pays for both |
+| 8 | #60 | WAL-safe Zotero read: #45 | 1 | export a guarded-copy reader, or only document quitting Zotero before a build | — | the Zotero read layer batch 7 extends |
+| 9 | #61 | Docs: #34, #17 | 2 | none | likely | one pkgdown build and one review copy; the vignette describes the app as batch 6 leaves it |
+| 10 | #61 | Pre-commit hook: #3 | 1 | the default audit CSV path; block only on newly staged `no_match` rows | — | blocks on the statuses batch 5 may redefine |
+| 11 | #67 | Sentence rows: #65 | 1 | one row per (sentence, key), which rewrites every multi-sentence paraphrase stored in an audit; how `crd_aud_upd()` carries reviews from the joined rows, and whether `claim_group` keys on the sentence | — | changes the row shape batch 12 groups, and a downstream report's audit with it |
+| 12 | #67 | Grouped review: #63, #64 | 2 | the group risk flag's column and values (stored data); the grouped view's layout; what keys an unsaved edit for re-apply | — | one review-app module and one test file, built on the claim groups batch 11 settles |
 
 ### 1. Check clean
 
@@ -132,7 +143,7 @@ waits on the fix.
 
 - [ ] Carried by move 4, #61
 
-**Touches:** `README.Rmd`, `README.md`, `vignettes/`
+**Touches:** `README.Rmd`, `README.md`, a new `vignettes/audit-trail.Rmd`
 
 #34: the README describes corpus search beside the audit, and drops the shipped roadmap item.
 #17: an audit-trail vignette on the CSV-as-state, git-as-history workflow.
@@ -145,6 +156,29 @@ waits on the fix.
 
 #3: `crd_hook_install()` and a hook template that runs `crd_aud_upd()` on commit and blocks only
 when newly staged rows are `no_match`.
+
+### 11. Sentence rows
+
+- [ ] Carried by move 5, #67
+
+**Touches:** `R/rmd.R`, `R/sentence.R`, `R/audit.R`, `tests/testthat/test-rmd.R`, `tests/testthat/test-sentence.R`, `tests/testthat/test-audit.R`
+
+#65: a key cited in two sentences of one paragraph is one row holding both, so the second claim is
+verified only if the passage found for the pair supports it. One row per (sentence, key) changes
+every such stored paraphrase, so the gate decides how an update carries the joined rows' reviews
+(move 2's upgrade path is the precedent, and its review record the warning) and whether
+`claim_group` keys on the sentence, which also stops a co-cited claim splitting into two groups.
+
+### 12. Grouped review
+
+- [ ] Carried by move 5, #67
+
+**Touches:** `R/review.R`, `R/audit.R`, `tests/testthat/test-review.R`, `tests/testthat/test-score.R`, `vignettes/citation-audit.Rmd`
+
+#63: #21's Tier 3, a two-panel grouped view (one row per claim group, a card per source), batch
+"mark all" actions, a group risk flag from `crd_aud_score()` (all matched, mixed, none matched)
+and a filter by group. #64: Save over a CSV changed on disk keeps both the other session's
+results and the reviewer's unsaved edits, re-applied by row identity rather than `row_id`.
 
 ## Singles
 
