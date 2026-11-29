@@ -136,11 +136,12 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 #' match position maps back to its line with `findInterval()`.
 #' @noRd
 .rmd_paragraphs <- function(lines) {
-  # A fenced div's fence (`::: {.note}`, `:::`) holds no prose and ends the
-  # paragraph before it, as pandoc reads it.
+  # A fenced div's fence (`::: {.note}`, `:::`) and a bare `>` line hold no
+  # prose and end the paragraph before them, as pandoc reads them.
   is_break   <- !nzchar(trimws(lines)) |
     grepl("^\\s*(-{3,}|\\*{3,}|_{3,})\\s*$", lines) |
-    grepl("^\\s*:{3,}", lines)
+    grepl("^\\s*:{3,}", lines) |
+    grepl("^\\s*>\\s*$", lines)
   is_alone   <- grepl("^\\s*(#|\\|)", lines)
   is_list    <- grepl("^\\s*([-*+]\\s|[0-9]+[.)]\\s)", lines)
   is_quote   <- grepl("^\\s*>", lines)

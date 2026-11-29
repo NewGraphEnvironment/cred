@@ -458,8 +458,10 @@ test_that("crd_aud_upd keeps a review made against a hard-wrapped line", {
 })
 
 test_that("crd_aud_upd does not carry a review to a sentence that only shares words", {
+  # Each wrapped line is matched to its old row by the line-based rule the
+  # update used before, so the old sentence shares no word with the cited line.
   env <- setup_wrapped_upd_test(
-    "Agriculture in the lower basin is described elsewhere [@smith2020SalmonHabitat]."
+    "Agriculture is described elsewhere in the report [@smith2020SalmonHabitat]."
   )
   on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
 
@@ -895,4 +897,75 @@ test_that("crd_aud_upd keeps every merged row's quote, location and claim type",
   expect_equal(res$quote, "passage one | passage two")
   expect_equal(res$page_or_section, "3; 4")
   expect_equal(res$claim_type, "statistic")
+})
+
+# --- code-check round 3 ------------------------------------------------------
+
+test_that("crd_aud_upd weighs an edited line's old review before carrying a verdict", {
+  env <- setup_two_line_upd(c("yes", "no"), c(NA, "absent claim wrong"))
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+  # Line 2 is edited by one word after the audit was written
+  writeLines(c("# Intro {#intro}", "",
+    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "from forest roads was the main source [@smith2020SalmonHabitat]."
+  ), file.path(env$rmd_dir, "0100-intro.Rmd"))
+
+  expect_warning(
+    res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir)),
+    "conflicting or partial"
+  )
+  expect_true(is.na(res$verified))
+  expect_match(res$notes, "absent claim wrong", fixed = TRUE)
+})
+
+test_that("crd_aud_upd weighs every line's old review when both lines were edited", {
+  env <- setup_two_line_upd(c("yes", "no"), c(NA, "absent claim wrong"))
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+  writeLines(c("# Intro {#intro}", "",
+    "Gravel quality declined in the lowest reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "from forest roads was the main source [@smith2020SalmonHabitat]."
+  ), file.path(env$rmd_dir, "0100-intro.Rmd"))
+
+  expect_warning(
+    res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir)),
+    "conflicting or partial"
+  )
+  expect_true(is.na(res$verified))
+})
+
+test_that("crd_aud_upd still carries agreeing reviews when a line was lightly edited", {
+  env <- setup_two_line_upd(c("yes", "yes"), c("first", "second"))
+  on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
+  writeLines(c("# Intro {#intro}", "",
+    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "from forest roads was the main source [@smith2020SalmonHabitat]."
+  ), file.path(env$rmd_dir, "0100-intro.Rmd"))
+
+  res <- suppressMessages(crd_aud_upd(env$audit_file, rmd_dir = env$rmd_dir))
+  expect_equal(res$verified, "yes")
+  expect_equal(res$notes, "first | second")
+})
+
+test_that("crd_aud_upd weighs both paragraphs of a sentence repeated in one section", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  audit_file <- tempfile("audit_", fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, audit_file), recursive = TRUE))
+  # One sentence, wrapped at two different points in two paragraphs
+  a <- c("Fine sediment from roads is the main source of", "gravel decline [@smith2020SalmonHabitat].")
+  b <- c("Fine sediment from roads is the main", "source of gravel decline [@smith2020SalmonHabitat].")
+  writeLines(c("# Intro {#intro}", "", a, "", b), file.path(rmd_dir, "0100-intro.Rmd"))
+  old <- c(a[2], b[2])
+  readr::write_csv(tibble::tibble(
+    section = "intro", citation_key = "smith2020SalmonHabitat", verified = c("yes", "no"),
+    notes = NA_character_, paraphrase = old, quote = NA_character_,
+    claim_type = NA_character_, page_or_section = NA_character_, row_id = 1:2
+  ), audit_file, na = "")
+
+  expect_warning(
+    res <- suppressMessages(crd_aud_upd(audit_file, rmd_dir = rmd_dir)),
+    "conflicting or partial"
+  )
+  expect_equal(nrow(res), 1L)
+  expect_true(is.na(res$verified))
 })

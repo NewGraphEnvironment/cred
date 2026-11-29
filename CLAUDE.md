@@ -16,7 +16,7 @@ the specific claim made.
 ```
 R/
 ├── audit.R      — CSV lifecycle: crd_aud_write, crd_aud_verify_all, crd_aud_verify_abstract,
-│                  crd_aud_upd (exact, old-paraphrase and fuzzy joins; stable claim_group),
+│                  crd_aud_upd (exact, per-old-line and fuzzy joins; stable claim_group),
 │                  crd_aud_eval_inline (inline R → paraphrase_eval),
 │                  crd_aud_score, crd_aud_summary, crd_aud_scr_risk, crd_aud_fmt_xlsx
 ├── zotero.R     — SQLite helpers: crd_zot_src_lookup, crd_zot_abstract_lookup, and the
@@ -45,7 +45,7 @@ R/
                    (internal matching functions reused by abstract matching)
 
 tests/testthat/
-├── test-audit.R     — crd_aud_fill_src, crd_aud_upd (exact, old-paraphrase and fuzzy joins,
+├── test-audit.R     — crd_aud_fill_src, crd_aud_upd (exact, per-old-line and fuzzy joins,
 │                      claim_group), crd_aud_verify_abstract on no_match rows
 ├── test-review.R    — review app helpers, and its server through shiny::testServer()
 ├── test-docx.R
@@ -188,7 +188,7 @@ Shipped: [#22](https://github.com/NewGraphEnvironment/cred/issues/22) ragnar ret
 - **Token overlap, not semantic search** — appropriate for factual/numeric claims; avoids embedding dependency and keeps results explainable.
 - **Abstract matching is a second tier, not a replacement for full-text** — confirms domain plausibility only; `abstract_match` ≠ `auto`.
 - **Deliberately permissive default threshold (0.2)** — false positive (wrong paragraph shown) costs seconds of review; false negative (right paragraph missed) costs manual PDF search.
-- **`crd_aud_upd()` for incremental updates** — exact join on `(section, citation_key, paraphrase)`, then an exact join on the paraphrase the line-based extractor wrote before paragraphs were joined (a match there keeps a human verdict but clears a machine one, which was matched against a fragment), then fuzzy fallback (`min_similarity = 0.4`) when text changes. Only rows no join matched take part in the fuzzy pass, and each existing row is used once, so an unreviewed row never inherits a neighbour's review. `review_score` is not carried: re-score after an update.
+- **`crd_aud_upd()` for incremental updates** — exact join on `(section, citation_key, paraphrase)`, then, for a row joined from several lines, each line matched to its old row as the line-based update did (exact, else fuzzy): the joined row keeps a human verdict only when every line's row holds the same one, else it is left unreviewed with a warning, and a machine verdict, matched against a fragment, is cleared; then fuzzy fallback (`min_similarity = 0.4`) when text changes. Only rows no join matched take part in the fuzzy pass, and each existing row is used once, so an unreviewed row never inherits a neighbour's review. `review_score` is not carried: re-score after an update.
 - **Paragraphs, not lines** — `crd_cit_ext_rmd()` joins a paragraph's lines before splitting sentences, so hard-wrapped Rmd gives whole sentences ([#36](https://github.com/NewGraphEnvironment/cred/issues/36)). Lines with no blank line between them are one paragraph, so a key cited in two sentences of one paragraph is one row holding both ([#65](https://github.com/NewGraphEnvironment/cred/issues/65)). A test fixture that means two claims must separate them with a blank line.
 - **`crd_aud_score()` adds `review_score` (1-6) and `review_flag`** — lower = more suspect.
 - **CSV is current state, git history is the audit trail.**

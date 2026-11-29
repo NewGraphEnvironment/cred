@@ -261,3 +261,16 @@ test_that("a fenced div's fences end the paragraph inside them", {
   expect_equal(res$paraphrase[res$citation_key == "smith2020SalmonHabitat"],
     "Sediment settles behind them over several seasons [@smith2020SalmonHabitat].")
 })
+
+test_that("a bare `>` line separates two quoted paragraphs", {
+  tmp <- write_tmp_rmd(c(
+    "> Habitat loss drove the decline",
+    ">",
+    "> Fry counts fell sharply in every surveyed reach [@smith2020SalmonHabitat]."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$paraphrase,
+    "Fry counts fell sharply in every surveyed reach [@smith2020SalmonHabitat].")
+  expect_equal(res$line_num, 3L)
+})

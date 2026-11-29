@@ -86,10 +86,15 @@ crd_aud_write <- function(
     )
   })
 
-  dplyr::bind_rows(all_rows) |>
-    dplyr::arrange(.data$chapter_order, .data$line_num) |>
-    dplyr::distinct(.data$section, .data$citation_key, .data$paraphrase,
-                    .keep_all = TRUE) |>
+  rows <- dplyr::arrange(dplyr::bind_rows(all_rows),
+                         .data$chapter_order, .data$line_num)
+  # One row per (section, citation_key, paraphrase). A sentence repeated in
+  # two paragraphs of a section keeps the old paraphrases of both.
+  k <- paste(rows$section, rows$citation_key, rows$paraphrase, sep = "\r")
+  rows$legacy_paraphrase <- lapply(k, function(x) {
+    unique(unlist(rows$legacy_paraphrase[k == x]))
+  })
+  rows[!duplicated(k), , drop = FALSE] |>
     dplyr::select("section", "citation_key", "paraphrase",
                   .legacy = "legacy_paraphrase") |>
     dplyr::mutate(
@@ -117,14 +122,22 @@ crd_aud_write <- function(
 #' keeps it. An audit written before `claim_group` existed is numbered in
 #' document order.
 #'
+#' An audit written by cred before 0.11.0 from hard-wrapped Rmd holds a row
+#' for each line a key sat on, where the paragraph now gives one row. Each of
+#' those lines is matched to its old row as the line-based update matched it
+#' (exactly, else by `min_similarity`). The joined row takes a human verdict
+#' only when every line's row holds the same one, and is otherwise left
+#' unreviewed with a warning; notes are kept, and a machine verdict, matched
+#' against a fragment, is cleared for [crd_aud_verify_all()] to redo.
+#'
 #' @param out_file `character(1)` path to the existing audit CSV.
 #' @param rmd_dir `character(1)` directory containing Rmd files.
 #'   Default `"."`.
 #' @param min_similarity `numeric(1)` minimum token-overlap score (0–1) for
 #'   fuzzy matching when a paraphrase changes between updates. Rows that fail
 #'   the exact join are matched to existing rows with the same
-#'   `(section, citation_key)` by token similarity. Only rows that failed every
-#'   exact join take part, and each existing row is used once. Set to `1` to
+#'   `(section, citation_key)` by token similarity. Only rows no other match
+#'   claimed take part, and each existing row is used once. Set to `1` to
 #'   disable fuzzy matching. Default `0.4`.
 #' @inheritParams crd_aud_write
 #' @return Invisibly returns the updated [tibble][tibble::tibble].
@@ -186,23 +199,45 @@ crd_aud_upd <- function(
 
   # --- Rows written before paragraphs were joined ---
   # An audit written from hard-wrapped Rmd by cred before 0.11.0 holds the
-  # paraphrase taken from the one line a key sat on. Match it exactly, and
+  # paraphrase taken from each line a key sat on. Match those rows, and
   # carry what a person decided (a human verdict with its quote and location,
   # notes, claim_type) but not a machine verdict: that was matched against a
   # fragment, so the row is left for crd_aud_verify_all() to match again.
   n_migrated <- 0L
   conflicts  <- character()
+  has_manual <- !is.na(existing$verified) | !is.na(existing$quote) |
+    !is.na(existing$notes)
   for (i in which(is.na(merged$.row))) {
-    hit <- which(same_claim(i) & !is.na(existing$paraphrase) &
-                   existing$paraphrase %in% merged$.legacy[[i]])
-    if (length(hit) == 0L) next
+    legacy <- merged$.legacy[[i]]
+    # A one-line paragraph's old paraphrase is the paraphrase: nothing joined
+    if (identical(legacy, merged$paraphrase[i])) next
+    # Map each line the key sits on to its old row as the line-based update
+    # did: an exact match, else the fuzzy rule below, each old row once. A
+    # line edited since the audit was written still finds its old row.
+    found <- integer()
+    for (l in legacy) {
+      pool <- same_claim(i) & !existing$.row %in% found
+      hit <- which(pool & !is.na(existing$paraphrase) & existing$paraphrase == l)
+      tokens <- .paraphrase_tokens(l)
+      if (length(hit) == 0L && min_similarity < 1 && length(tokens) > 0L) {
+        cand <- which(pool & has_manual)
+        sc <- vapply(existing$paraphrase[cand], function(p) {
+          if (is.na(p)) 0 else .token_score(p, tokens)
+        }, numeric(1L))
+        if (length(sc) > 0L && max(sc) >= min_similarity) hit <- cand[which.max(sc)]
+      }
+      if (length(hit) > 0L) found <- c(found, existing$.row[hit[1L]])
+    }
+    if (length(found) == 0L) next
     # A key cited on two lines of one paragraph had a row per line; they all
     # become this row, and every column takes all of them into account. A
-    # verdict is carried only when every one of them holds the same human
-    # verdict: one unreviewed line means the joined claim was not reviewed.
-    e <- existing[hit, , drop = FALSE]
+    # verdict is carried only when every line found its old row and all of
+    # them hold the same human verdict: one unreviewed or unfound line means
+    # the joined claim was not reviewed.
+    e <- existing[match(found, existing$.row), , drop = FALSE]
     human <- !is.na(e$verified) & e$verified %in% human_reviewed
-    if (all(human) && length(unique(e$verified)) == 1L) {
+    if (length(found) == length(legacy) && all(human) &&
+          length(unique(e$verified)) == 1L) {
       merged$verified[i] <- e$verified[1L]
       merged$quote[i] <- .join_distinct(e$quote, " | ")
       merged$page_or_section[i] <- .join_distinct(e$page_or_section, "; ")
