@@ -67,8 +67,10 @@ whose URL is the item's own, then one with any URL, then one with none),
 then the oldest. If that file is not on disk the next one is taken. A
 message names the file taken and the ones left out.
 
-The database is opened read-only and `immutable`, so a running Zotero is
-never locked.
+The database is opened read-only, so a running Zotero is never locked.
+Commits a sync made that Zotero has not yet written into the database
+file are read too; see
+[`crd_zot_snapshot()`](https://newgraphenvironment.github.io/cred/reference/crd_zot_snapshot.md).
 
 ## Examples
 

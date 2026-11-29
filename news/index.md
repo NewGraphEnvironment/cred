@@ -1,5 +1,20 @@
 # Changelog
 
+## cred (development version)
+
+- **Zotero reads see commits still in Zotero’s write-ahead log**
+  ([\#45](https://github.com/NewGraphEnvironment/cred/issues/45)).
+  Zotero 10 keeps `zotero.sqlite` in WAL mode, and cred’s immutable read
+  of the main file missed every commit Zotero had not yet checkpointed,
+  such as the items and attachments a sync had just brought in, so a
+  store built soon after a sync could quietly hold an older library.
+  When a log with commits in it sits beside the database, every cred
+  read now takes a consistent copy of the database and its log, folded
+  into one file, and reads that. The copy is kept only if neither file
+  changed while it was taken, and is retried a few times. The new
+  [`crd_zot_snapshot()`](https://newgraphenvironment.github.io/cred/reference/crd_zot_snapshot.html)
+  takes the same copy for code of your own that reads Zotero.
+
 ## cred 0.11.0
 
 - **[`crd_cit_ext_rmd()`](https://newgraphenvironment.github.io/cred/reference/crd_cit_ext_rmd.md)

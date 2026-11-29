@@ -100,8 +100,9 @@ opens: a PDF before a Word document, then by URL (the attachment whose URL
 is the item's own, then one with any URL, then one with none), then the
 oldest. If that file is not on disk the next one is taken. A message names
 the file taken and the ones left out.</p>
-<p>The database is opened read-only and <code>immutable</code>, so a running Zotero is
-never locked.</p>
+<p>The database is opened read-only, so a running Zotero is never locked.
+Commits a sync made that Zotero has not yet written into the database file
+are read too; see <code><a href="crd_zot_snapshot.html">crd_zot_snapshot()</a></code>.</p>
     </div>
 
     <div class="section level2">

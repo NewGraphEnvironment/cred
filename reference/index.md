@@ -54,5 +54,7 @@
   : Bring an existing evidence store up to date with Zotero
 - [`crd_zot_abstract_lookup()`](https://newgraphenvironment.github.io/cred/reference/crd_zot_abstract_lookup.md)
   : Retrieve Zotero abstracts for a vector of citation keys
+- [`crd_zot_snapshot()`](https://newgraphenvironment.github.io/cred/reference/crd_zot_snapshot.md)
+  : Take a consistent copy of a live Zotero database
 - [`crd_zot_src_lookup()`](https://newgraphenvironment.github.io/cred/reference/crd_zot_src_lookup.md)
   : Resolve citation keys to source file paths via Zotero SQLite

@@ -111,8 +111,11 @@ audit trail.
 ## Zotero integration
 
 `cred` queries the local Zotero SQLite database directly — no Zotero API
-key needed, no network call. It uses an immutable read-only URI so the
-query never blocks a running Zotero process.
+key needed, no network call. It opens the database read-only, so the
+query never blocks a running Zotero process, and reads the commits
+Zotero 10 keeps in its write-ahead log until it checkpoints them, such
+as a sync’s new items
+([`crd_zot_snapshot()`](https://newgraphenvironment.github.io/cred/reference/crd_zot_snapshot.md)).
 
 Attachments must be stored locally (not just cloud-linked). If a
 citation key has no attachment, the row gets `verified = NA`.
