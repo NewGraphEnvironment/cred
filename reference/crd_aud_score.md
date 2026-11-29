@@ -55,12 +55,16 @@ is called automatically with `env`.
 
 - 1:
 
-  `no_match`, or `auto` with numeric claim absent from quote
+  `no_match` whose abstract does not fit or was not checked, or `auto`
+  with numeric claim absent from quote
 
 - 2:
 
-  `NA` (no source), abstract with numeric claim, auto with no quote, or
-  very weak prose overlap
+  `NA` (no source), `no_match` whose abstract fits
+  (`abstract_check = "ok"`, see
+  [`crd_aud_verify_abstract()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_verify_abstract.md)),
+  abstract with numeric claim, auto with no quote, or very weak prose
+  overlap
 
 - 3:
 

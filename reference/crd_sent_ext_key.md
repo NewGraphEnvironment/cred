@@ -1,9 +1,11 @@
 # Extract the sentence(s) containing a specific citation key
 
-Splits a line of Rmd prose into sentence fragments and returns the
-fragment(s) that contain `@key`. Falls back to the full trimmed line
-when the extracted fragment is too short or starts mid-sentence
-(lowercase first character).
+Splits a paragraph of Rmd prose (or a single line) into sentence
+fragments and returns the fragment(s) that contain `@key`. Falls back to
+the full trimmed input when the extracted fragment is too short or
+starts mid-sentence (lowercase first character).
+[`crd_cit_ext_rmd()`](https://newgraphenvironment.github.io/cred/reference/crd_cit_ext_rmd.md)
+passes whole paragraphs, with hard-wrapped lines already joined.
 
 ## Usage
 
@@ -15,7 +17,7 @@ crd_sent_ext_key(line, key, min_chars = 40L)
 
 - line:
 
-  `character(1)` a single line of Rmd prose.
+  `character(1)` a paragraph or line of Rmd prose.
 
 - key:
 
@@ -24,14 +26,17 @@ crd_sent_ext_key(line, key, min_chars = 40L)
 - min_chars:
 
   `integer(1)` minimum fragment length before falling back to the full
-  line. Default `40L`.
+  input. Default `40L`.
 
 ## Value
 
-`character(1)` trimmed sentence fragment, or full line when the fragment
-is uninformative.
+`character(1)` trimmed sentence fragment, or the full input when the
+fragment is uninformative.
 
 ## Details
+
+The split consumes the period between two sentences, so a sentence
+followed by another is returned without its closing period.
 
 **Split rules** (applied outside `[...]` citation bracket groups):
 

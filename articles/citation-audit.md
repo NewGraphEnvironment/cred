@@ -22,7 +22,7 @@ call.
 | 1 | [`crd_aud_write()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_write.md) | Scan Rmd files, extract citations with paraphrase context, write CSV |
 | 2 | [`crd_aud_eval_inline()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_eval_inline.md) | Resolve inline R expressions so matching has real numbers |
 | 3 | [`crd_aud_verify_all()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_verify_all.md) | Look up Zotero attachments, search each source, fill `quote` and `verified` |
-| 4 | [`crd_aud_verify_abstract()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_verify_abstract.md) | For remaining NA rows, score against Zotero abstract text |
+| 4 | [`crd_aud_verify_abstract()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_verify_abstract.md) | For remaining NA rows, score against Zotero abstract text; check `no_match` rows against it too |
 | 5 | [`crd_aud_score()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_score.md) | Add `review_score` (1–6) and `review_flag` |
 | 6 | [`crd_aud_review()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_review.md) | Launch interactive Shiny app for human review |
 
@@ -41,7 +41,8 @@ extracted 9 citation rows from 2 chapters.
 [`crd_aud_verify_all()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_verify_all.md)
 searched each source document for the best-matching passage.
 [`crd_aud_verify_abstract()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_verify_abstract.md)
-handled the row with no file.
+handled the row with no file, and checked the `no_match` row against its
+source’s abstract.
 [`crd_aud_score()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_score.md)
 assigned review priority.
 
@@ -52,7 +53,10 @@ assigned review priority.
 - **`no_match`** (green) — the Pacific Salmon Treaty row cites
   `smith2020SalmonHabitat`, a freshwater habitat paper with nothing
   about harvest allocation. This is the core failure mode `cred`
-  surfaces: real key, plausible prose, wrong source.
+  surfaces: real key, plausible prose, wrong source. Its
+  `abstract_check` is `fail`: the abstract does not fit the claim
+  either. A `no_match` row whose abstract does fit scores 2, not 1,
+  because the source at least covers the topic.
 - **`abstract_match`** (blue) — `doe2021NoFile` has no PDF, but the
   Zotero abstract confirms the citation is in the right domain. Not as
   strong as `auto`.
@@ -121,6 +125,14 @@ candidates** to expand alternative passages with their scores. Set
 `verified` to `yes`, `no`, `corrected`, or `context`, add notes, click
 **Update row**, then **Save to CSV**.
 
+A sentence citing several sources is one claim: its rows share a
+`claim_group`, sit together in the table, and the detail panel lists
+every source the claim cites with its verdict and quote. If another
+session rewrites the CSV while the app is open (a
+[`crd_aud_verify_all()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_verify_all.md)
+run, say), the top bar says so; **Reload CSV** reads it again, and
+**Save to CSV** asks before overwriting it.
+
 ------------------------------------------------------------------------
 
 ## The verified values
@@ -184,7 +196,7 @@ crd_aud_eval_inline(audit_file)
 # Step 3 -- Auto-fill quotes from Zotero source files
 crd_aud_verify_all(audit_file)
 
-# Step 4 -- Abstract fallback for NA rows
+# Step 4 -- Abstract fallback for NA rows, abstract check for no_match rows
 crd_aud_verify_abstract(audit_file)
 
 # Step 5 -- Score for review priority
@@ -221,14 +233,28 @@ or `qa: review 12 auto rows, 3 corrected`.
 
 When you reword a sentence in the Rmd, the paraphrase text changes.
 [`crd_aud_upd()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_upd.md)
-handles this in two passes:
+handles this in three passes:
 
 1.  **Exact join** on `(section, citation_key, paraphrase)` – unchanged
     rows carry forward all manual columns
-2.  **Fuzzy fallback** – unmatched rows are compared by token similarity
-    to existing rows with the same `(section, citation_key)`. If overlap
-    \>= 0.4, manual columns (verified, quote, notes, scores) carry
-    forward to the new text
+2.  **Hard-wrapped lines** – cred reads a paragraph’s lines as one
+    before splitting sentences, so an Rmd wrapped at a fixed width gives
+    whole sentences. An audit written by an earlier cred holds a row for
+    each line a key sat on; on its first update each line is matched to
+    the old row holding exactly its text, a human verdict carries
+    forward only when every line matched and agrees (otherwise the row
+    is left for review, with a warning naming the reviews it could not
+    carry), notes carry forward, and a machine verdict is cleared so
+    [`crd_aud_verify_all()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_verify_all.md)
+    matches the whole sentence
+3.  **Fuzzy fallback** – rows still unmatched are compared by token
+    similarity to existing rows with the same `(section, citation_key)`.
+    If overlap \>= 0.4, manual columns (verified, quote, notes) carry
+    forward to the new text. Each existing row is used once
+
+Review scores are not carried: run
+[`crd_aud_score()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_score.md)
+after an update. Each claim keeps its `claim_group` number.
 
 The console reports what happened:
 `94 rows (13 new/unverified, 1 fuzzy-matched)`.

@@ -84,6 +84,13 @@ Default skips references, session-info, and change-log chapters.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>Invisibly returns the written <a href="https://tibble.tidyverse.org/reference/tibble.html" class="external-link">tibble</a>.</p>
     </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>Rows that share one claim, a sentence citing several sources such as
+<code>[@a; @b; @c]</code>, share a <code>claim_group</code>: an integer numbered in document
+order, one per <code>(section, paraphrase)</code>, so the claim can be reviewed once
+against each of its sources. <code><a href="crd_aud_upd.html">crd_aud_upd()</a></code> keeps the numbers stable.</p>
+    </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>

@@ -1,7 +1,11 @@
-# Fill quote and verified for NA rows using Zotero abstract text
+# Evaluate inline R expressions in audit paraphrases
 
-For rows where `verified` is `NA` (no source file attached in Zotero),
-Evaluate inline R expressions in audit paraphrases
+Paraphrases extracted from Rmd source often contain unevaluated inline R
+expressions such as `` `r format(optimum_morice, big.mark = ",")` ``.
+These make paraphrase vs quote comparison difficult in the review app,
+and prevent
+[`crd_aud_score()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_score.md)
+from detecting numeric mismatches.
 
 ## Usage
 
@@ -32,13 +36,6 @@ crd_aud_eval_inline(audit_file, env = parent.frame(), overwrite = FALSE)
 The updated audit data frame, invisibly. Writes to `audit_file`.
 
 ## Details
-
-Paraphrases extracted from Rmd source often contain unevaluated inline R
-expressions such as `` `r format(optimum_morice, big.mark = ",")` ``.
-These make paraphrase vs quote comparison difficult in the review app,
-and prevent
-[`crd_aud_score()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_score.md)
-from detecting numeric mismatches.
 
 `crd_aud_eval_inline()` evaluates each expression in `env` and stores
 the result in a `paraphrase_eval` column. On evaluation failure the

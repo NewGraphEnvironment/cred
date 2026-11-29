@@ -124,7 +124,8 @@ CSV</td>
 <tr class="even">
 <td>4</td>
 <td><code><a href="../reference/crd_aud_verify_abstract.html">crd_aud_verify_abstract()</a></code></td>
-<td>For remaining NA rows, score against Zotero abstract text</td>
+<td>For remaining NA rows, score against Zotero abstract text; check
+<code>no_match</code> rows against it too</td>
 </tr>
 <tr class="odd">
 <td>5</td>
@@ -154,7 +155,8 @@ steps silently, then shows the scored results.</p>
 <p><code><a href="../reference/crd_aud_write.html">crd_aud_write()</a></code> extracted 9 citation rows from 2
 chapters. <code><a href="../reference/crd_aud_verify_all.html">crd_aud_verify_all()</a></code> searched each source
 document for the best-matching passage.
-<code><a href="../reference/crd_aud_verify_abstract.html">crd_aud_verify_abstract()</a></code> handled the row with no file.
+<code><a href="../reference/crd_aud_verify_abstract.html">crd_aud_verify_abstract()</a></code> handled the row with no file, and
+checked the <code>no_match</code> row against its source’s abstract.
 <code><a href="../reference/crd_aud_score.html">crd_aud_score()</a></code> assigned review priority.</p>
 <div class="datatables html-widget html-fill-item" id="htmlwidget-ac96cb3ee4656e2e9ec3" style="width:100%;height:auto;"></div>
 <script type="application/json" data-for="htmlwidget-ac96cb3ee4656e2e9ec3">{"x":{"filter":"none","vertical":false,"caption":"<caption>Scored audit: lower review_score = more suspect. Page through to see all 9 rows.<\/caption>","data":[["smith2020SalmonHabitat","smith2020SalmonHabitat","smith2020SalmonHabitat","smith2020SalmonHabitat","doe2021NoFile","jones2019BeaverEcology","jones2019BeaverEcology","jones2019BeaverEcology","jones2019BeaverEcology"],["Egg-to-fry survival dropped by 62% in reaches where spawning gravel embeddedness was above 25%, driven largely by fine sediment from road crossings [@smith2020SalmonHabitat].","Of 1,200 road-stream crossings assessed in the study area, 38% were identified as full or partial barriers to adult chinook migration [@smith2020SalmonHabitat].","Removing streamside trees raises water temperatures beyond what juvenile chinook can tolerate during summer rearing [@smith2020SalmonHabitat].","The Pacific Salmon Treaty allocates harvest between Canada and the United States based on abundance indicators and conservation thresholds negotiated through the Pacific Salmon Commission [@smith2020SalmonHabitat].","Stream temperature is a primary control on where juvenile salmon can rear during low-flow periods [@doe2021NoFile].","Juvenile salmonid densities were 3.4 times greater in beaver ponds compared to free-flowing reaches based on electrofishing surveys [@jones2019BeaverEcology].","Commercial trapping caused roughly 60% loss of beaver pond habitat from 1850 to 1950 across the study watershed [@jones2019BeaverEcology].","Ponded habitat behind beaver dams buffers water temperatures and shelters juvenile salmonids through winter, increasing overwinter survival [@jones2019BeaverEcology].","Tagged juvenile chinook accessed floodplain side channels at `r n_sites` beaver dam sites, achieving growth rates `r growth_pct`% higher than mainstem fish [@jones2019BeaverEcology]."],["Spawning substrate embeddedness is the dominant predictor of egg−to−fry survival\nfor chinook salmon in interior BC streams. Field surveys at 47 index sites found\nthat reaches where","Fish passage assessments at 1,200 road−stream crossings found that 38 percent\nwere rated as full or partial barriers to adult chinook migration. Culverts with\noutlet drops exceedin","Riparian canopy removal raises maximum summer stream temperatures by 3 to 7\ndegrees Celsius in small to medium channels. In reaches where streamside conifers\nwere harvested within ","","Stream temperature governs the spatial distribution of salmonid populations across Pacific Northwest watersheds. During summer low flows, elevated temperatures limits accessible re","Beaver dams significantly increase overwinter survival of juvenile salmonids by creating ponded habitat with stable thermal regimes and reduced flow velocities. Electrofishing surv","Archival trapping records and aerial photograph analysis indicate that beaver pond habitat extent declined by approximately 60 percent between 1850 and 1950 across the study waters","Beaver dams significantly increase overwinter survival of juvenile salmonids by creating ponded habitat with stable thermal regimes and reduced flow velocities. Electrofishing surv","Floodplain connectivity is restored in years when peak flows exceed bankfull discharge. Juvenile chinook tagged in the main channel were detected in floodplain side channels during"],[5,5,5,1,3,5,5,5,5],["<span style='background:#FFF2CC;padding:2px 5px;border-radius:3px;font-size:10px'>auto<\/span>","<span style='background:#FFF2CC;padding:2px 5px;border-radius:3px;font-size:10px'>auto<\/span>","<span style='background:#FFF2CC;padding:2px 5px;border-radius:3px;font-size:10px'>auto<\/span>","<span style='background:#E2EFDA;padding:2px 5px;border-radius:3px;font-size:10px'>no_match<\/span>","<span style='background:#D0E4F7;padding:2px 5px;border-radius:3px;font-size:10px'>abstract_match<\/span>","<span style='background:#FFF2CC;padding:2px 5px;border-radius:3px;font-size:10px'>auto<\/span>","<span style='background:#FFF2CC;padding:2px 5px;border-radius:3px;font-size:10px'>auto<\/span>","<span style='background:#FFF2CC;padding:2px 5px;border-radius:3px;font-size:10px'>auto<\/span>","<span style='background:#FFF2CC;padding:2px 5px;border-radius:3px;font-size:10px'>auto<\/span>"]],"container":"<table class=\"display\">\n  <thead>\n    <tr>\n      <th>key<\/th>\n      <th>paraphrase<\/th>\n      <th>quote<\/th>\n      <th>score<\/th>\n      <th>verified<\/th>\n    <\/tr>\n  <\/thead>\n<\/table>","options":{"pageLength":5,"scrollX":true,"dom":"tp","order":[[3,"asc"]],"initComplete":"function(settings, json) {\n$(this.api().table().node()).css('font-size', '11px');\n}","columnDefs":[{"width":"110px","targets":0},{"width":"240px","targets":1},{"width":"240px","targets":2},{"width":"40px","targets":3},{"width":"90px","targets":4},{"className":"dt-right","targets":3},{"name":"key","targets":0},{"name":"paraphrase","targets":1},{"name":"quote","targets":2},{"name":"score","targets":3},{"name":"verified","targets":4}],"autoWidth":false,"orderClasses":false,"lengthMenu":[5,10,25,50,100]}},"evals":["options.initComplete"],"jsHooks":[]}</script><p><strong>Reading the results:</strong></p>
@@ -168,7 +170,10 @@ differs but the facts match.</li>
 Treaty row cites <code>smith2020SalmonHabitat</code>, a freshwater
 habitat paper with nothing about harvest allocation. This is the core
 failure mode <code>cred</code> surfaces: real key, plausible prose,
-wrong source.</li>
+wrong source. Its <code>abstract_check</code> is <code>fail</code>: the
+abstract does not fit the claim either. A <code>no_match</code> row
+whose abstract does fit scores 2, not 1, because the source at least
+covers the topic.</li>
 <li>
 <strong><code>abstract_match</code></strong> (blue) —
 <code>doe2021NoFile</code> has no PDF, but the Zotero abstract confirms
@@ -225,6 +230,13 @@ their scores. Set <code>verified</code> to <code>yes</code>,
 <code>no</code>, <code>corrected</code>, or <code>context</code>, add
 notes, click <strong>Update row</strong>, then <strong>Save to
 CSV</strong>.</p>
+<p>A sentence citing several sources is one claim: its rows share a
+<code>claim_group</code>, sit together in the table, and the detail
+panel lists every source the claim cites with its verdict and quote. If
+another session rewrites the CSV while the app is open (a
+<code><a href="../reference/crd_aud_verify_all.html">crd_aud_verify_all()</a></code> run, say), the top bar says so;
+<strong>Reload CSV</strong> reads it again, and <strong>Save to
+CSV</strong> asks before overwriting it.</p>
 <hr>
 </div>
 </div>
@@ -334,7 +346,7 @@ automatically:</p>
 <span><span class="co"># Step 3 -- Auto-fill quotes from Zotero source files</span></span>
 <span><span class="fu"><a href="../reference/crd_aud_verify_all.html">crd_aud_verify_all</a></span><span class="op">(</span><span class="va">audit_file</span><span class="op">)</span></span>
 <span></span>
-<span><span class="co"># Step 4 -- Abstract fallback for NA rows</span></span>
+<span><span class="co"># Step 4 -- Abstract fallback for NA rows, abstract check for no_match rows</span></span>
 <span><span class="fu"><a href="../reference/crd_aud_verify_abstract.html">crd_aud_verify_abstract</a></span><span class="op">(</span><span class="va">audit_file</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># Step 5 -- Score for review priority</span></span>
@@ -391,19 +403,31 @@ text:</p>
 <h3 id="how-crd_aud_upd-preserves-your-work">How <code>crd_aud_upd()</code> preserves your work<a class="anchor" aria-label="anchor" href="#how-crd_aud_upd-preserves-your-work"></a>
 </h3>
 <p>When you reword a sentence in the Rmd, the paraphrase text changes.
-<code><a href="../reference/crd_aud_upd.html">crd_aud_upd()</a></code> handles this in two passes:</p>
+<code><a href="../reference/crd_aud_upd.html">crd_aud_upd()</a></code> handles this in three passes:</p>
 <ol style="list-style-type: decimal">
 <li>
 <strong>Exact join</strong> on
 <code>(section, citation_key, paraphrase)</code> – unchanged rows carry
 forward all manual columns</li>
 <li>
-<strong>Fuzzy fallback</strong> – unmatched rows are compared by
-token similarity to existing rows with the same
+<strong>Hard-wrapped lines</strong> – cred reads a paragraph’s lines
+as one before splitting sentences, so an Rmd wrapped at a fixed width
+gives whole sentences. An audit written by an earlier cred holds a row
+for each line a key sat on; on its first update each line is matched to
+the old row holding exactly its text, a human verdict carries forward
+only when every line matched and agrees (otherwise the row is left for
+review, with a warning naming the reviews it could not carry), notes
+carry forward, and a machine verdict is cleared so
+<code><a href="../reference/crd_aud_verify_all.html">crd_aud_verify_all()</a></code> matches the whole sentence</li>
+<li>
+<strong>Fuzzy fallback</strong> – rows still unmatched are compared
+by token similarity to existing rows with the same
 <code>(section, citation_key)</code>. If overlap &gt;= 0.4, manual
-columns (verified, quote, notes, scores) carry forward to the new
-text</li>
+columns (verified, quote, notes) carry forward to the new text. Each
+existing row is used once</li>
 </ol>
+<p>Review scores are not carried: run <code><a href="../reference/crd_aud_score.html">crd_aud_score()</a></code> after
+an update. Each claim keeps its <code>claim_group</code> number.</p>
 <p>The console reports what happened:
 <code>94 rows (13 new/unverified, 1 fuzzy-matched)</code>.</p>
 </div>

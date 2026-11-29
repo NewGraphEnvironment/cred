@@ -41,6 +41,15 @@ crd_aud_write(
 Invisibly returns the written
 [tibble](https://tibble.tidyverse.org/reference/tibble.html).
 
+## Details
+
+Rows that share one claim, a sentence citing several sources such as
+`[@a; @b; @c]`, share a `claim_group`: an integer numbered in document
+order, one per `(section, paraphrase)`, so the claim can be reviewed
+once against each of its sources.
+[`crd_aud_upd()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_upd.md)
+keeps the numbers stable.
+
 ## Examples
 
 ``` r

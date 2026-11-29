@@ -95,11 +95,13 @@ expressions, <code><a href="crd_aud_eval_inline.html">crd_aud_eval_inline()</a><
 
 
 <dl><dt>1</dt>
-<dd><p><code>no_match</code>, or <code>auto</code> with numeric claim absent from quote</p></dd>
+<dd><p><code>no_match</code> whose abstract does not fit or was not checked, or
+<code>auto</code> with numeric claim absent from quote</p></dd>
 
 <dt>2</dt>
-<dd><p><code>NA</code> (no source), abstract with numeric claim, auto with no
-quote, or very weak prose overlap</p></dd>
+<dd><p><code>NA</code> (no source), <code>no_match</code> whose abstract fits
+(<code>abstract_check = "ok"</code>, see <code><a href="crd_aud_verify_abstract.html">crd_aud_verify_abstract()</a></code>), abstract
+with numeric claim, auto with no quote, or very weak prose overlap</p></dd>
 
 <dt>3</dt>
 <dd><p><code>abstract_match</code> qualitative, weak prose overlap, or no tokens</p></dd>

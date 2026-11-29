@@ -76,12 +76,20 @@ Default <code>TRUE</code>.</p></dd>
     <h2 id="workflow">Workflow<a class="anchor" aria-label="anchor" href="#workflow"></a></h2>
 
 
-<ol><li><p>Filter to <code>"auto"</code> rows (default on open).</p></li>
+<ol><li><p>Filter to <code>"auto"</code> rows (default on open). Rows that share one claim
+(<code>claim_group</code>, see <code><a href="crd_aud_write.html">crd_aud_write()</a></code>) sit together, in document order,
+and the detail panel lists every source the claim cites, with its
+verdict and quote, whatever the filter hides.</p></li>
 <li><p>Click a row — full paraphrase and quote appear below.</p></li>
 <li><p>Read both, set <code>verified</code> to <code>yes</code> / <code>no</code> / <code>corrected</code> / <code>context</code>.</p></li>
 <li><p>Add a <code>notes</code> entry if the claim needs correction or explanation.</p></li>
 <li><p>Click <strong>Update row</strong> to apply, then <strong>Save to CSV</strong> when done.</p></li>
-</ol></div>
+</ol><p>The app notices when another session rewrites the CSV (for example
+<code><a href="crd_aud_verify_all.html">crd_aud_verify_all()</a></code> or <code><a href="crd_aud_score.html">crd_aud_score()</a></code> run in a terminal) and says so
+in the top bar. <strong>Reload CSV</strong> reads it again, asking first if you have
+unsaved edits, and <strong>Save to CSV</strong> asks before overwriting a file that
+changed since it was loaded.</p>
+    </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
