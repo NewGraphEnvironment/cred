@@ -182,6 +182,10 @@ crd_aud_upd <- function(
   manual_cols <- c("quote", "claim_type", "page_or_section", "verified", "notes",
                    "candidate_quotes", "abstract_check")
   human_reviewed <- c("yes", "no", "corrected", "context")
+  # A column deleted by hand reads as empty, not as missing
+  for (col in manual_cols) {
+    if (!col %in% names(existing)) existing[[col]] <- rep(NA_character_, nrow(existing))
+  }
 
   fresh <- .aud_scan(rmd_dir, pattern, exclude)
   if (is.null(fresh)) stop("No Rmd files matched in ", rmd_dir, call. = FALSE)

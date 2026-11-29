@@ -1368,3 +1368,22 @@ test_that("a contested old row's notes are named even without a human verdict", 
   expect_warning(suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
                  "more than one.*smithKey2020 \\(notes\\)")
 })
+
+# --- code-check round 12 -----------------------------------------------------
+
+test_that("an audit whose notes column was deleted still names reviews not carried", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  y <- "Beaver dams raise water tables in small valleys [@smithKey2020]."
+  x <- "Beaver dams slow floods in small valleys each spring [@smithKey2020]."
+  new_audit(rmd_dir, out, c(y, "", x), list("Beaver dams slow" = "yes"))
+  d <- readr::read_csv(out, show_col_types = FALSE)
+  d$notes <- NULL
+  readr::write_csv(d, out, na = "")
+
+  write_intro(rmd_dir, "Beaver dams raise water tables in small valleys and slow floods [@smithKey2020].")
+  expect_warning(suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
+                 "not carried.*smithKey2020 \\(yes\\)")
+})
