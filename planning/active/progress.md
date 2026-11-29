@@ -5,7 +5,17 @@
 - Plan-mode exploration — phases approved by user
 - Created branch `67-backlog-move-5-sentence-rows-and-grouped` off origin/main
 - Scaffolded PWF baseline from issue #67 with approved phases
-- Next: parked 2026-11-29; paste the block under ### Resume into a fresh session
+- Next: parked 2026-11-29; paste the block under ## Phase 1, 2026-11-29
+- Resumed in the worktree holding the branch; nothing moved on main since the park, no
+  answered or open decisions in the issue or the plan. Member check: `FREE #65`.
+- Completed: `.sent_frags()`, `.sent_cites()`, `.sent_informative()` lifted out of
+  `crd_sent_ext_key()` (its tests unedited); `.cit_ext_rmd()` writes one row per (sentence,
+  key) with `wider_paraphrase`, `legacy_paraphrase`, `fell_back`, `n_cite`; `.aud_scan()`
+  carries them, `crd_aud_write()` drops them; `setup_two_line_upd()` re-fixtured; roxygen.
+- Commits: this phase's commit
+- Next: Phase 2, the split step in `crd_aud_upd()`
+
+### Resume into a fresh session
 
 ### Resume
 

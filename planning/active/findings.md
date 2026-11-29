@@ -102,6 +102,22 @@ before 0.11.0 from one-line paragraphs, their old row is at once the line's text
 paragraph's text. If the line upgrade saw those rows, the first sentence would take the old row
 whole, a `no` included, and the second would be reported as a conflict.
 
+## Phase 1, 2026-11-29
+
+- The plan gave the `.sent_frags()` fixture's starts as 1, 36 and 69. For
+  `X Dams hold water [@k]. Dams hold water [@k]. Third sentence here.` they are 1, 25 and 47
+  (measured with `regexpr()`); a search from the start of the string finds the second fragment
+  at 3, so the fixture still separates a forward search from one that is not. The test asserts
+  1, 25, 47.
+- `setup_two_line_upd()` re-fixtured as one sentence over two lines
+  (`... lower reaches [@k], and fine sediment` / `from roads was the main source [@k].`): all
+  seven of its tests pass with their expectations unchanged. Three of them (the round-3 tests)
+  write the Rmd again with a one-word edit; those rewrites took the new fixture's lines with the
+  same edit, which is fixture, not expectation.
+- After Phase 1, `devtools::test()` reads `[ FAIL 0 | SKIP 2 | PASS 1415 ]` (1370 before).
+  No existing test outside the replaced `test-rmd.R` expectation and the re-fixtured helper
+  needed a change, as the review's prototype found.
+
 ## Errors Encountered
 
 | Error | Resolution |

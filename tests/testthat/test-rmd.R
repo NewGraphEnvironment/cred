@@ -175,6 +175,18 @@ test_that("hard-wrapped and one-line-per-paragraph chapters give the same audit"
           "[@jones2019BeaverEcology]."), "",
     "- A list item that wraps onto a second line [@doe2021NoFile]"
   )
+  # The bracket lists the twice-cited key first, so a loop over keys and then
+  # sentences would order the two layouts differently
+  wrapped <- c(wrapped, "",
+    "Riparian cover shades the channel and lowers peak summer",
+    "temperatures [@jones2019BeaverEcology; @smith2020SalmonHabitat]. Ponds",
+    "also store sediment that would otherwise reach spawning",
+    "beds [@jones2019BeaverEcology].")
+  flat <- c(flat, "",
+    paste("Riparian cover shades the channel and lowers peak summer",
+          "temperatures [@jones2019BeaverEcology; @smith2020SalmonHabitat]. Ponds",
+          "also store sediment that would otherwise reach spawning",
+          "beds [@jones2019BeaverEcology]."))
   dir_w <- tempfile("w_")
   dir_f <- tempfile("f_")
   dir.create(dir_w)
@@ -187,7 +199,7 @@ test_that("hard-wrapped and one-line-per-paragraph chapters give the same audit"
   expect_equal(w, f)
 })
 
-test_that("a key cited in two sentences of one paragraph gets both, at its first line", {
+test_that("a key cited in two sentences of one paragraph gets a row for each, at its own line", {
   tmp <- write_tmp_rmd(c(
     "Beaver dams raise water tables in small valleys [@jones2019BeaverEcology].",
     "Sediment settles behind them over several",
@@ -195,9 +207,135 @@ test_that("a key cited in two sentences of one paragraph gets both, at its first
   ))
   on.exit(unlink(tmp))
   res <- crd_cit_ext_rmd(tmp)
-  expect_equal(nrow(res), 1L)
-  expect_equal(res$line_num, 1L)
-  expect_match(res$paraphrase, "^Beaver dams raise .* Sediment settles behind them over several seasons")
+  expect_equal(nrow(res), 2L)
+  expect_equal(res$line_num, c(1L, 3L))
+  expect_equal(res$paraphrase, c(
+    "Beaver dams raise water tables in small valleys [@jones2019BeaverEcology]",
+    "Sediment settles behind them over several seasons [@jones2019BeaverEcology]."
+  ))
+})
+
+# --- one row per sentence and key (#65) --------------------------------------
+
+test_that("rows come in sentence order, then by each key's place in the sentence", {
+  tmp <- write_tmp_rmd(paste(
+    "Beaver dams raise water tables in small valleys [@aaaa2019Key; @bbbb2020Key].",
+    "Sediment settles behind them over several seasons [@aaaa2019Key]."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$citation_key, c("aaaa2019Key", "bbbb2020Key", "aaaa2019Key"))
+  expect_equal(res$paraphrase[1], res$paraphrase[2])
+  expect_match(res$paraphrase[3], "^Sediment settles")
+})
+
+test_that("two narrative sentences citing one key give two rows", {
+  tmp <- write_tmp_rmd(paste(
+    "@smith2020Xxxx documented that beaver dams reduce summer stream temperatures.",
+    "@smith2020Xxxx also found that sediment settles behind the dams."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(nrow(res), 2L)
+  expect_match(res$paraphrase[1], "documented")
+  expect_no_match(res$paraphrase[1], "also found")
+  expect_match(res$paraphrase[2], "also found")
+})
+
+test_that("a sentence too short or starting lower-case gives its paragraph, one row per key", {
+  para <- paste(
+    "Beaver dams raise water tables in small valleys over many years.",
+    "See [@aaaa2019Key; @bbbb2020Key]. Also [@aaaa2019Key]."
+  )
+  tmp <- write_tmp_rmd(para)
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  # Both short sentences of aaaa2019Key fall back to the paragraph: one row
+  expect_equal(res$citation_key, c("aaaa2019Key", "bbbb2020Key"))
+  expect_equal(res$paraphrase, rep(para, 2L))
+  hidden <- .cit_ext_rmd(tmp)
+  expect_equal(hidden$fell_back, c(TRUE, TRUE))
+  expect_equal(hidden$n_cite, c(1L, 1L))
+
+  lower <- "Rearing success was low; stream temperatures exceeded tolerance [@aaaa2019Key]."
+  tmp2 <- write_tmp_rmd(lower)
+  on.exit(unlink(tmp2), add = TRUE)
+  expect_equal(crd_cit_ext_rmd(tmp2)$paraphrase, lower)
+})
+
+test_that("a key read inside a longer one keeps its own sentence, and its old joined text", {
+  para <- paste(
+    "Spawner counts declined by half across the lower basin [@smith2020].",
+    "Supplementary tables give the counts for each reach [@smith2020-suppl]."
+  )
+  tmp <- write_tmp_rmd(para)
+  on.exit(unlink(tmp))
+  res <- .cit_ext_rmd(tmp)
+  s <- res[res$citation_key == "smith2020", ]
+  expect_equal(nrow(s), 1L)
+  expect_equal(s$paraphrase, "Spawner counts declined by half across the lower basin [@smith2020]")
+  # What cred wrote before #65: crd_sent_ext_key() reads both sentences as citing it
+  expect_equal(s$wider_paraphrase[[1]], crd_sent_ext_key(para, "smith2020"))
+  expect_match(s$wider_paraphrase[[1]], "Supplementary")
+})
+
+test_that("a key cited in one sentence keeps the paraphrase crd_sent_ext_key() gives", {
+  chapter <- c(
+    "# Habitat Quality {#habitat}", "",
+    "Egg-to-fry survival dropped by 62% in reaches where spawning gravel embeddedness was above 25%, driven largely by fine sediment from road crossings [@smith2020SalmonHabitat].",
+    "",
+    "Of 1,200 road-stream crossings assessed in the study area, 38% were identified as full or partial barriers to adult chinook migration [@smith2020SalmonHabitat].",
+    "",
+    "Stream temperature is a primary control on where juvenile salmon can rear during low-flow periods [@doe2021NoFile].",
+    "",
+    "Juvenile salmonid densities were 3.4 times greater in beaver ponds compared to free-flowing reaches based on electrofishing surveys [@jones2019BeaverEcology].",
+    "",
+    "Tagged juvenile chinook accessed floodplain side channels at `r n_sites` beaver dam sites, achieving growth rates `r growth_pct`% higher than mainstem fish [@jones2019BeaverEcology].",
+    "",
+    "The one-standard-error rule picks the simplest model within one",
+    "standard error of the best cross-validated models [@hastie2009Elements; @breiman1984Classification].",
+    "It is a convention fixed before the run, not a line below which rules are",
+    "wrong [@efron2016Computer]. Sediment loading increased after the road was built in the",
+    "upper basin. Spawning gravel quality declined in the years that",
+    "followed [@smith2020SalmonHabitat]. See [@efron2016Computer].",
+    "",
+    "- a list item citing one source in the lower reaches [@doe2021NoFile]"
+  )
+  tmp <- write_tmp_rmd(chapter)
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  paras <- .rmd_paragraphs(.yaml_strip(crd_chnk_strip(chapter)))
+  n <- 0L
+  for (p in paras) {
+    for (k in unique(res$citation_key)) {
+      fr <- .sent_frags(p$text)
+      if (sum(.sent_cites(fr$frag, k) > 0L) != 1L) next
+      expected <- crd_sent_ext_key(p$text, k)
+      expect_true(expected %in% res$paraphrase[res$citation_key == k], info = k)
+      n <- n + 1L
+    }
+  }
+  expect_gt(n, 8L)
+})
+
+test_that("the hidden columns stay out of what crd_cit_ext_rmd() and crd_aud_write() return", {
+  tmp <- write_tmp_rmd(c(
+    "Beaver dams raise water tables in small valleys [@jones2019BeaverEcology].",
+    "Sediment settles behind them over several seasons [@jones2019BeaverEcology]."
+  ))
+  on.exit(unlink(tmp))
+  expect_equal(names(crd_cit_ext_rmd(tmp)), c("line_num", "citation_key", "paraphrase"))
+
+  dir <- tempfile("rmd_")
+  dir.create(dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(dir, out), recursive = TRUE), add = TRUE)
+  file.copy(tmp, file.path(dir, "0100-intro.Rmd"))
+  suppressMessages(crd_aud_write(dir, out_file = out))
+  cols <- names(readr::read_csv(out, show_col_types = FALSE))
+  expect_false(any(startsWith(cols, ".")))
+  expect_false(any(cols %in% c("legacy_paraphrase", "wider_paraphrase", "fell_back", "n_cite",
+                               "legacy", "wider")))
 })
 
 test_that("a quoted paragraph is joined without its markers", {

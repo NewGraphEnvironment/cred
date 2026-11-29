@@ -20,7 +20,9 @@
 #'
 #' Scans all chapter Rmd files (those beginning with four digits), extracts
 #' every inline citation with paraphrase context, and writes a CSV with blank
-#' columns for manual verification.
+#' columns for manual verification. Each row is one (sentence, key), as
+#' [crd_cit_ext_rmd()] returns them: a key cited in two sentences of a
+#' paragraph gets two rows.
 #'
 #' Rows that share one claim, a sentence citing several sources such as
 #' `[@a; @b; @c]`, share a `claim_group`: an integer numbered in document
@@ -54,7 +56,7 @@ crd_aud_write <- function(
 
   result <- .aud_scan(rmd_dir, pattern, exclude)
   if (is.null(result)) return(invisible(NULL))
-  result$.legacy <- NULL
+  result <- result[, !names(result) %in% .scan_hidden, drop = FALSE]
 
   result <- .reorder_cols(result)
   readr::write_csv(result, out_file, na = "")
@@ -62,9 +64,13 @@ crd_aud_write <- function(
   invisible(result)
 }
 
-# The rows crd_aud_write() writes, plus `.legacy`: the paraphrase the
-# line-by-line extractor before cred 0.11.0 wrote for each row, which
-# crd_aud_upd() joins on. NULL, with a warning, when no Rmd file matches.
+# The columns .aud_scan() adds for crd_aud_upd(), never written to an audit
+.scan_hidden <- c(".legacy", ".wider", ".fell_back", ".n_cite")
+
+# The rows crd_aud_write() writes, plus the columns crd_aud_upd() needs to
+# recognise what an older cred wrote for each row (.cit_ext_rmd() describes
+# them): `.legacy`, `.wider`, `.fell_back` and `.n_cite`. NULL, with a
+# warning, when no Rmd file matches.
 .aud_scan <- function(rmd_dir, pattern, exclude) {
   rmd_files <- list.files(rmd_dir, pattern = pattern, full.names = TRUE)
   rmd_files <- rmd_files[!grepl(exclude, rmd_files)]
@@ -90,13 +96,10 @@ crd_aud_write <- function(
                          .data$chapter_order, .data$line_num)
   # One row per (section, citation_key, paraphrase). A sentence repeated in
   # two paragraphs of a section keeps the old paraphrases of both.
-  k <- paste(rows$section, rows$citation_key, rows$paraphrase, sep = "\r")
-  rows$legacy_paraphrase <- lapply(k, function(x) {
-    unique(unlist(rows$legacy_paraphrase[k == x]))
-  })
-  rows[!duplicated(k), , drop = FALSE] |>
+  .collapse_claims(rows, c("section", "citation_key", "paraphrase")) |>
     dplyr::select("section", "citation_key", "paraphrase",
-                  .legacy = "legacy_paraphrase") |>
+                  .legacy = "legacy_paraphrase", .wider = "wider_paraphrase",
+                  .fell_back = "fell_back", .n_cite = "n_cite") |>
     dplyr::mutate(
       claim_group     = .claim_group_ids(.data$section, .data$paraphrase),
       quote           = NA_character_,

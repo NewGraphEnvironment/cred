@@ -110,10 +110,10 @@ matcher; the helper `setup_two_line_upd()` is re-fixtured in this phase, so the 
 end with seven red tests; the fragment test can catch a search that is not forward; the scan
 carries the citation count the fuzzy guard needs.
 
-- [ ] Before building: `bash "$T/skills/_shared/members_check.sh" "$(git remote get-url origin)" 67 "$(git branch --show-current)" --batch 11`
+- [x] Before building: `bash "$T/skills/_shared/members_check.sh" "$(git remote get-url origin)" 67 "$(git branch --show-current)" --batch 11`
   (T from `soul_published_tree`, loaded as `/planning-init` step 2 loads it). On a non-zero exit
   or any line but `FREE`, build nothing: write the line under `## Open decisions` and stop.
-- [ ] Tests first, failing:
+- [x] Tests first, failing:
   - `.sent_frags(text)` returns the fragments `crd_sent_ext_key()` splits and where each starts:
     `substring(text, start, start + nchar(frag) - 1) == frag` for every fragment, and each start
     lies past the previous fragment's end. Fixture:
@@ -140,12 +140,12 @@ carries the citation count the fuzzy guard needs.
     wrapped chapter. 0 of 337 such rows changed in the measurement.
   - `crd_cit_ext_rmd()` returns `line_num`, `citation_key`, `paraphrase` only, and the CSV
     `crd_aud_write()` writes has no column starting with a dot or named for a hidden column.
-- [ ] `R/sentence.R`: lift the split out of `crd_sent_ext_key()` unchanged into `.sent_frags()`
+- [x] `R/sentence.R`: lift the split out of `crd_sent_ext_key()` unchanged into `.sent_frags()`
   (the same `strsplit()` call; starts located by a forward fixed search from the previous
   fragment's end), its key matcher into `.sent_cites(frags, key)`, and its fallback test into
   `.sent_informative()`. `crd_sent_ext_key()` calls all three; every existing test in
   `test-sentence.R` passes unedited.
-- [ ] `R/rmd.R`, `.cit_ext_rmd()`: one row per (sentence, key), in sentence order then by the
+- [x] `R/rmd.R`, `.cit_ext_rmd()`: one row per (sentence, key), in sentence order then by the
   key's first position in the sentence. Each citation is assigned to the fragment its position
   falls in. Per row: `paraphrase` (the trimmed sentence, or the paragraph when the sentence is
   not informative), `line_num`, and four hidden columns:
@@ -160,10 +160,10 @@ carries the citation count the fuzzy guard needs.
   - `n_cite`: how many times the sentence itself cites the key, by `.sent_cites()`'s pattern.
   Duplicate (key, paraphrase) rows within a paragraph collapse to the first: the lists united,
   `fell_back` true if any was, `n_cite` the smallest.
-- [ ] `R/audit.R`: `.aud_scan()` carries `.legacy`, `.wider`, `.fell_back` and `.n_cite`,
+- [x] `R/audit.R`: `.aud_scan()` carries `.legacy`, `.wider`, `.fell_back` and `.n_cite`,
   collapsing a sentence repeated in a section by the same rule; `crd_aud_write()` drops all
   four. `claim_group` is computed as now.
-- [ ] `tests/testthat/test-audit.R`: `setup_two_line_upd()` cites one key in two sentences on two
+- [x] `tests/testthat/test-audit.R`: `setup_two_line_upd()` cites one key in two sentences on two
   lines, but its seven tests are about two lines, not two claims, and they are the only tests of
   the agreeing-lines carry, the quote and page joins and the riskiest `claim_type`. Re-fixture
   it as one sentence over two lines (`... lower reaches [@k], and fine sediment` /
@@ -171,7 +171,7 @@ carries the citation count the fuzzy guard needs.
   `findings.md` any of the seven that cannot hold on the new fixture, and why. Under the review's
   prototype these seven were the only failures in `test-audit.R` (50 of 57 passed untouched),
   and no test failed in `test-sentence.R`, `test-matching.R`, `test-review.R` or `test-score.R`.
-- [ ] roxygen for `crd_cit_ext_rmd()` (one row per sentence and key, and the row order),
+- [x] roxygen for `crd_cit_ext_rmd()` (one row per sentence and key, and the row order),
   `crd_sent_ext_key()` (what still uses the joined form) and `crd_aud_write()`;
   `devtools::document()`.
 

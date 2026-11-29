@@ -829,12 +829,14 @@ test_that("crd_aud_verify_abstract(check_no_match = FALSE) copes with an NA row 
   expect_false("abstract_check" %in% names(res))
 })
 
-# Two old rows, one per line a key sat on, become one row for the paragraph
+# Two old rows, one per line a key sat on, become one row for the sentence
+# the two lines hold (one sentence, so the two rows are two lines of one
+# claim, not two claims: #65 gives two sentences a row each)
 setup_two_line_upd <- function(verdicts, notes) {
   rmd_dir <- tempfile("rmd_")
   dir.create(rmd_dir)
   lines <- c(
-    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat], and fine sediment",
     "from roads was the main source [@smith2020SalmonHabitat]."
   )
   writeLines(c("# Intro {#intro}", "", lines), file.path(rmd_dir, "0100-intro.Rmd"))
@@ -923,7 +925,7 @@ test_that("crd_aud_upd weighs an edited line's old review before carrying a verd
   on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
   # Line 2 is edited by one word after the audit was written
   writeLines(c("# Intro {#intro}", "",
-    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat], and fine sediment",
     "from forest roads was the main source [@smith2020SalmonHabitat]."
   ), file.path(env$rmd_dir, "0100-intro.Rmd"))
 
@@ -938,7 +940,7 @@ test_that("crd_aud_upd weighs every line's old review when both lines were edite
   env <- setup_two_line_upd(c("yes", "no"), c(NA, "absent claim wrong"))
   on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
   writeLines(c("# Intro {#intro}", "",
-    "Gravel quality declined in the lowest reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "Gravel quality declined in the lowest reaches [@smith2020SalmonHabitat], and fine sediment",
     "from forest roads was the main source [@smith2020SalmonHabitat]."
   ), file.path(env$rmd_dir, "0100-intro.Rmd"))
 
@@ -952,7 +954,7 @@ test_that("crd_aud_upd leaves a lightly edited wrapped paragraph for review, nam
   env <- setup_two_line_upd(c("yes", "yes"), c("first", "second"))
   on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
   writeLines(c("# Intro {#intro}", "",
-    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat], and fine sediment",
     "from forest roads was the main source [@smith2020SalmonHabitat]."
   ), file.path(env$rmd_dir, "0100-intro.Rmd"))
 

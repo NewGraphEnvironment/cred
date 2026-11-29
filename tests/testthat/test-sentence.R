@@ -66,3 +66,38 @@ test_that("crd_sent_ext_key isolates a sentence inside a joined paragraph", {
   # The split consumes the period between sentences, as it always has: stored
   # paraphrases depend on it, so a mid-paragraph sentence carries none.
 })
+
+# --- the pieces crd_sent_ext_key() is built from (#65) -----------------------
+
+test_that(".sent_frags returns each fragment and where it starts, searching forward", {
+  x <- "X Dams hold water [@k]. Dams hold water [@k]. Third sentence here."
+  fr <- .sent_frags(x)
+  expect_equal(fr$frag, c("X Dams hold water [@k]", "Dams hold water [@k]", "Third sentence here."))
+  # A search from the start of the string finds the second fragment at 3
+  expect_equal(fr$start, c(1L, 25L, 47L))
+  end <- 0L
+  for (i in seq_along(fr$frag)) {
+    expect_equal(substring(x, fr$start[i], fr$start[i] + nchar(fr$frag[i]) - 1L), fr$frag[i])
+    expect_gt(fr$start[i], end)
+    end <- fr$start[i] + nchar(fr$frag[i]) - 1L
+  }
+
+  y <- "Caf\u00e9 temperatures rose in summer [@k]. Caf\u00e9 temperatures rose in summer [@k]."
+  fy <- .sent_frags(y)
+  expect_equal(length(fy$frag), 2L)
+  expect_equal(substring(y, fy$start[2], fy$start[2] + nchar(fy$frag[2]) - 1L), fy$frag[2])
+  expect_gt(fy$start[2], nchar(fy$frag[1]))
+})
+
+test_that(".sent_cites counts a key's citations by crd_sent_ext_key()'s matcher", {
+  frags <- c("A [@smith2020] and @smith2020 again", "B [@smith2020-suppl]", "C [@smith2020b]")
+  # The matcher accepts `-` after the key, and not a letter or digit
+  expect_equal(.sent_cites(frags, "smith2020"), c(2L, 1L, 0L))
+})
+
+test_that(".sent_informative is the fallback test crd_sent_ext_key() applies", {
+  expect_true(.sent_informative("Beaver dams raise water tables in small valleys [@k]", 40L))
+  expect_false(.sent_informative("See [@k]", 40L))
+  expect_false(.sent_informative("stream temperatures exceeded tolerance in most reaches [@k]", 40L))
+  expect_false(.sent_informative("- a list item long enough to pass the length test [@k]", 40L))
+})
