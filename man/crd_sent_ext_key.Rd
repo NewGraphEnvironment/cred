@@ -7,24 +7,28 @@
 crd_sent_ext_key(line, key, min_chars = 40L)
 }
 \arguments{
-\item{line}{\code{character(1)} a single line of Rmd prose.}
+\item{line}{\code{character(1)} a paragraph or line of Rmd prose.}
 
 \item{key}{\code{character(1)} BBT citation key (without leading \code{@}).}
 
 \item{min_chars}{\code{integer(1)} minimum fragment length before falling
-back to the full line. Default \code{40L}.}
+back to the full input. Default \code{40L}.}
 }
 \value{
-\code{character(1)} trimmed sentence fragment, or full line when
+\code{character(1)} trimmed sentence fragment, or the full input when
 the fragment is uninformative.
 }
 \description{
-Splits a line of Rmd prose into sentence fragments and returns the
-fragment(s) that contain \verb{@key}. Falls back to the full trimmed line
-when the extracted fragment is too short or starts mid-sentence
-(lowercase first character).
+Splits a paragraph of Rmd prose (or a single line) into sentence
+fragments and returns the fragment(s) that contain \verb{@key}. Falls back to
+the full trimmed input when the extracted fragment is too short or starts
+mid-sentence (lowercase first character). \code{\link[=crd_cit_ext_rmd]{crd_cit_ext_rmd()}} passes whole
+paragraphs, with hard-wrapped lines already joined.
 }
 \details{
+The split consumes the period between two sentences, so a sentence
+followed by another is returned without its closing period.
+
 \strong{Split rules} (applied outside \verb{[...]} citation bracket groups):
 \itemize{
 \item \code{. [Capital]} — period followed by a capital letter, excluding

@@ -2,7 +2,7 @@
 % Please edit documentation in R/audit.R
 \name{crd_aud_eval_inline}
 \alias{crd_aud_eval_inline}
-\title{Fill quote and verified for NA rows using Zotero abstract text}
+\title{Evaluate inline R expressions in audit paraphrases}
 \usage{
 crd_aud_eval_inline(audit_file, env = parent.frame(), overwrite = FALSE)
 }
@@ -20,15 +20,12 @@ are defined and they will be found automatically.}
 The updated audit data frame, invisibly. Writes to \code{audit_file}.
 }
 \description{
-For rows where \code{verified} is \code{NA} (no source file attached in Zotero),
-Evaluate inline R expressions in audit paraphrases
-}
-\details{
 Paraphrases extracted from Rmd source often contain unevaluated inline R
 expressions such as \code{`r format(optimum_morice, big.mark = ",")`}.
 These make paraphrase vs quote comparison difficult in the review app, and
 prevent \code{\link[=crd_aud_score]{crd_aud_score()}} from detecting numeric mismatches.
-
+}
+\details{
 \code{crd_aud_eval_inline()} evaluates each expression in \code{env} and stores the
 result in a \code{paraphrase_eval} column. On evaluation failure the expression
 is left as-is and a warning is issued. \code{paraphrase} is never modified —

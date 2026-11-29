@@ -8,11 +8,20 @@
 #' of truth — git history is preserved.
 #'
 #' @section Workflow:
-#' 1. Filter to `"auto"` rows (default on open).
+#' 1. Filter to `"auto"` rows (default on open). Rows that share one claim
+#'    (`claim_group`, see [crd_aud_write()]) sit together, in document order,
+#'    and the detail panel lists every source the claim cites, with its
+#'    verdict and quote, whatever the filter hides.
 #' 2. Click a row — full paraphrase and quote appear below.
 #' 3. Read both, set `verified` to `yes` / `no` / `corrected` / `context`.
 #' 4. Add a `notes` entry if the claim needs correction or explanation.
 #' 5. Click **Update row** to apply, then **Save to CSV** when done.
+#'
+#' The app notices when another session rewrites the CSV (for example
+#' [crd_aud_verify_all()] or [crd_aud_score()] run in a terminal) and says so
+#' in the top bar. **Reload CSV** reads it again, asking first if you have
+#' unsaved edits, and **Save to CSV** asks before overwriting a file that
+#' changed since it was loaded.
 #'
 #' @param audit_file `character(1)` path to the audit CSV produced by
 #'   [crd_aud_write()].
@@ -31,25 +40,6 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       stop("Package '", pkg, "' is required. Install with: pak::pak('", pkg, "')")
     }
   }
-
-  status_colours <- c(
-    auto           = "#FFF2CC",
-    abstract_match = "#D0E4F7",
-    yes            = "#D9EAD3",
-    no             = "#F4CCCC",
-    corrected      = "#FCE5CD",
-    no_match       = "#E2EFDA",
-    context        = "#CFE2F3"
-  )
-
-  score_colours <- c(
-    "1" = "#F4CCCC",
-    "2" = "#FCE5CD",
-    "3" = "#FFF2CC",
-    "4" = "#D9EAD3",
-    "5" = "#B6D7A8",
-    "6" = "#f0f0f0"
-  )
 
   ui <- shiny::fluidPage(
     shiny::tags$head(shiny::tags$style(shiny::HTML("
@@ -73,13 +63,22 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
                    padding:6px 10px; margin-bottom:6px; font-size:12px; }
       .cand-meta { color:#888; font-size:11px; margin-bottom:3px; }
       .cand-text { white-space:pre-wrap; word-break:break-word; line-height:1.5; }
+      .group-lbl { font-size:12px; font-weight:700; color:#555; margin-bottom:6px; }
+      .group-tbl { font-size:12px; margin-bottom:10px; border-collapse:collapse; width:100%; }
+      .group-tbl th, .group-tbl td { border-bottom:1px solid #e0e0e0; padding:3px 8px;
+                                     text-align:left; vertical-align:top; }
+      .group-tbl th { color:#777; font-size:10px; text-transform:uppercase; }
+      .group-sel { background:#fff8e1; }
     "))),
 
     # Top bar
     shiny::div(class = "topbar",
       shiny::actionButton("save_btn", "Save to CSV",
         class = "btn-success btn-sm"),
+      shiny::actionButton("reload_btn", "Reload CSV",
+        class = "btn-default btn-sm"),
       shiny::uiOutput("save_msg"),
+      shiny::uiOutput("disk_msg"),
       shiny::div(class = "prog", shiny::textOutput("progress", inline = TRUE))
     ),
 
@@ -130,13 +129,102 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     shiny::uiOutput("detail")
   )
 
-  server <- function(input, output, session) {
+  shiny::runApp(shiny::shinyApp(ui, .crd_aud_review_server(audit_file)), launch.browser = launch_browser)
+}
+
+.review_status_colours <- c(
+  auto           = "#FFF2CC",
+  abstract_match = "#D0E4F7",
+  yes            = "#D9EAD3",
+  no             = "#F4CCCC",
+  corrected      = "#FCE5CD",
+  no_match       = "#E2EFDA",
+  context        = "#CFE2F3"
+  )
+
+.review_score_colours <- c(
+  "1" = "#F4CCCC",
+  "2" = "#FCE5CD",
+  "3" = "#FFF2CC",
+  "4" = "#D9EAD3",
+  "5" = "#B6D7A8",
+  "6" = "#f0f0f0"
+  )
+
+# The app's server, built for one audit file. Separate from crd_aud_review()
+# so it can be driven by shiny::testServer().
+.crd_aud_review_server <- function(audit_file) {
+  function(input, output, session) {
 
     dat     <- shiny::reactiveVal(
       readr::read_csv(audit_file, show_col_types = FALSE)
     )
     unsaved   <- shiny::reactiveVal(FALSE)
     last_save <- shiny::reactiveVal(NULL)
+    # The file as it stood when last read or written, and as it stands now
+    # (polled), so a rewrite by another session is noticed.
+    loaded    <- shiny::reactiveVal(.review_file_stamp(audit_file))
+    on_disk   <- shiny::reactivePoll(1000, session,
+      checkFunc = function() .review_file_stamp(audit_file),
+      valueFunc = function() .review_file_stamp(audit_file)
+    )
+    disk_changed <- shiny::reactive(!identical(on_disk(), loaded()))
+    # The action a modal is waiting to confirm: "reload", "save" or NULL
+    pending   <- shiny::reactiveVal(NULL)
+
+    do_reload <- function() {
+      if (!file.exists(audit_file)) {
+        shiny::showNotification(paste("Cannot reload:", audit_file, "is gone."),
+                                type = "error")
+        return(invisible())
+      }
+      dat(readr::read_csv(audit_file, show_col_types = FALSE))
+      loaded(.review_file_stamp(audit_file))
+      unsaved(FALSE)
+    }
+    do_save <- function() {
+      readr::write_csv(dat(), audit_file, na = "")
+      loaded(.review_file_stamp(audit_file))
+      unsaved(FALSE)
+      last_save(Sys.time())
+      message("Saved ", nrow(dat()), " rows to ", audit_file)
+    }
+    ask <- function(action, text, confirm_id, confirm_label) {
+      pending(action)
+      shiny::showModal(shiny::modalDialog(
+        text,
+        footer = shiny::tagList(
+          shiny::actionButton("modal_cancel", "Cancel"),
+          shiny::actionButton(confirm_id, confirm_label, class = "btn-danger")
+        )
+      ))
+    }
+    shiny::observeEvent(input$modal_cancel, {
+      pending(NULL)
+      shiny::removeModal()
+    })
+
+    output$disk_msg <- shiny::renderUI({
+      if (disk_changed()) {
+        shiny::span(class = "savemsg", style = "color:#ffcc00;",
+          "CSV changed on disk \u2014 Reload to see it")
+      }
+    })
+
+    # Reload from disk, asking first when edits are unsaved
+    shiny::observeEvent(input$reload_btn, {
+      if (unsaved()) {
+        ask("reload", "Reloading discards your unsaved edits.",
+            "reload_confirm", "Discard and reload")
+      } else {
+        do_reload()
+      }
+    })
+    shiny::observeEvent(input$reload_confirm, {
+      pending(NULL)
+      shiny::removeModal()
+      do_reload()
+    })
 
     # Populate filter dropdowns from data
     shiny::observe({
@@ -186,7 +274,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
                  !is.na(d$quote), ]
       }
 
-      d
+      .review_sort(d, dat())
     })
 
     # Progress counter in top bar
@@ -214,11 +302,13 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
 
     output$tbl <- DT::renderDT({
       d <- filtered()
-      show_cols <- intersect(
-        c("row_id", "section", "citation_key", "review_score", "review_flag",
-          "paraphrase", "quote", "verified", "page_or_section", "notes"),
-        names(d)
+      col_widths <- c(
+        row_id = "40px", claim_group = "40px", section = "80px",
+        citation_key = "150px", review_score = "45px", review_flag = "140px",
+        paraphrase = "270px", quote = "270px", verified = "75px",
+        page_or_section = "50px", notes = "150px"
       )
+      show_cols <- intersect(names(col_widths), names(d))
       d_show <- d[, show_cols, drop = FALSE]
       d_show$paraphrase  <- trunc_chr(d_show$paraphrase)
       d_show$quote       <- trunc_chr(d_show$quote)
@@ -233,23 +323,15 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
           pageLength = 10,
           scrollX    = TRUE,
           dom        = "tip",
-          columnDefs = list(
-            list(width = "40px",  targets = 0),   # row_id
-            list(width = "80px",  targets = 1),   # section
-            list(width = "150px", targets = 2),   # citation_key
-            list(width = "45px",  targets = 3),   # review_score
-            list(width = "140px", targets = 4),   # review_flag
-            list(width = "270px", targets = 5),   # paraphrase
-            list(width = "270px", targets = 6),   # quote
-            list(width = "75px",  targets = 7),   # verified
-            list(width = "50px",  targets = 8),   # page_or_section
-            list(width = "150px", targets = 9)    # notes
-          )
+          # Keyed by name, so a column absent from this audit shifts nothing
+          columnDefs = lapply(seq_along(show_cols), function(j) {
+            list(width = col_widths[[show_cols[j]]], targets = j - 1L)
+          })
         )
       ) |>
         DT::formatStyle("verified",
           backgroundColor = DT::styleEqual(
-            names(status_colours), unname(status_colours)
+            names(.review_status_colours), unname(.review_status_colours)
           )
         )
 
@@ -257,7 +339,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         dt <- dt |>
           DT::formatStyle("review_score",
             backgroundColor = DT::styleEqual(
-              names(score_colours), unname(score_colours)
+              names(.review_score_colours), unname(.review_score_colours)
             ),
             fontWeight = "bold",
             textAlign  = "center"
@@ -337,12 +419,39 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         }
       }
 
+      group_label <- .review_group_label(row, dat())
+      group_rows  <- .review_group_rows(row, dat())
+      group_panel <- if (!is.null(group_rows)) {
+        shiny::tags$table(class = "group-tbl",
+          shiny::tags$tr(lapply(c("Citation key", "Verified", "Score", "Quote"),
+                                shiny::tags$th)),
+          lapply(seq_len(nrow(group_rows)), function(j) {
+            g <- group_rows[j, , drop = FALSE]
+            shiny::tags$tr(
+              class = if (identical(g$row_id, row$row_id)) "group-sel",
+              shiny::tags$td(g$citation_key),
+              shiny::tags$td(.review_verdict_label(g)),
+              shiny::tags$td(if ("review_score" %in% names(g) && !is.na(g$review_score))
+                               g$review_score else ""),
+              shiny::tags$td(if (is.na(g$quote)) "" else trunc_chr(g$quote, n = 160))
+            )
+          })
+        )
+      }
+
+      abstract_note <- if (!identical(.review_verdict_label(row),
+                                      if (is.na(row$verified)) "(NA)" else row$verified)) {
+        shiny::div(class = "cand-meta", paste("abstract check:", row$abstract_check))
+      }
+
       shiny::tagList(
+        if (!is.null(group_label)) shiny::div(class = "group-lbl", group_label),
+        group_panel,
         shiny::fluidRow(
           shiny::column(6,
             shiny::div(class = "col-lbl", "Paraphrase \u2014 what the report claims"),
             shiny::div(class = "detail-box",
-              if (!is.null(row$paraphrase_eval) && !is.na(row$paraphrase_eval) && row$paraphrase_eval != "")
+              if ("paraphrase_eval" %in% names(row) && !is.na(row$paraphrase_eval) && row$paraphrase_eval != "")
                 row$paraphrase_eval
               else
                 row$paraphrase
@@ -352,6 +461,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
             shiny::div(class = "col-lbl",
               paste0("Quote from source", loc, " \u2014 ", row$citation_key)),
             quote_content,
+            abstract_note,
             cand_panel
           )
         ),
@@ -359,7 +469,8 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         shiny::fluidRow(
           shiny::column(3,
             shiny::selectInput("edit_verified", "Set verified:",
-              choices  = c("auto", "yes", "no", "corrected", "no_match", "context", "(NA)" = ""),
+              choices  = c("auto", "abstract_match", "yes", "no", "corrected",
+                           "no_match", "context", "(NA)" = ""),
               selected = ifelse(is.na(row$verified), "", row$verified),
               width    = "100%")
           ),
@@ -402,14 +513,72 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       unsaved(TRUE)
     })
 
-    # Save to CSV
+    # Save to CSV, asking first when another session rewrote it since load
     shiny::observeEvent(input$save_btn, {
-      readr::write_csv(dat(), audit_file, na = "")
-      unsaved(FALSE)
-      last_save(Sys.time())
-      message("Saved ", nrow(dat()), " rows to ", audit_file)
+      if (disk_changed()) {
+        ask("save", paste(
+          "The CSV changed on disk since it was loaded, perhaps by",
+          "crd_aud_verify_all() or crd_aud_score() in another session.",
+          "Saving overwrites those changes; Reload first to keep them."
+        ), "save_confirm", "Overwrite")
+      } else {
+        do_save()
+      }
+    })
+    shiny::observeEvent(input$save_confirm, {
+      pending(NULL)
+      shiny::removeModal()
+      do_save()
     })
   }
+}
 
-  shiny::runApp(shiny::shinyApp(ui, server), launch.browser = launch_browser)
+# --- review helpers ----------------------------------------------------------
+
+# A file's modification time and size, compared to notice a rewrite.
+.review_file_stamp <- function(path) {
+  paste(as.numeric(file.mtime(path)), file.size(path))
+}
+
+# Order rows so each claim's citations sit together, claims in document order:
+# by the first row_id of the claim's group in the full audit `full`, then by
+# row_id. A row with no claim_group stands at its own row_id.
+.review_sort <- function(d, full) {
+  if (nrow(d) == 0L || !"row_id" %in% names(d)) return(d)
+  g <- d$row_id
+  if ("claim_group" %in% names(d) && "claim_group" %in% names(full)) {
+    first <- tapply(full$row_id, full$claim_group, min)
+    at <- first[as.character(d$claim_group)]
+    g[!is.na(at)] <- at[!is.na(at)]
+  }
+  d[order(g, d$row_id), , drop = FALSE]
+}
+
+# A row's verdict as shown in the app: `no_match` carries its abstract check
+# (see crd_aud_verify_abstract()) when there is one.
+.review_verdict_label <- function(row) {
+  v <- if (is.na(row$verified[1L])) "(NA)" else row$verified[1L]
+  if (v == "no_match" && "abstract_check" %in% names(row) &&
+        !is.na(row$abstract_check[1L])) {
+    v <- paste0(v, " (abstract check: ", row$abstract_check[1L], ")")
+  }
+  v
+}
+
+# Every row of the selected row's claim in the full audit `full`, in row
+# order, when the claim cites more than one source; NULL otherwise.
+.review_group_rows <- function(row, full) {
+  if (is.null(.review_group_label(row, full))) return(NULL)
+  g <- full[!is.na(full$claim_group) & full$claim_group == row$claim_group[1L], ,
+            drop = FALSE]
+  g[order(g$row_id), , drop = FALSE]
+}
+
+# "Group N, k citations" for a row whose claim cites more than one source in
+# the full audit `full`; NULL otherwise.
+.review_group_label <- function(row, full) {
+  if (!"claim_group" %in% names(row) || is.na(row$claim_group[1L])) return(NULL)
+  k <- sum(full$claim_group == row$claim_group[1L], na.rm = TRUE)
+  if (k < 2L) return(NULL)
+  sprintf("Group %d, %d citations", as.integer(row$claim_group[1L]), k)
 }

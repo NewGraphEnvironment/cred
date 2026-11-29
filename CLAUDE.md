@@ -16,7 +16,8 @@ the specific claim made.
 ```
 R/
 ├── audit.R      — CSV lifecycle: crd_aud_write, crd_aud_verify_all, crd_aud_verify_abstract,
-│                  crd_aud_upd (fuzzy join), crd_aud_eval_inline (inline R → paraphrase_eval),
+│                  crd_aud_upd (exact, per-old-line and fuzzy joins; stable claim_group),
+│                  crd_aud_eval_inline (inline R → paraphrase_eval),
 │                  crd_aud_score, crd_aud_summary, crd_aud_scr_risk, crd_aud_fmt_xlsx
 ├── zotero.R     — SQLite helpers: crd_zot_src_lookup, crd_zot_abstract_lookup, and the
 │                  shared resolver (.crd_zot_library, .crd_zot_resolve_keys,
@@ -24,8 +25,11 @@ R/
 │                  .crd_zot_key_from_path (crd_search) maps an attachment key back
 │                  and does not use it
 ├── review.R     — Shiny review app: crd_aud_review (launch_browser param, not launch.browser)
-│                  text filters for paraphrase/quote search, collapsible candidate passages panel
-├── rmd.R        — crd_aud_write internals: parse @citekey + surrounding sentence
+│                  text filters for paraphrase/quote search, collapsible candidate passages panel,
+│                  claim groups kept together and listed in the detail panel, Reload and a
+│                  changed-on-disk guard; the server is .crd_aud_review_server() for testServer
+├── rmd.R        — crd_aud_write internals: join each paragraph's lines, then parse @citekey +
+│                  surrounding sentence (.cit_ext_rmd also returns the old line-based paraphrase)
 ├── sentence.R   — sentence extraction helpers
 ├── store.R      — ragnar evidence store: crd_store_connect (md5-verified pull from a
 │                  configured source, plus a connect-time embedding-width probe),
@@ -41,7 +45,9 @@ R/
                    (internal matching functions reused by abstract matching)
 
 tests/testthat/
-├── test-audit.R     — crd_aud_fill_src, crd_aud_upd (exact + fuzzy join)
+├── test-audit.R     — crd_aud_fill_src, crd_aud_upd (exact, per-old-line and fuzzy joins,
+│                      claim_group), crd_aud_verify_abstract on no_match rows
+├── test-review.R    — review app helpers, and its server through shiny::testServer()
 ├── test-docx.R
 ├── test-matching.R
 ├── test-rmd.R
@@ -83,6 +89,17 @@ This is the core data model. Every function respects it.
 
 **Protected statuses** — never overwritten by any automated function:
 `yes`, `no`, `corrected`, `context`
+
+Two columns sit beside `verified`:
+
+- **`abstract_check`** (`ok` / `fail` / `no_abstract`, `NA` = not checked), written by
+  `crd_aud_verify_abstract()` on `no_match` rows only, never changing `verified`. It means
+  something only on a `no_match` row: `crd_aud_score()` scores `no_match_abstract_ok` at 2 and
+  `no_match_abstract_fail` at 1, and ignores it elsewhere.
+- **`claim_group`** (integer), one per `(section, paraphrase)`: the rows of a sentence citing
+  several sources share it. `crd_aud_write()` numbers in document order. `crd_aud_upd()` keeps a
+  claim's number and gives a new claim the next unused one, so inserting a sentence renumbers
+  nothing.
 
 ## Matching Algorithm
 
@@ -158,10 +175,10 @@ Function prefixes follow the package domain:
 
 - [#2](https://github.com/NewGraphEnvironment/cred/issues/2) — `crd_zot_pull_quotes()`: pre-draft passage retrieval (RAG pattern)
 - [#3](https://github.com/NewGraphEnvironment/cred/issues/3) — `crd_hook_install()`: git pre-commit hook
-- [#9](https://github.com/NewGraphEnvironment/cred/issues/9) — Abstract fallback for no_match rows
 - [#17](https://github.com/NewGraphEnvironment/cred/issues/17) — Audit trail vignette
-- [#18](https://github.com/NewGraphEnvironment/cred/issues/18) — Reload CSV button in review app
-- [#21](https://github.com/NewGraphEnvironment/cred/issues/21) — Multi-citation claim grouping
+- [#63](https://github.com/NewGraphEnvironment/cred/issues/63) — Grouped review view, batch actions, group risk flag
+- [#64](https://github.com/NewGraphEnvironment/cred/issues/64) — Reload and re-apply unsaved edits in the review app
+- [#65](https://github.com/NewGraphEnvironment/cred/issues/65) — One audit row per sentence for a key cited twice in a paragraph
 
 Shipped: [#22](https://github.com/NewGraphEnvironment/cred/issues/22) ragnar retrieval (v0.2.0) and
 [#24](https://github.com/NewGraphEnvironment/cred/issues/24) merge-on-write push (v0.3.0).
@@ -171,7 +188,8 @@ Shipped: [#22](https://github.com/NewGraphEnvironment/cred/issues/22) ragnar ret
 - **Token overlap, not semantic search** — appropriate for factual/numeric claims; avoids embedding dependency and keeps results explainable.
 - **Abstract matching is a second tier, not a replacement for full-text** — confirms domain plausibility only; `abstract_match` ≠ `auto`.
 - **Deliberately permissive default threshold (0.2)** — false positive (wrong paragraph shown) costs seconds of review; false negative (right paragraph missed) costs manual PDF search.
-- **`crd_aud_upd()` for incremental updates** — exact join on `(section, citation_key, paraphrase)` with fuzzy fallback (`min_similarity = 0.4`) when text changes; preserves human edits.
+- **`crd_aud_upd()` for incremental updates** — exact join on `(section, citation_key, paraphrase)`, then, only on an audit with no `claim_group` column (written before 0.11.0, so once), for a row joined from several lines, each line matched to the old row holding exactly its old text, never fuzzily (eight review rounds found each fuzzy variant moving a review onto another claim): the joined row keeps a human verdict only when its whole sentence or every line matched and every old row holding one of its texts agrees, whichever new row took it, else it is left unreviewed with a warning; a machine verdict, matched against a fragment, is cleared; and every human review it could not place is named in a warning; then fuzzy fallback (`min_similarity = 0.4`) when text changes. Only rows no join matched take part in the fuzzy pass; each takes the old row it fits best, or nothing when that row is unreviewed or taken, and an old row several rows want goes to none of them, with a warning naming it (their scores are each row's share of its own tokens, so they do not rank rows against each other). An unreviewed row never inherits a neighbour's review, and document order decides nothing. A review (human verdict or notes) no row took is named in a warning when an edited sentence resembled it (always, on an older audit's first update); one whose text is gone is dropped. `review_score` is not carried: re-score after an update.
+- **Paragraphs, not lines** — `crd_cit_ext_rmd()` joins a paragraph's lines before splitting sentences, so hard-wrapped Rmd gives whole sentences ([#36](https://github.com/NewGraphEnvironment/cred/issues/36)). Lines with no blank line between them are one paragraph, so a key cited in two sentences of one paragraph is one row holding both ([#65](https://github.com/NewGraphEnvironment/cred/issues/65)). A test fixture that means two claims must separate them with a blank line.
 - **`crd_aud_score()` adds `review_score` (1-6) and `review_flag`** — lower = more suspect.
 - **CSV is current state, git history is the audit trail.**
 - **Evidence retrieval is a second, corpus-wide tier** — token overlap answers "does *this*

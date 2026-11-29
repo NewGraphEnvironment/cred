@@ -25,12 +25,21 @@ of truth — git history is preserved.
 \section{Workflow}{
 
 \enumerate{
-\item Filter to \code{"auto"} rows (default on open).
+\item Filter to \code{"auto"} rows (default on open). Rows that share one claim
+(\code{claim_group}, see \code{\link[=crd_aud_write]{crd_aud_write()}}) sit together, in document order,
+and the detail panel lists every source the claim cites, with its
+verdict and quote, whatever the filter hides.
 \item Click a row — full paraphrase and quote appear below.
 \item Read both, set \code{verified} to \code{yes} / \code{no} / \code{corrected} / \code{context}.
 \item Add a \code{notes} entry if the claim needs correction or explanation.
 \item Click \strong{Update row} to apply, then \strong{Save to CSV} when done.
 }
+
+The app notices when another session rewrites the CSV (for example
+\code{\link[=crd_aud_verify_all]{crd_aud_verify_all()}} or \code{\link[=crd_aud_score]{crd_aud_score()}} run in a terminal) and says so
+in the top bar. \strong{Reload CSV} reads it again, asking first if you have
+unsaved edits, and \strong{Save to CSV} asks before overwriting a file that
+changed since it was loaded.
 }
 
 \examples{

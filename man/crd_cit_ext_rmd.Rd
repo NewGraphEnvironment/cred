@@ -15,17 +15,32 @@ Default \code{8L}.}
 }
 \value{
 A \link[tibble:tibble]{tibble} with columns \code{line_num}
-(\code{integer}), \code{citation_key} (\code{character}), \code{paraphrase}
-(\code{character}).
+(\code{integer}, the line of the key's first occurrence in its paragraph),
+\code{citation_key} (\code{character}), \code{paraphrase} (\code{character}).
 }
 \description{
-Reads an Rmd file, strips code chunks, then finds every \verb{@citekey}
-occurrence and returns the surrounding sentence as a paraphrase.
-Each unique (line, key) combination produces one row; duplicate
-(key, paraphrase) pairs within a file are dropped.
+Reads an Rmd file, strips code chunks, joins each paragraph's lines, then
+finds every \verb{@citekey} occurrence and returns the surrounding sentence as a
+paraphrase. Joining first means a sentence hard-wrapped over several lines
+is returned whole, not as the one line the key sits on.
+}
+\details{
+A paragraph is a run of non-blank lines, read as pandoc reads it. A blank
+line, a code chunk, a horizontal rule or a fenced div's fence (\code{:::}) ends
+one. A heading or table row after a blank line is a block of its own; a list or
+blockquote after a blank line starts a block, each list item its own, and a
+blockquote's lines are joined without their \code{>} markers. In the middle of a
+paragraph none of these markers starts anything, so a wrapped line that
+opens with \code{2019. } or \verb{> 5} stays in its sentence. A leading YAML front
+matter block is skipped. Each unique (paragraph, key) combination
+produces one row; a key cited in two sentences of one paragraph gets both
+sentences in one paraphrase, as \code{\link[=crd_sent_ext_key]{crd_sent_ext_key()}} returns them.
 }
 \examples{
-\dontrun{
-crd_cit_ext_rmd("0300-exploitation.Rmd")
-}
+rmd <- tempfile(fileext = ".Rmd")
+writeLines(c(
+  "Beaver dams raise summer water tables and slow",
+  "the flow of small streams [@jones2019BeaverEcology]."
+), rmd)
+crd_cit_ext_rmd(rmd)
 }

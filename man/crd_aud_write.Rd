@@ -32,6 +32,12 @@ Scans all chapter Rmd files (those beginning with four digits), extracts
 every inline citation with paraphrase context, and writes a CSV with blank
 columns for manual verification.
 }
+\details{
+Rows that share one claim, a sentence citing several sources such as
+\verb{[@a; @b; @c]}, share a \code{claim_group}: an integer numbered in document
+order, one per \verb{(section, paraphrase)}, so the claim can be reviewed once
+against each of its sources. \code{\link[=crd_aud_upd]{crd_aud_upd()}} keeps the numbers stable.
+}
 \examples{
 \dontrun{
 crd_aud_write(rmd_dir = ".", out_file = "background/citation_audit.csv")

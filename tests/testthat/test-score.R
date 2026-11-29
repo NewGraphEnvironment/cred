@@ -268,3 +268,42 @@ test_that("ignore_years = FALSE treats years as claim numbers", {
 
   expect_true(result_keep$score <= result_ignore$score)
 })
+
+# ---------------------------------------------------------------------------
+# no_match rows checked against the abstract (#9)
+# ---------------------------------------------------------------------------
+test_that("no_match is scored by its abstract check", {
+  ok <- cred:::.score_row("no_match", "some text", NA_character_, abstract_check = "ok")
+  expect_equal(ok, list(score = 2L, flag = "no_match_abstract_ok"))
+
+  fail <- cred:::.score_row("no_match", "some text", NA_character_, abstract_check = "fail")
+  expect_equal(fail, list(score = 1L, flag = "no_match_abstract_fail"))
+
+  for (ac in c(NA_character_, "no_abstract")) {
+    r <- cred:::.score_row("no_match", "some text", NA_character_, abstract_check = ac)
+    expect_equal(r, list(score = 1L, flag = "no_match_found"), info = ac)
+  }
+})
+
+test_that("abstract_check is read only on no_match rows", {
+  r <- cred:::.score_row("yes", "some text", "q", abstract_check = "fail")
+  expect_equal(r$flag, "human_reviewed")
+  r <- cred:::.score_row(NA_character_, "some text", NA_character_, abstract_check = "ok")
+  expect_equal(r$flag, "no_source")
+})
+
+test_that("crd_aud_score passes abstract_check through", {
+  audit <- tibble::tibble(
+    section = "intro", citation_key = c("a2020xxxxx", "b2020xxxxx", "c2020xxxxx"),
+    paraphrase = "beaver dams reduce stream temperatures", quote = NA_character_,
+    claim_type = NA_character_, page_or_section = NA_character_,
+    verified = "no_match", notes = NA_character_,
+    abstract_check = c("ok", "fail", NA_character_), row_id = 1:3
+  )
+  tmp <- write_tmp_audit(audit)
+  on.exit(unlink(tmp))
+  result <- suppressMessages(crd_aud_score(tmp))
+  expect_equal(result$review_flag,
+               c("no_match_abstract_ok", "no_match_abstract_fail", "no_match_found"))
+  expect_equal(result$review_score, c(2L, 1L, 1L))
+})

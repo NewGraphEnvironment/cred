@@ -1,3 +1,46 @@
+# cred (development version)
+
+* **`crd_cit_ext_rmd()` joins each paragraph's lines before taking a key's sentence**, so Rmd
+  hard-wrapped at a fixed width gives whole sentences instead of the one line a key sits on
+  ([#36](https://github.com/NewGraphEnvironment/cred/issues/36)). On such Rmd,
+  `crd_aud_verify_all()` used to search each source for a fragment and file unrelated passages
+  as `auto`. Lines with no blank line between them are one paragraph, so a key cited in two
+  sentences of a paragraph is one row holding both, as it already was for Rmd written one
+  paragraph per line.
+  * The first `crd_aud_upd()` after upgrading carries reviews across: the rows written from
+    each line of a hard-wrapped paragraph are matched, by exact text, to its whole sentence. A
+    human verdict comes with them only when every line matched and all hold the same one;
+    otherwise the joined row is left unreviewed, with a warning, and its notes are kept. A line
+    edited since the audit was written matches nothing, so a paragraph edited before upgrading
+    comes back unreviewed, and a warning names every review that update could not carry. A
+    machine verdict (`auto`, `no_match`, `abstract_match`) is cleared, because it was matched
+    against a fragment, so the next `crd_aud_verify_all()` matches the sentence.
+  * YAML front matter is no longer read as prose, and a blockquote's lines are joined without
+    their `>` markers.
+* **`crd_aud_verify_abstract()` also checks `no_match` rows against the abstract**, recording
+  `ok`, `fail` or `no_abstract` in a new `abstract_check` column without changing `verified`
+  ([#9](https://github.com/NewGraphEnvironment/cred/issues/9)). `crd_aud_score()` scores a
+  `no_match` row whose abstract fits at 2 (`no_match_abstract_ok`) and one whose abstract does
+  not at 1 (`no_match_abstract_fail`). `check_no_match = FALSE` restores the old behaviour. Rows
+  it changes have their score cleared, so the next `crd_aud_score()` scores them afresh.
+* **Rows of a claim citing several sources share a `claim_group`**, numbered by
+  `crd_aud_write()` in document order and kept by `crd_aud_upd()`, which numbers a new claim
+  after the existing ones so nothing is renumbered
+  ([#21](https://github.com/NewGraphEnvironment/cred/issues/21)). In `crd_aud_review()`, a
+  claim's rows sit together, and the detail panel lists every source it cites, with its verdict,
+  score, quote and abstract check, whatever the status filter hides. The grouped view and batch
+  actions are [#63](https://github.com/NewGraphEnvironment/cred/issues/63).
+* **`crd_aud_review()` notices when another session rewrites the CSV**, has a Reload CSV button,
+  and asks before reloading over unsaved edits or saving over a changed file
+  ([#18](https://github.com/NewGraphEnvironment/cred/issues/18)).
+* `crd_aud_upd()`'s fuzzy match no longer gives an unreviewed row that matched exactly the review
+  of a similar neighbouring row. Each row takes the old row it fits best, or nothing when that
+  row is unreviewed or already taken, and a review that several edited sentences match goes to
+  none of them. A warning names every review (a human verdict, or notes) that an edited sentence
+  resembled but did not take, so it can be done again.
+* In `crd_aud_review()`, an `abstract_match` row keeps its status when only its notes are edited.
+  It used to become `auto`, because `abstract_match` was missing from the status dropdown.
+
 # cred 0.10.0
 
 * **`crd_search(method = "hybrid")` now stops when it cannot embed the query**, instead of

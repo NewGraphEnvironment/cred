@@ -2,10 +2,14 @@
 
 #' Extract the sentence(s) containing a specific citation key
 #'
-#' Splits a line of Rmd prose into sentence fragments and returns the
-#' fragment(s) that contain `@key`. Falls back to the full trimmed line
-#' when the extracted fragment is too short or starts mid-sentence
-#' (lowercase first character).
+#' Splits a paragraph of Rmd prose (or a single line) into sentence
+#' fragments and returns the fragment(s) that contain `@key`. Falls back to
+#' the full trimmed input when the extracted fragment is too short or starts
+#' mid-sentence (lowercase first character). [crd_cit_ext_rmd()] passes whole
+#' paragraphs, with hard-wrapped lines already joined.
+#'
+#' The split consumes the period between two sentences, so a sentence
+#' followed by another is returned without its closing period.
 #'
 #' **Split rules** (applied outside `[...]` citation bracket groups):
 #' - `. [Capital]` — period followed by a capital letter, excluding
@@ -17,11 +21,11 @@
 #' The lookahead `(?![^[]*\])` prevents splitting inside `[@k1; @k2]`
 #' by checking that a `]` is not reachable without first crossing a `[`.
 #'
-#' @param line `character(1)` a single line of Rmd prose.
+#' @param line `character(1)` a paragraph or line of Rmd prose.
 #' @param key `character(1)` BBT citation key (without leading `@`).
 #' @param min_chars `integer(1)` minimum fragment length before falling
-#'   back to the full line. Default `40L`.
-#' @return `character(1)` trimmed sentence fragment, or full line when
+#'   back to the full input. Default `40L`.
+#' @return `character(1)` trimmed sentence fragment, or the full input when
 #'   the fragment is uninformative.
 #' @export
 #' @examples

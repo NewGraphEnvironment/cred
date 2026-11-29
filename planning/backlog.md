@@ -4,7 +4,7 @@
 issue body (`gh issue list --state open`) and its comments (none had any) · each older premise
 checked against `origin/main` at 6b1874b (all 18 still hold: none disproved, none done) · open work
 in downstream repos searched (`repo:<owner>/<repo> is:open cred`): a downstream corpus repo has open
-issues waiting on #45 and on #53
+issues waiting on #45 and on #53 · move 2 split #63, #64 and #65 off as new work, placed by the next sweep
 
 How to use this file: `/backlog-sweep` writes it. Take the first move in **Moves** that is not
 ticked and not **waiting**; `/planning-init <umbrella>` plans it, one phase per batch, one PR.

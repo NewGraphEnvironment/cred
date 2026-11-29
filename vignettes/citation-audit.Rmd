@@ -47,7 +47,7 @@ Rmd files  -->  audit CSV  -->  Zotero lookup  -->  auto-fill quotes  -->  score
 | 1 | `crd_aud_write()` | Scan Rmd files, extract citations with paraphrase context, write CSV |
 | 2 | `crd_aud_eval_inline()` | Resolve inline R expressions so matching has real numbers |
 | 3 | `crd_aud_verify_all()` | Look up Zotero attachments, search each source, fill `quote` and `verified` |
-| 4 | `crd_aud_verify_abstract()` | For remaining NA rows, score against Zotero abstract text |
+| 4 | `crd_aud_verify_abstract()` | For remaining NA rows, score against Zotero abstract text; check `no_match` rows against it too |
 | 5 | `crd_aud_score()` | Add `review_score` (1--6) and `review_flag` |
 | 6 | `crd_aud_review()` | Launch interactive Shiny app for human review |
 
@@ -126,7 +126,7 @@ crd_aud_score(audit_file)
 
 ### Scored results
 
-`crd_aud_write()` extracted 9 citation rows from 2 chapters. `crd_aud_verify_all()` searched each source document for the best-matching passage. `crd_aud_verify_abstract()` handled the row with no file. `crd_aud_score()` assigned review priority.
+`crd_aud_write()` extracted 9 citation rows from 2 chapters. `crd_aud_verify_all()` searched each source document for the best-matching passage. `crd_aud_verify_abstract()` handled the row with no file, and checked the `no_match` row against its source's abstract. `crd_aud_score()` assigned review priority.
 
 ```{r badge-fn, echo = FALSE}
 badge <- function(val) {
@@ -185,7 +185,7 @@ DT::datatable(
 **Reading the results:**
 
 - **`auto`** (yellow) — passage found, score >= threshold. Compare paraphrase vs quote — notice the wording differs but the facts match.
-- **`no_match`** (green) — the Pacific Salmon Treaty row cites `smith2020SalmonHabitat`, a freshwater habitat paper with nothing about harvest allocation. This is the core failure mode `cred` surfaces: real key, plausible prose, wrong source.
+- **`no_match`** (green) — the Pacific Salmon Treaty row cites `smith2020SalmonHabitat`, a freshwater habitat paper with nothing about harvest allocation. This is the core failure mode `cred` surfaces: real key, plausible prose, wrong source. Its `abstract_check` is `` `r d_final$abstract_check[grepl("Treaty", d_final$paraphrase)]` ``: the abstract does not fit the claim either. A `no_match` row whose abstract does fit scores 2, not 1, because the source at least covers the topic.
 - **`abstract_match`** (blue) — `doe2021NoFile` has no PDF, but the Zotero abstract confirms the citation is in the right domain. Not as strong as `auto`.
 - **Score 1** = most suspect (no_match, or numbers don't appear in quote). **Score 4--5** = strong match. Review low scores first.
 
@@ -241,6 +241,8 @@ knitr::include_graphics("review-app-detail.png")
 ```
 
 The detail panel shows paraphrase and quote side by side. Click **Other candidates** to expand alternative passages with their scores. Set `verified` to `yes`, `no`, `corrected`, or `context`, add notes, click **Update row**, then **Save to CSV**.
+
+A sentence citing several sources is one claim: its rows share a `claim_group`, sit together in the table, and the detail panel lists every source the claim cites with its verdict and quote. If another session rewrites the CSV while the app is open (a `crd_aud_verify_all()` run, say), the top bar says so; **Reload CSV** reads it again, and **Save to CSV** asks before overwriting it.
 
 ---
 
@@ -304,7 +306,7 @@ crd_aud_eval_inline(audit_file)
 # Step 3 -- Auto-fill quotes from Zotero source files
 crd_aud_verify_all(audit_file)
 
-# Step 4 -- Abstract fallback for NA rows
+# Step 4 -- Abstract fallback for NA rows, abstract check for no_match rows
 crd_aud_verify_abstract(audit_file)
 
 # Step 5 -- Score for review priority
@@ -336,10 +338,13 @@ A good commit message: `qa: update citation audit after intro rewrite` or `qa: r
 
 ### How `crd_aud_upd()` preserves your work
 
-When you reword a sentence in the Rmd, the paraphrase text changes. `crd_aud_upd()` handles this in two passes:
+When you reword a sentence in the Rmd, the paraphrase text changes. `crd_aud_upd()` handles this in three passes:
 
 1. **Exact join** on `(section, citation_key, paraphrase)` -- unchanged rows carry forward all manual columns
-2. **Fuzzy fallback** -- unmatched rows are compared by token similarity to existing rows with the same `(section, citation_key)`. If overlap >= 0.4, manual columns (verified, quote, notes, scores) carry forward to the new text
+2. **Hard-wrapped lines** -- cred reads a paragraph's lines as one before splitting sentences, so an Rmd wrapped at a fixed width gives whole sentences. An audit written by an earlier cred holds a row for each line a key sat on; on its first update each line is matched to the old row holding exactly its text, a human verdict carries forward only when every line matched and agrees (otherwise the row is left for review, with a warning naming the reviews it could not carry), notes carry forward, and a machine verdict is cleared so `crd_aud_verify_all()` matches the whole sentence
+3. **Fuzzy fallback** -- rows still unmatched are compared by token similarity to existing rows with the same `(section, citation_key)`. If overlap >= 0.4, manual columns (verified, quote, notes) carry forward to the new text. Each existing row is used once
+
+Review scores are not carried: run `crd_aud_score()` after an update. Each claim keeps its `claim_group` number.
 
 The console reports what happened: `94 rows (13 new/unverified, 1 fuzzy-matched)`.
 
