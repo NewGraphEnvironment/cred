@@ -2075,8 +2075,9 @@ crd_search <- function(store, query, top_k = 5L,
 #' other, so an anchor can sit well into its page in the stored text. Each
 #' start is therefore checked against the stored text: the previous page's
 #' last words are located the same way (an end window within its last `lead`
-#' words), and a start more than `lead` words after them (allowing for pages
-#' too short to anchor, walked past) is dropped. A page not located is `NA`,
+#' words), and a start more than `lead` stored words after them is dropped;
+#' a page too short to anchor is walked past to the page before it, with no
+#' more words allowed. A page not located is `NA`,
 #' and widens the range a search reports; the few words between one page's
 #' located end and the next page's located start read as the earlier page.
 #' The first page starts at 1.
@@ -2163,20 +2164,19 @@ crd_search <- function(store, query, top_k = 5L,
   # on the page, which can interleave columns that the stored text writes one
   # after the other, so an anchor near the top of a page by pdftools can sit a
   # column into it here; checked against the stored text, it cannot.
-  # A page too short to anchor (a figure, a blank page) is walked past, its
-  # words allowed for; the first page's text begins the document.
+  # A page too short to anchor (a figure, a blank page) is walked past to the
+  # page before it; the first page's text begins the document. The allowance
+  # stays `lead` stored words whatever was walked past: a word count taken from
+  # pdftools would let a page's own words through where the reader dropped the
+  # short page's text.
   nw <- vapply(pages, function(x) length(words(x)$w), integer(1L), USE.NAMES = FALSE)
   for (p in seq_len(n)[-1L]) {
     if (is.na(out[p])) next
     q <- p - 1L
-    allow <- lead
-    while (q >= 1L && nw[q] < window) {
-      allow <- allow + nw[q]
-      q <- q - 1L
-    }
+    while (q >= 1L && nw[q] < window) q <- q - 1L
     prev_end <- if (q == 0L) 0L else end_k[q]
     gap <- start_k[p] - prev_end - 1L
-    if (is.na(gap) || gap < 0L || gap > allow) out[p] <- NA_integer_
+    if (is.na(gap) || gap < 0L || gap > lead) out[p] <- NA_integer_
   }
   # The longest run of located pages whose starts increase; the rest are NA.
   at <- which(!is.na(out))
@@ -2420,7 +2420,7 @@ crd_search <- function(store, query, top_k = 5L,
   invisible(rec)
 }
 
-# The columns of `cred_items`, one source of truth for the table and its rows.
+# The columns of `cred_items`, as its table is created.
 .crd_items_cols <- c(
   origin_id      = "VARCHAR NOT NULL",
   item_key       = "VARCHAR",

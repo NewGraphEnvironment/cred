@@ -36,8 +36,9 @@ into the page in the stored text, and still in order, so the increasing run keep
 (code-check round 2, reproduced on synthetic two-column pages: every start 906 characters late).
 So each page's last words are located the same way (a window ending within its last 30 words),
 and a start is kept only where it follows the previous page's located end within 30 words of
-the stored text; a page too short to anchor (a figure, a blank page) is walked past, its words
-allowed for.
+the stored text. A page too short to anchor (a figure, a blank page) is walked past to the page
+before it, with no more words allowed: an allowance counted from pdftools' text let a page's own
+words through where the reader had dropped the short page (code-check round 3).
 
 A page not located is `NA`, and widens the range a search reports. The only words a search can
 put on the wrong page are the few between one page's located end and the next page's located

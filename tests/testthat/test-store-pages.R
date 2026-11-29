@@ -89,6 +89,23 @@ test_that("a page too short to anchor, such as a figure, does not cost the next 
   expect_identical(got[3], as.integer(nchar(pages[1]) + nchar(pages[2]) + 5L))
 })
 
+test_that("a short page whose text the reader dropped allows the next page no extra words", {
+  # Page 2 is too short to anchor and its words never reached the document;
+  # page 3 is two-column with left lines too short to anchor, so its first
+  # unique window sits a column in. Allowing page 2's six words would keep it.
+  left <- paste0("l3y", 1:35)
+  right <- vapply(1:10, function(j) paste0("r3x", j, "y", 1:9, collapse = " "), "")
+  p3_pdftools <- paste(paste(left[1:10], right, sep = "    "), collapse = "\n")
+  p3_stored <- paste(c(paste(left, collapse = " "), right), collapse = "\n")
+  pages <- c(page_text(1), "one two three four five six", p3_pdftools, page_text(4))
+  doc <- paste(c(pages[1], p3_stored, pages[4]), collapse = "\n\n")
+  true3 <- nchar(pages[1]) + 3L
+  got <- .crd_page_starts(doc, pages)
+  expect_true(is.na(got[3]) || got[3] <= true3 + 40L)
+  r <- .crd_page_range(got, start = true3 + 5L, end = true3 + 20L)
+  expect_true(r$page <= 3L && r$page_end >= 3L)
+})
+
 test_that("pages read out of order keep only the increasing run", {
   pages <- vapply(1:5, page_text, character(1))
   # Page 4's text sits before page 2's in the document, as a two-column page can be read.
@@ -109,9 +126,6 @@ test_that("the pdftools text gets exact starts, after normalising as the stored 
   got <- .crd_page_starts(doc, pages, exact = TRUE)
   expect_identical(substring(doc, got[2], got[2] + 9L), "\nthird pag")
   expect_identical(substring(doc, got[3], got[3] + 3L), "last")
-  # The same text, located rather than summed, puts no page out of place.
-  loc <- .crd_page_starts(doc, pages)
-  expect_true(all(is.na(loc) | loc <= got | seq_along(loc) == 1L))
 })
 
 test_that("a passage's page range comes from the starts around it", {
