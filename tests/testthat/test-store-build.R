@@ -505,16 +505,19 @@ local_build_mocks <- function(ingest, env = parent.frame()) {
   local_mocked_bindings(
     .crd_zot_key_pdfs = function(...) {
       list(
-        sources = tibble::tibble(citation_key = c("keyA", "keyB", "keyC", "keyD"),
-                                 src_path = paths[c(1, 2, 3, 1)]),
+        sources = .crd_test_sources(c("keyA", "keyB", "keyC", "keyD"), paths[c(1, 2, 3, 1)]),
         left_out = tibble::tibble(citation_key = character(), item = character(),
                                   title = character(), reason = character())
       )
     },
     .crd_ollama_check = function(...) invisible(NULL),
-    .crd_store_ingest = function(store, paths, read = NULL, progress = NA) {
+    .crd_store_ingest = function(store, paths, read = NULL, progress = NA, ...) {
       assign("progress", progress, envir = .crd_build_seen)
-      ingest(unique(paths))
+      res <- ingest(unique(paths))
+      if (is.null(res$pages)) {
+        res$pages <- tibble::tibble(origin = character(), page = integer(), start = integer())
+      }
+      res
     },
     .env = env
   )

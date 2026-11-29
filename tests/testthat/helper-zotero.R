@@ -14,8 +14,9 @@ zot_schema <- c(
   groups = "CREATE TABLE groups (groupID INTEGER PRIMARY KEY, libraryID INT NOT NULL UNIQUE,
             name TEXT NOT NULL)",
   items = "CREATE TABLE items (itemID INTEGER PRIMARY KEY, itemTypeID INTEGER,
-           dateAdded TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, libraryID INTEGER,
-           key TEXT NOT NULL)",
+           dateAdded TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+           dateModified TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, libraryID INTEGER,
+           key TEXT NOT NULL, version INT NOT NULL DEFAULT 0)",
   fields = "CREATE TABLE fields (fieldID INTEGER PRIMARY KEY, fieldName TEXT NOT NULL)",
   itemData = "CREATE TABLE itemData (itemID INTEGER, fieldID INTEGER, valueID INTEGER)",
   # Untyped, as in Zotero: an empty result then comes back logical, not character.
@@ -74,10 +75,12 @@ zot_fixture <- function(env = parent.frame()) {
     }
     run("INSERT INTO itemData VALUES (?, ?, ?)", item_id, match(field, fields), vid)
   }
+  # `version` is the library's sync counter at the item's last synced change;
+  # `modified` its dateModified. Fixed, so nothing depends on the clock.
   item <- function(id, lib, key = NULL, title = NULL, url = NULL, abstract = NULL,
-                   added = "2020-01-01 00:00:00") {
-    run("INSERT INTO items (itemID, itemTypeID, dateAdded, libraryID, key) VALUES (?, 2, ?, ?, ?)",
-        id, added, lib, sprintf("ITEM%04d", id))
+                   added = "2020-01-01 00:00:00", version = id, modified = "2021-01-01 00:00:00") {
+    run("INSERT INTO items (itemID, itemTypeID, dateAdded, dateModified, libraryID, key, version)
+         VALUES (?, 2, ?, ?, ?, ?, ?)", id, added, modified, lib, sprintf("ITEM%04d", id), version)
     set_field(id, "citationKey", key)
     set_field(id, "title", title)
     set_field(id, "url", url)
@@ -88,8 +91,8 @@ zot_fixture <- function(env = parent.frame()) {
   attach <- function(id, parent, lib, file, added = "2020-01-01 00:00:00", url = NULL,
                      content_type = zot_pdf, bytes = file, link_mode = 1L) {
     att_key <- sprintf("ATT%05d", id)
-    run("INSERT INTO items (itemID, itemTypeID, dateAdded, libraryID, key) VALUES (?, 3, ?, ?, ?)",
-        id, added, lib, att_key)
+    run("INSERT INTO items (itemID, itemTypeID, dateAdded, dateModified, libraryID, key, version)
+         VALUES (?, 3, ?, ?, ?, ?, ?)", id, added, added, lib, att_key, id)
     run("INSERT INTO itemAttachments VALUES (?, ?, ?, ?, ?)",
         id, parent, link_mode, content_type, paste0("storage:", file))
     set_field(id, "url", url)

@@ -488,6 +488,32 @@ test_that("a copy that raced a write is taken again, and the retry is kept", {
   expect_identical(DBI::dbGetQuery(con, "SELECT count(*) AS n FROM items WHERE itemID = 300")$n, 1L)
 })
 
+# ---------------------------------------------------------------------------
+# A store source's item identity (#53)
+# ---------------------------------------------------------------------------
+
+test_that("a store source carries its parent's key, library, version and attachment", {
+  dir <- zot_fixture()
+  src <- .crd_zot_key_pdfs("hagen2019Trend", zotero_dir = dir, library = "Central")$sources
+  expect_identical(src$item_key, "ITEM0110")
+  expect_identical(src$library, "4733734")
+  expect_identical(src$attachment_key, "ATT00111")
+  expect_identical(src$item_version, 110L)
+  expect_identical(src$item_modified, "2021-01-01 00:00:00")
+
+  src <- .crd_zot_key_pdfs("hagen2019Trend", zotero_dir = dir, library = "user")$sources
+  expect_identical(c(src$item_key, src$library), c("ITEM0100", "user"))
+})
+
+test_that("a collection's sources carry each member's identity, one per PDF", {
+  dir <- zot_fixture()
+  src <- .crd_zot_collection_pdfs("species", zotero_dir = dir, library = "Central")$sources
+  expect_true(all(src$library == "4733734"))
+  expect_identical(unique(src$item_key[src$citation_key == "bottoms2023Critical"]), "ITEM0130")
+  expect_identical(sort(src$attachment_key[src$citation_key == "bottoms2023Critical"]),
+                   c("ATT00131", "ATT00132"))
+})
+
 test_that("a search's citation keys fall back to the last checkpoint while Zotero keeps writing", {
   dir <- zot_wal(zot_fixture())
   local_mocked_bindings(crd_zot_snapshot = function(...) {

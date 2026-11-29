@@ -118,21 +118,27 @@ local_update_world <- function(env = parent.frame()) {
                world$paths[i])
   }
   world$ingested <- list()
+  # The page reader the ingest uses; NULL is pdftools, which reads no page of
+  # these text files.
+  world$pages <- NULL
+  # The Zotero item version of each key, as the mocked resolver reports it now.
+  world$version <- c(keyA = 1L, keyB = 1L, keyC = 1L)
 
   real_ingest <- .crd_store_ingest
   local_mocked_bindings(
     .crd_zot_key_pdfs = function(citation_keys, ...) {
-      list(sources = tibble::tibble(citation_key = citation_keys,
-                                    src_path = unname(world$paths[citation_keys])),
+      list(sources = .crd_test_sources(citation_keys, unname(world$paths[citation_keys]),
+                                       version = world$version),
            left_out = tibble::tibble(citation_key = character(), item = character(),
                                      title = character(), reason = character()))
     },
     .crd_ollama_check = function(...) invisible(NULL),
-    .crd_store_ingest = function(store, paths, read = NULL, progress = FALSE, build_index = TRUE) {
+    .crd_store_ingest = function(store, paths, read = NULL, progress = FALSE, build_index = TRUE,
+                                 pages = NULL) {
       world$ingested[[length(world$ingested) + 1L]] <- paths
       world$progress <- c(world$progress, progress)
       real_ingest(store, paths, read = .crd_test_read_text, progress = progress,
-                  build_index = build_index)
+                  build_index = build_index, pages = world$pages)
     },
     .env = env
   )
@@ -169,9 +175,14 @@ contents <- function(path) {
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
   origins <- DBI::dbGetQuery(con, "SELECT origin FROM documents")$origin
   rec <- .crd_sources_read(con)
+  items <- .crd_items_read(con)
   list(
     ids = sort(.crd_origin_id(origins)),
     rec = if (!is.null(rec)) sort(paste(rec$origin_id, rec$md5)),
+    # Which item each document belongs to; the version it was read at is
+    # compared by the tests that move it, since a fresh build reads it now.
+    items = if (!is.null(items)) sort(paste(items$origin_id, items$item_key, items$library,
+                                            items$attachment_key)),
     chunks = DBI::dbGetQuery(con, "SELECT COUNT(*) AS n FROM chunks")$n,
     # The `chunks` view hides an embedding whose document is gone.
     embeddings = DBI::dbGetQuery(con, "SELECT COUNT(*) AS n FROM embeddings")$n,
@@ -183,7 +194,7 @@ contents <- function(path) {
 
 bm25_hits <- function(path, word) {
   store <- ragnar::ragnar_store_connect(path, read_only = TRUE)
-  on.exit(DBI::dbDisconnect(store@con, shutdown = TRUE))
+  on.exit(DBI::dbDisconnect(store@con, shutdown = TRUE), add = TRUE)
   nrow(ragnar::ragnar_retrieve_bm25(store, word, top_k = 50L))
 }
 
@@ -697,4 +708,129 @@ test_that("an update that only records a pre-0.4.0 store's files rebuilds the in
   expect_match(res$msgs, "added: 0 | replaced: 0 | removed: 0", fixed = TRUE)
   expect_true(.crd_test_schema(path)$content_hash)
   expect_true(.crd_test_cosine_indexed(path))
+})
+
+# --- The Zotero item each document belongs to (#53) --------------------------
+
+items_of <- function(path) {
+  con <- DBI::dbConnect(duckdb::duckdb(), path, read_only = TRUE)
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  .crd_items_read(con)
+}
+
+test_that("a build records each document's item, library, attachment and version", {
+  world <- local_update_world()
+  path <- build(world, c("keyA", "keyB"))
+  it <- items_of(path)
+  expect_identical(it$origin_id, .crd_origin_id(unname(world$paths[c("keyA", "keyB")])))
+  expect_identical(it$item_key, c("ITEM_keyA", "ITEM_keyB"))
+  expect_identical(it$library, c("user", "user"))
+  expect_identical(it$attachment_key, unname(world$keys[c("keyA", "keyB")]))
+  expect_identical(it$item_version, c(1L, 1L))
+  expect_identical(it$item_modified, rep("2021-01-01 00:00:00", 2L))
+})
+
+test_that("an update keeps a kept document's version, and reads an added or replaced one now", {
+  world <- local_update_world()
+  path <- build(world, c("keyA", "keyB"))
+  cat("zzzrevised\n", file = world$paths["keyB"], append = TRUE)
+  world$version[] <- 5L
+  res <- update(path, c("keyA", "keyB", "keyC"))
+  expect_match(res$msgs, "added: 1 | replaced: 1 | removed: 0 | kept: 1", fixed = TRUE)
+  it <- items_of(path)
+  expect_identical(setNames(it$item_version, it$item_key),
+                   c(ITEM_keyA = 1L, ITEM_keyB = 5L, ITEM_keyC = 5L))
+  # A version that moved on a kept document alone is not a reason to rewrite the store.
+  world$version[] <- 9L
+  expect_match(update(path, c("keyA", "keyB", "keyC"))$msgs, "Store is current", fixed = TRUE)
+})
+
+test_that("an update drops a removed document's item", {
+  world <- local_update_world()
+  path <- build(world, c("keyA", "keyB"))
+  update(path, "keyA")
+  expect_identical(items_of(path)$item_key, "ITEM_keyA")
+})
+
+test_that("a store built before item records gets them, and says it cannot vouch for them", {
+  world <- local_update_world()
+  path <- build(world, c("keyA", "keyB"))
+  con <- DBI::dbConnect(duckdb::duckdb(), path)
+  DBI::dbExecute(con, "DROP TABLE cred_items")
+  DBI::dbDisconnect(con, shutdown = TRUE)
+  world$version[] <- 3L
+  n <- length(world$ingested)
+
+  res <- update(path, c("keyA", "keyB"))
+  expect_match(res$msgs, "Recording the Zotero item of 2 stored document(s)", fixed = TRUE)
+  expect_identical(length(world$ingested), n)
+  expect_identical(items_of(path)$item_version, c(3L, 3L))
+  expect_match(update(path, c("keyA", "keyB"))$msgs, "Store is current", fixed = TRUE)
+})
+
+test_that("an older store with no item record still searches, naming no item", {
+  world <- local_update_world()
+  path <- build(world, c("keyA", "keyB"))
+  con <- DBI::dbConnect(duckdb::duckdb(), path)
+  DBI::dbExecute(con, "DROP TABLE cred_items")
+  DBI::dbDisconnect(con, shutdown = TRUE)
+  store <- ragnar::ragnar_store_connect(path, read_only = TRUE)
+  on.exit(DBI::dbDisconnect(store@con, shutdown = TRUE), add = TRUE)
+  res <- crd_search(store, "zzzonlykeyA", method = "bm25", zotero_dir = world$root)
+  expect_gt(nrow(res), 0L)
+  expect_true(all(is.na(res$item_key)) && all(is.na(res$library)))
+})
+
+test_that("a search names the item and library each hit's document belongs to", {
+  world <- local_update_world()
+  path <- build(world, c("keyA", "keyB"))
+  store <- ragnar::ragnar_store_connect(path, read_only = TRUE)
+  on.exit(DBI::dbDisconnect(store@con, shutdown = TRUE), add = TRUE)
+  res <- crd_search(store, "zzzonlykeyB", method = "bm25", zotero_dir = world$root)
+  expect_identical(names(res)[1:4], c("citation_key", "item_key", "library", "origin"))
+  hit <- res[grepl("zzzonlykeyB", res$text), ]
+  expect_gt(nrow(hit), 0L)
+  expect_true(all(hit$item_key == "ITEM_keyB" & hit$library == "user"))
+  empty <- crd_search(store, "zzzqqqnothingmatches", method = "bm25", zotero_dir = world$root)
+  expect_identical(names(empty), names(res))
+})
+
+# --- Where each PDF page starts (#56) ----------------------------------------
+
+test_that("a search names the pages a passage lies on, and a range where a page was not located", {
+  world <- local_update_world()
+  doc <- world$paths["keyA"]
+  starts <- .crd_test_paged_doc(doc, n = 5L, lost = 3L)
+  world$pages <- .crd_test_pages
+  path <- build(world, "keyA")
+  store <- ragnar::ragnar_store_connect(path, read_only = TRUE)
+  on.exit(DBI::dbDisconnect(store@con, shutdown = TRUE), add = TRUE)
+  # Through ragnar_retrieve(), which merges neighbouring chunks into list cells (#27).
+  res <- crd_search(store, "qqazz qqbzz qqczz qqdzz qqezz culvert", top_k = 10L,
+                    zotero_dir = world$root)
+  expect_gt(nrow(res), 1L)
+  true_page <- function(q) findInterval(q, starts)
+  for (i in seq_len(nrow(res))) {
+    expect_lte(res$page[i], true_page(res$start[i]))
+    expect_gte(res$page_end[i], true_page(res$end[i]))
+  }
+  # Page 3 was not located, so a passage starting on it reads from page 2.
+  on3 <- true_page(res$start) == 3L
+  expect_true(all(res$page[on3] == 2L))
+  # Page 4 follows the lost page 3, so it is not vouched for either; page 5,
+  # the last, follows page 4's end and is located: a passage on it is on that
+  # page exactly. The BM25 hit for its own word is on it.
+  last <- crd_search(store, "qqezz", top_k = 1L, zotero_dir = world$root)
+  on5 <- last[last$start >= starts[5], ]
+  expect_gt(nrow(on5), 0L)
+  expect_true(all(on5$page == 5L & on5$page_end == 5L))
+
+  # An update that replaces the document records its pages again; one that keeps it keeps them.
+  cat("zzzrevised\n", file = doc, append = TRUE)
+  update(path, c("keyA", "keyB"))
+  con <- DBI::dbConnect(duckdb::duckdb(), path, read_only = TRUE)
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  pg <- .crd_pages_read(con)
+  expect_identical(unique(pg$origin_id), .crd_origin_id(unname(doc)))
+  expect_identical(pg$page, 1:5)
 })

@@ -1383,6 +1383,53 @@ crd_store_connect <- function(store,
   invisible(reason)
 }
 
+#' The recorded Zotero item of each search hit's document
+#'
+#' @param con The store's DBI connection.
+#' @param origin `character` hit origins.
+#' @return A `list` of two `character` vectors parallel to `origin`,
+#'   `item_key` and `library`: `NA` where the store holds no record, each
+#'   distinct value joined by `/` where a document has two items.
+#' @noRd
+.crd_search_items <- function(con, origin) {
+  na <- rep(NA_character_, length(origin))
+  rec <- .crd_items_read(con)
+  if (is.null(rec) || length(origin) == 0L) return(list(item_key = na, library = na))
+  ids <- .crd_origin_id(origin)
+  join <- function(col) {
+    by_id <- vapply(split(rec[[col]], rec$origin_id), function(v) {
+      v <- unique(v[!is.na(v)])
+      if (length(v) == 0L) NA_character_ else paste(v, collapse = "/")
+    }, character(1L))
+    unname(by_id[ids])
+  }
+  list(item_key = join("item_key"), library = join("library"))
+}
+
+#' The PDF pages each search hit can lie on
+#'
+#' @param con The store's DBI connection.
+#' @param origin,start,end Parallel: each hit's origin and character range.
+#' @return A `list` of `page` and `page_end`, `integer` parallel to `origin`,
+#'   `NA` where the store holds no pages for the document.
+#' @noRd
+.crd_search_pages <- function(con, origin, start, end) {
+  page <- page_end <- rep(NA_integer_, length(origin))
+  rec <- .crd_pages_read(con)
+  if (is.null(rec) || length(origin) == 0L) return(list(page = page, page_end = page_end))
+  ids <- .crd_origin_id(origin)
+  for (id in intersect(unique(ids), rec$origin_id)) {
+    r <- rec[rec$origin_id == id, , drop = FALSE]
+    starts <- rep(NA_integer_, max(r$page))
+    starts[r$page] <- r$start
+    hit <- ids == id
+    pr <- .crd_page_range(starts, start[hit], end[hit])
+    page[hit] <- pr$page
+    page_end[hit] <- pr$page_end
+  }
+  list(page = page, page_end = page_end)
+}
+
 #' Search a ragnar evidence store for passages supporting a claim
 #'
 #' Retrieves the passages most relevant to `query` and labels each with the
@@ -1475,10 +1522,28 @@ crd_store_connect <- function(store,
 #'   dplyr::arrange(dplyr::filter(res, metric == "bm25"), dplyr::desc(score))
 #'   ```
 #'   - `citation_key` (`character`) — BBT key, `NA` if unresolvable.
+#'   - `item_key`, `library` (`character`) — the Zotero item the passage's
+#'     document belongs to, as the store recorded it when the document was
+#'     read: the parent item's key, and `"user"` (My Library) or a group's
+#'     groupID. A key names an item only within its library, so the two
+#'     together identify it. `NA` for a store built before cred recorded
+#'     items, until it is rebuilt. A file that sits under two items lists
+#'     both, joined by `/`. [crd_store_check()] says whether each item is
+#'     still there and unchanged.
 #'   - `origin` (`character`) — source path recorded in the store.
 #'   - `chunk_id`, `start`, `end` (`integer`) — location within the document.
 #'     A returned passage may be several adjacent chunks merged into one, in
 #'     which case `chunk_id` is the first of them and `start`/`end` span them all.
+#'   - `page`, `page_end` (`integer`) — the first and last page of the PDF
+#'     the passage can lie on: the page in the PDF file, counted from 1, not
+#'     the number printed on it. Where the pages around a passage were located
+#'     in the stored text they are its pages; where one was not, the range
+#'     widens to hold it. A page counts as located only where the stored text
+#'     reaches its start within 30 words of the previous page's end, and those
+#'     few words between (a footer, a page number, a running head) read as the
+#'     earlier page. `NA` for
+#'     a document not read from a PDF, and for a store built before cred
+#'     recorded pages, until it is rebuilt.
 #'   - `text` (`character`) — the retrieved passage, verbatim.
 #'   - `score` (`numeric`) — retrieval metric value. Where a passage merges
 #'     several chunks this is the best score among them: highest for `bm25`,
@@ -1531,8 +1596,10 @@ crd_search <- function(store, query, top_k = 5L,
   )
 
   if (is.null(res) || nrow(res) == 0L) {
-    return(tibble::tibble(citation_key = character(), origin = character(),
+    return(tibble::tibble(citation_key = character(), item_key = character(),
+                          library = character(), origin = character(),
                           chunk_id = integer(), start = integer(), end = integer(),
+                          page = integer(), page_end = integer(),
                           text = character(), score = numeric(),
                           metric = character(), method = character()))
   }
@@ -1544,15 +1611,23 @@ crd_search <- function(store, query, top_k = 5L,
   # on a list rather than degrading to NA.
   origin <- .crd_flat(res$origin, "character", "first", n = nrow(res))
   scored <- .crd_retrieval_score(res)
+  items <- .crd_search_items(store@con, origin)
+  start <- .crd_flat(res$start, "integer", "first", n = nrow(res))
+  end <- .crd_flat(res$end, "integer", "max", n = nrow(res))
+  pages <- .crd_search_pages(store@con, origin, start, end)
 
   # `chunk_id` takes the first constituent, matching ragnar's own
   # `start = first(start)` when it merges chunks into one row.
   tibble::tibble(
     citation_key = .crd_zot_key_from_path(origin, zotero_dir = zotero_dir),
+    item_key     = items$item_key,
+    library      = items$library,
     origin       = origin,
     chunk_id     = .crd_flat(res$chunk_id, "integer", "first", n = nrow(res)),
-    start        = .crd_flat(res$start, "integer", "first", n = nrow(res)),
-    end          = .crd_flat(res$end, "integer", "max", n = nrow(res)),
+    start        = start,
+    end          = end,
+    page         = pages$page,
+    page_end     = pages$page_end,
     text         = .crd_flat(res$text, "character", "first", n = nrow(res)),
     score        = scored$score,
     metric       = scored$metric,
@@ -1576,7 +1651,9 @@ crd_search <- function(store, query, top_k = 5L,
 #' @param collection `character(1)` collection name or `parent/child` path.
 #' @param zotero_dir `character(1)` Zotero data directory.
 #' @param library As in [crd_zot_src_lookup()].
-#' @return A `list`: `sources` (`citation_key`, `src_path`, one row per PDF)
+#' @return A `list`: `sources` (`citation_key`, `src_path`, one row per PDF,
+#'   with its parent's identity from [.crd_zot_identity()], `item_key`,
+#'   `library`, `item_version`, `item_modified`, and its `attachment_key`)
 #'   and `left_out` (`citation_key`, `item`, `title`, `reason`).
 #' @noRd
 .crd_zot_collection_pdfs <- function(collection, zotero_dir = "~/Zotero",
@@ -1728,8 +1805,14 @@ crd_search <- function(store, query, top_k = 5L,
   members$reason[no_pdf] <- "no live PDF"
 
   left_out <- members[!is.na(members$reason), c("citation_key", "item", "title", "reason")]
+  idn <- .crd_zot_identity(con, att$item_id)
+  m <- match(att$item_id, idn$item_id)
   list(
-    sources = tibble::tibble(citation_key = att$citation_key, src_path = att$src_path),
+    sources = tibble::tibble(citation_key = att$citation_key, src_path = att$src_path,
+                             item_key = idn$item_key[m], library = idn$library[m],
+                             attachment_key = att$attachment_key,
+                             item_version = idn$item_version[m],
+                             item_modified = idn$item_modified[m]),
     left_out = tibble::as_tibble(left_out)
   )
 }
@@ -1830,13 +1913,22 @@ crd_search <- function(store, query, top_k = 5L,
 #'   `NULL` for [ragnar::read_as_markdown()].
 #' @param min_chars `integer(1)` a refused part this short or shorter is
 #'   dropped rather than split again.
+#' @param pages `function(path)` returning the text of each PDF page, or
+#'   `NULL` for [pdftools::pdf_text()]. Read for the page starts
+#'   ([.crd_page_starts()]), written to a `pages-*.tsv` of the document's own
+#'   in `notes_dir`, and as the fallback reader.
 #' @return A `function(path)` returning `ragnar::MarkdownDocumentChunks`, with
 #'   an `embedding` column unless the embedding service itself failed.
 #' @noRd
-.crd_ingest_prepare <- function(embed, notes_dir, read = NULL, min_chars = 64L) {
+.crd_ingest_prepare <- function(embed, notes_dir, read = NULL, min_chars = 64L, pages = NULL) {
   if (is.null(read)) {
     read <- eval(quote(function(path) ragnar::read_as_markdown(path)), baseenv())
   }
+  if (is.null(pages)) {
+    pages <- eval(quote(function(path) pdftools::pdf_text(path)), baseenv())
+  }
+  page_starts <- .crd_page_starts
+  environment(page_starts) <- baseenv()
 
   prepare <- function(path) {
     held <- new.env(parent = emptyenv())
@@ -1861,18 +1953,35 @@ crd_search <- function(store, query, top_k = 5L,
     on.exit(options(op), add = TRUE)
 
     md <- tryCatch(read(path), error = function(e) e)
+    pdf_pages <- NULL
+    exact <- FALSE
     if (inherits(md, "error") || !nzchar(trimws(as.character(md)))) {
       why <- if (inherits(md, "error")) conditionMessage(md) else "no text"
-      txt <- tryCatch(paste(pdftools::pdf_text(path), collapse = "\n\n"),
-                      error = function(e) e)
-      if (inherits(txt, "error")) {
-        skip(paste0("markdown reader: ", why, "; pdftools: ", conditionMessage(txt)))
+      pdf_pages <- tryCatch(pages(path), error = function(e) e)
+      if (inherits(pdf_pages, "error")) {
+        skip(paste0("markdown reader: ", why, "; pdftools: ", conditionMessage(pdf_pages)))
       }
+      txt <- paste(pdf_pages, collapse = "\n\n")
       if (!nzchar(trimws(txt))) skip(paste0("no text (markdown reader: ", why, "; pdftools: no text)"))
       md <- ragnar::MarkdownDocument(txt, origin = path)
+      exact <- TRUE
       note("read_pdftools", why)
     }
     doc <- as.character(md)
+
+    # Where each PDF page starts in `doc`, to a file of the document's own
+    # (#56). Written now, before any return: a document whose chunks go back
+    # unembedded is still ingested, by ragnar's main process. A file with no
+    # pages (not a PDF) writes none, and a failure costs the pages only.
+    if (is.null(pdf_pages)) pdf_pages <- tryCatch(pages(path), error = function(e) NULL)
+    if (is.character(pdf_pages) && length(pdf_pages) > 0L) {
+      st <- tryCatch(page_starts(doc, pdf_pages, exact = exact), error = function(e) NULL)
+      if (!is.null(st)) {
+        out <- tempfile(paste0("pages-", Sys.getpid(), "-"), tmpdir = notes_dir, fileext = ".tsv")
+        cat(paste0(path, "\t", seq_along(st), "\t", ifelse(is.na(st), "NA", st), "\n"),
+            sep = "", file = out)
+      }
+    }
 
     chunks <- tryCatch(ragnar::markdown_chunk(md), error = function(e) e)
     if (inherits(chunks, "error")) skip(paste0("chunking: ", conditionMessage(chunks)))
@@ -1944,10 +2053,185 @@ crd_search <- function(store, query, top_k = 5L,
   }
 
   environment(prepare) <- list2env(
-    list(embed = embed, notes_dir = notes_dir, read = read, min_chars = as.integer(min_chars)),
+    list(embed = embed, notes_dir = notes_dir, read = read, min_chars = as.integer(min_chars),
+         pages = pages, page_starts = page_starts),
     parent = baseenv()
   )
   prepare
+}
+
+#' Where each PDF page starts in a document's stored text
+#'
+#' A store keeps a document as one text and its chunks as character ranges in
+#' it, so a page is known only if the position where it starts is recorded at
+#' ingest (#56). The markdown reader converts the whole file at once and keeps
+#' no page breaks, so each page that [pdftools::pdf_text()] reads is located
+#' in that text: a run of `window` words that begins within the page's first
+#' `lead` words (past a running head) and occurs exactly once in the whole
+#' text marks where the page starts. Pages located out of order (a phrase
+#' repeated) are dropped by keeping the longest run of pages whose positions
+#' increase. Words are counted in pdftools' order, which interleaves the
+#' columns of a two-column page that the stored text writes one after the
+#' other, so an anchor can sit well into its page in the stored text. Each
+#' start is therefore checked against the stored text: the previous page's
+#' last words are located the same way (an end window within its last `lead`
+#' words), and a start more than `lead` stored words after them is dropped;
+#' a page too short to anchor is walked past to the page before it, with no
+#' more words allowed. A page not located is `NA`,
+#' and widens the range a search reports; the few words between one page's
+#' located end and the next page's located start read as the earlier page.
+#' The first page starts at 1.
+#'
+#' With `exact = TRUE` the text is the pdftools pages themselves, joined by a
+#' blank line, as [.crd_ingest_prepare()] reads a PDF the markdown reader
+#' cannot. Each page is then normalised as [ragnar::MarkdownDocument()]
+#' normalises the whole (line breaks, trailing whitespace) and the starts are
+#' summed from those lengths, checked against the stored text; on a mismatch
+#' the pages are located as above.
+#'
+#' **Runs inside a mirai worker**, as part of `prepare`, so it calls only base
+#' R, `stringr::` and `ragnar::` and reaches nothing in cred; [.crd_ingest_prepare()] gives
+#' it a [baseenv()] environment.
+#'
+#' @param doc `character(1)` the document's stored text.
+#' @param pages `character` the text of each PDF page, in order.
+#' @param exact `logical(1)` whether `doc` is `pages` joined by a blank line.
+#' @param window,lead `integer(1)` words in an anchor, and how far into a page
+#'   an anchor may begin.
+#' @return `integer`, one start per page (1-based character position in
+#'   `doc`), `NA` for a page not located.
+#' @noRd
+.crd_page_starts <- function(doc, pages, exact = FALSE, window = 8L, lead = 30L) {
+  n <- length(pages)
+  if (n == 0L) return(integer())
+  if (exact) {
+    norm <- vapply(pages, function(p) as.character(ragnar::MarkdownDocument(p, origin = "page")),
+                   character(1L), USE.NAMES = FALSE)
+    if (identical(paste(norm, collapse = "\n\n"), doc)) {
+      return(as.integer(cumsum(c(1L, nchar(norm[-n]) + 2L))))
+    }
+  }
+  # stringr (ICU), not gregexpr(perl = TRUE): on a book's UTF-8 text the
+  # latter and regmatches() took 30 s each, where this takes a tenth of one.
+  words <- function(x) {
+    loc <- stringr::str_locate_all(x, "[\\p{L}\\p{N}]+")[[1L]]
+    list(w = tolower(stringr::str_sub(x, loc[, 1L], loc[, 2L])), at = as.integer(loc[, 1L]))
+  }
+  d <- words(doc)
+  out <- rep(NA_integer_, n)
+  out[1L] <- 1L
+  nd <- length(d$w)
+  if (nd < window) return(out)
+  gram <- function(w, from) {
+    do.call(paste, lapply(0:(window - 1L), function(i) w[from + i]))
+  }
+  starts <- seq_len(nd - window + 1L)
+  g <- gram(d$w, starts)
+  once <- !(duplicated(g) | duplicated(g, fromLast = TRUE))
+  # Every candidate window of every page, matched in one call: match() hashes
+  # its table on each call, and the document's windows number in the 100,000s.
+  # A page's start windows begin within its first `lead` words; its end
+  # windows end within its last `lead` words.
+  cand <- lapply(seq_len(n), function(p) {
+    pw <- words(pages[p])$w
+    m <- length(pw) - window + 1L
+    if (m < 1L) return(NULL)
+    first <- seq_len(min(lead, m))
+    last <- seq.int(max(1L, m - lead + 1L), m)
+    data.frame(page = p, from = c(first, last),
+               end = rep(c(FALSE, TRUE), c(length(first), length(last))),
+               gram = gram(pw, c(first, last)))
+  })
+  cand <- do.call(rbind, cand)
+  start_k <- end_k <- rep(NA_integer_, n)
+  if (!is.null(cand) && nrow(cand) > 0L) {
+    cand$k <- match(cand$gram, g)
+    cand <- cand[!is.na(cand$k) & once[cand$k], , drop = FALSE]
+    # A page starts at its earliest unique start window, and its located text
+    # ends at the last word of its latest unique end window.
+    st <- cand[!cand$end & cand$page > 1L, , drop = FALSE]
+    st <- st[order(st$page, st$from), , drop = FALSE]
+    st <- st[!duplicated(st$page), , drop = FALSE]
+    start_k[st$page] <- st$k
+    en <- cand[cand$end, , drop = FALSE]
+    en <- en[order(en$page, -en$from), , drop = FALSE]
+    en <- en[!duplicated(en$page), , drop = FALSE]
+    end_k[en$page] <- en$k + window - 1L
+    out[st$page] <- d$at[st$k]
+  }
+  # A start counts only where the stored text reaches it within `lead` words
+  # of the previous page's located end. Words are counted in pdftools' order
+  # on the page, which can interleave columns that the stored text writes one
+  # after the other, so an anchor near the top of a page by pdftools can sit a
+  # column into it here; checked against the stored text, it cannot.
+  # A page too short to anchor (a figure, a blank page) is walked past to the
+  # page before it; the first page's text begins the document. The allowance
+  # stays `lead` stored words whatever was walked past: a word count taken from
+  # pdftools would let a page's own words through where the reader dropped the
+  # short page's text.
+  nw <- vapply(pages, function(x) length(words(x)$w), integer(1L), USE.NAMES = FALSE)
+  for (p in seq_len(n)[-1L]) {
+    if (is.na(out[p])) next
+    q <- p - 1L
+    while (q >= 1L && nw[q] < window) q <- q - 1L
+    prev_end <- if (q == 0L) 0L else end_k[q]
+    gap <- start_k[p] - prev_end - 1L
+    if (is.na(gap) || gap < 0L || gap > lead) out[p] <- NA_integer_
+  }
+  # The longest run of located pages whose starts increase; the rest are NA.
+  at <- which(!is.na(out))
+  if (length(at) > 1L) {
+    v <- out[at]
+    len <- rep(1L, length(v))
+    prev <- rep(0L, length(v))
+    for (i in seq_along(v)[-1L]) {
+      j <- which(v[seq_len(i - 1L)] < v[i])
+      if (length(j) > 0L) {
+        best <- j[which.max(len[j])]
+        len[i] <- len[best] + 1L
+        prev[i] <- best
+      }
+    }
+    keep <- integer()
+    i <- which.max(len)
+    while (i > 0L) {
+      keep <- c(i, keep)
+      i <- prev[i]
+    }
+    out[at[-keep]] <- NA_integer_
+  }
+  out
+}
+
+#' The PDF pages a passage can lie on, from where its document's pages start
+#'
+#' A passage from `start` to `end` lies on pages from the last located page
+#' that starts at or before `start`, through the page before the first
+#' located page that starts after `end` (or the last page). Where every page
+#' around it is located, that is exactly its page or pages.
+#'
+#' @param starts `integer` one start per page, in page order, `NA` where not
+#'   located (from [.crd_page_starts()]); the first page is never `NA`.
+#' @param start,end `integer`, parallel: passages' character positions.
+#' @return A `list` of `page` and `page_end`, `integer` parallel to `start`;
+#'   `NA` where `starts` is empty.
+#' @noRd
+.crd_page_range <- function(starts, start, end) {
+  if (length(starts) == 0L || is.na(starts[1L])) {
+    na <- rep(NA_integer_, length(start))
+    return(list(page = na, page_end = na))
+  }
+  pg <- which(!is.na(starts))
+  at <- starts[pg]
+  # The located page each position falls in; 0 (before the first) is page 1.
+  i_lo <- pmax(findInterval(start, at), 1L)
+  i_hi <- pmax(findInterval(end, at), 1L)
+  lo <- pg[i_lo]
+  hi <- ifelse(i_hi >= length(pg), length(starts), pg[pmin(i_hi + 1L, length(pg))] - 1L)
+  na <- is.na(start) | is.na(end)
+  lo[na] <- NA_integer_
+  hi[na] <- NA_integer_
+  list(page = as.integer(lo), page_end = as.integer(pmax(hi, lo)))
 }
 
 #' Read the notes `.crd_ingest_prepare()`'s workers wrote
@@ -1959,7 +2243,7 @@ crd_search <- function(store, query, top_k = 5L,
 #' @return A [tibble][tibble::tibble] with `origin`, `kind`, `detail`.
 #' @noRd
 .crd_ingest_notes <- function(notes_dir) {
-  files <- sort(list.files(notes_dir, pattern = "[.]tsv$", full.names = TRUE))
+  files <- sort(list.files(notes_dir, pattern = "^notes-.*[.]tsv$", full.names = TRUE))
   lines <- unlist(lapply(files, readLines, warn = FALSE, encoding = "UTF-8"), use.names = FALSE)
   if (is.null(lines)) lines <- character()
   lines <- lines[nzchar(lines)]
@@ -1968,6 +2252,26 @@ crd_search <- function(store, query, top_k = 5L,
     origin = sub("\t.*$", "", lines),
     kind = sub("\t.*$", "", rest),
     detail = sub("^[^\t]*\t", "", rest)
+  )
+}
+
+#' Read the page starts `.crd_ingest_prepare()`'s workers wrote
+#'
+#' @param notes_dir `character(1)` the directory the pages files are in.
+#' @return A [tibble][tibble::tibble] with `origin`, `page` and `start`
+#'   (`integer`, `NA` for a page not located).
+#' @noRd
+.crd_ingest_pages <- function(notes_dir) {
+  files <- sort(list.files(notes_dir, pattern = "^pages-.*[.]tsv$", full.names = TRUE))
+  lines <- unlist(lapply(files, readLines, warn = FALSE, encoding = "UTF-8"), use.names = FALSE)
+  if (is.null(lines)) lines <- character()
+  lines <- lines[nzchar(lines)]
+  start <- sub("^.*\t", "", lines)
+  rest <- sub("\t[^\t]*$", "", lines)
+  tibble::tibble(
+    origin = sub("\t[^\t]*$", "", rest),
+    page = as.integer(sub("^.*\t", "", rest)),
+    start = suppressWarnings(as.integer(ifelse(start == "NA", NA_character_, start)))
   )
 }
 
@@ -1999,15 +2303,18 @@ crd_search <- function(store, query, top_k = 5L,
 #'   ragnar 0.4.0 prints each origin literally (#49).
 #' @param build_index `logical(1)` passed to ragnar. [crd_store_update()]
 #'   passes `FALSE` and builds the index on its compacted copy instead.
+#' @param pages As in [.crd_ingest_prepare()].
 #' @return A `list`: `ingested` (paths now in the store), `skipped`
-#'   (`origin`, `reason`) and `notes` (`origin`, `kind`, `detail`: fallback
-#'   reads, split and dropped chunks).
+#'   (`origin`, `reason`), `notes` (`origin`, `kind`, `detail`: fallback
+#'   reads, split and dropped chunks) and `pages` (`origin`, `page`, `start`,
+#'   for the ingested documents only).
 #' @noRd
-.crd_store_ingest <- function(store, paths, read = NULL, progress = FALSE, build_index = TRUE) {
+.crd_store_ingest <- function(store, paths, read = NULL, progress = FALSE, build_index = TRUE,
+                              pages = NULL) {
   notes_dir <- tempfile("cred-ingest-")
   dir.create(notes_dir)
   on.exit(unlink(notes_dir, recursive = TRUE), add = TRUE)
-  prepare <- .crd_ingest_prepare(store@embed, notes_dir, read = read)
+  prepare <- .crd_ingest_prepare(store@embed, notes_dir, read = read, pages = pages)
 
   res <- withCallingHandlers(
     ragnar::ragnar_store_ingest(store, paths, prepare = prepare, progress = progress,
@@ -2038,13 +2345,15 @@ crd_search <- function(store, query, top_k = 5L,
     paste0("not ingested; ragnar reported status ",
            ifelse(is.na(row) | is.na(ing_summary$status[row]), "none", ing_summary$status[row]))
   ))
+  pages <- .crd_ingest_pages(notes_dir)
   list(
     ingested = paths[paths %in% docs],
     skipped = tibble::tibble(
       origin = c(said$origin, unsaid),
       reason = c(said$detail, unsaid_reason)
     ),
-    notes = notes[notes$kind != "skipped", , drop = FALSE]
+    notes = notes[notes$kind != "skipped", , drop = FALSE],
+    pages = pages[pages$origin %in% docs, , drop = FALSE]
   )
 }
 
@@ -2111,6 +2420,149 @@ crd_search <- function(store, query, top_k = 5L,
   invisible(rec)
 }
 
+# The columns of `cred_items`, as its table is created.
+.crd_items_cols <- c(
+  origin_id      = "VARCHAR NOT NULL",
+  item_key       = "VARCHAR",
+  library        = "VARCHAR",
+  attachment_key = "VARCHAR",
+  item_version   = "INTEGER",
+  item_modified  = "VARCHAR"
+)
+
+#' Read and write the Zotero item each stored document belongs to
+#'
+#' A document's origin names its attachment, which is the most changeable
+#' thing in a Zotero library: attach the same PDF again and its key changes.
+#' The work it belongs to is its parent item, named by key and library
+#' together, since a key is unique only within one library (#53). So
+#' [crd_store_build()] and [crd_store_update()] keep `cred_items` in the
+#' store: by [.crd_origin_id()], the parent's `item_key` and `library`, the
+#' `attachment_key`, and the parent's `item_version` and `item_modified` as
+#' they were when the document was read, which [crd_store_check()] compares
+#' with Zotero now. A file one item holds has one row; a file that sits under
+#' two items (a linked file) has one per item.
+#'
+#' @param con A DBI connection to the store, writable for the write.
+#' @param items `data.frame` with the columns of `.crd_items_cols`. A write
+#'   replaces the whole record.
+#' @return `.crd_items_read()`: a `data.frame`, or `NULL` for a store with no
+#'   record.
+#' @noRd
+.crd_items_read <- function(con) {
+  if (!DBI::dbExistsTable(con, "cred_items")) return(NULL)
+  DBI::dbGetQuery(con, paste("SELECT", paste(names(.crd_items_cols), collapse = ", "),
+                             "FROM cred_items ORDER BY origin_id, item_key"))
+}
+
+#' @rdname .crd_items_read
+#' @noRd
+.crd_items_write <- function(con, items) {
+  cols <- names(.crd_items_cols)
+  if (!all(cols %in% names(items))) {
+    stop("The item record needs the columns ", paste(cols, collapse = ", "), call. = FALSE)
+  }
+  items <- data.frame(origin_id = as.character(items$origin_id),
+                      item_key = as.character(items$item_key),
+                      library = as.character(items$library),
+                      attachment_key = as.character(items$attachment_key),
+                      item_version = as.integer(items$item_version),
+                      item_modified = as.character(items$item_modified))
+  if (anyNA(items$origin_id)) stop("The item record needs an origin on every row.", call. = FALSE)
+  key <- paste(items$origin_id, items$item_key, items$library, sep = "\r")
+  if (anyDuplicated(key)) {
+    stop("The item record holds each document's item once; repeated: ",
+         paste(unique(items$origin_id[duplicated(key)]), collapse = ", "), call. = FALSE)
+  }
+  ddl <- paste(names(.crd_items_cols), unname(.crd_items_cols), collapse = ", ")
+  DBI::dbWithTransaction(con, {
+    DBI::dbExecute(con, paste0("CREATE OR REPLACE TABLE cred_items (", ddl, ")"))
+    if (nrow(items) > 0L) DBI::dbAppendTable(con, "cred_items", items)
+  })
+  invisible(items)
+}
+
+#' An empty item record, typed as `cred_items` is
+#' @noRd
+.crd_items_empty <- function() {
+  data.frame(origin_id = character(), item_key = character(), library = character(),
+             attachment_key = character(), item_version = integer(), item_modified = character())
+}
+
+#' The item record of some resolved sources
+#'
+#' @param src Sources from [.crd_store_sources()].
+#' @return A `data.frame` with the columns of `.crd_items_cols`, one row per
+#'   (document, item).
+#' @noRd
+.crd_items_of <- function(src) {
+  out <- data.frame(origin_id = .crd_origin_id(src$src_path),
+                    item_key = as.character(src$item_key),
+                    library = as.character(src$library),
+                    attachment_key = as.character(src$attachment_key),
+                    item_version = as.integer(src$item_version),
+                    item_modified = as.character(src$item_modified))
+  out <- out[!duplicated(paste(out$origin_id, out$item_key, out$library, sep = "\r")), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+# The columns of `cred_pages`.
+.crd_pages_cols <- c(origin_id = "VARCHAR NOT NULL", page = "INTEGER NOT NULL", start = "INTEGER")
+
+#' Read and write where each stored document's PDF pages start
+#'
+#' `cred_pages` holds, by [.crd_origin_id()], one row per PDF page of each
+#' stored document read from a PDF: the page number and the character
+#' position in the document's stored text where it starts, `NULL` for a page
+#' that could not be located ([.crd_page_starts()]). [crd_search()] reads it
+#' for `page` and `page_end` (#56).
+#'
+#' @param con A DBI connection to the store, writable for the write.
+#' @param pages `data.frame` with `origin_id`, `page`, `start`. A write
+#'   replaces the whole record.
+#' @return `.crd_pages_read()`: a `data.frame`, or `NULL` for a store with no
+#'   record.
+#' @noRd
+.crd_pages_read <- function(con) {
+  if (!DBI::dbExistsTable(con, "cred_pages")) return(NULL)
+  DBI::dbGetQuery(con, "SELECT origin_id, page, start FROM cred_pages ORDER BY origin_id, page")
+}
+
+#' @rdname .crd_pages_read
+#' @noRd
+.crd_pages_write <- function(con, pages) {
+  pages <- data.frame(origin_id = as.character(pages$origin_id), page = as.integer(pages$page),
+                      start = as.integer(pages$start))
+  if (anyNA(pages$origin_id) || anyNA(pages$page)) {
+    stop("The page record needs an origin and a page number on every row.", call. = FALSE)
+  }
+  if (anyDuplicated(pages[c("origin_id", "page")])) {
+    stop("The page record holds each page of a document once.", call. = FALSE)
+  }
+  ddl <- paste(names(.crd_pages_cols), unname(.crd_pages_cols), collapse = ", ")
+  DBI::dbWithTransaction(con, {
+    DBI::dbExecute(con, paste0("CREATE OR REPLACE TABLE cred_pages (", ddl, ")"))
+    if (nrow(pages) > 0L) DBI::dbAppendTable(con, "cred_pages", pages)
+  })
+  invisible(pages)
+}
+
+#' The page record of an ingest's pages
+#' @param pages The `pages` of [.crd_store_ingest()].
+#' @noRd
+.crd_pages_of <- function(pages) {
+  out <- data.frame(origin_id = .crd_origin_id(pages$origin), page = as.integer(pages$page),
+                    start = as.integer(pages$start))
+  out[!duplicated(out[c("origin_id", "page")]), , drop = FALSE]
+}
+
+#' Rows of two item records as comparable strings
+#' @noRd
+.crd_items_rows <- function(x) {
+  do.call(paste, c(lapply(x[names(.crd_items_cols)], as.character), sep = "\r"))
+}
+
 #' Read and write which ragnar last built or updated a store
 #'
 #' A store does not record the ragnar that wrote it, and a manifest value taken
@@ -2172,9 +2624,9 @@ crd_search <- function(store, query, top_k = 5L,
 #' for, before an ingest that can take hours.
 #'
 #' @inheritParams crd_store_build
-#' @return A [tibble][tibble::tibble] (`citation_key`, `src_path`), one row
-#'   per resolved PDF, whether or not the file is on this machine. Errors when
-#'   nothing resolved.
+#' @return A [tibble][tibble::tibble] (`citation_key`, `src_path`, and the
+#'   identity columns of [.crd_zot_pdf_sources()]), one row per resolved PDF,
+#'   whether or not the file is on this machine. Errors when nothing resolved.
 #' @noRd
 .crd_store_sources <- function(collection, citation_keys, zotero_dir, library) {
   resolved <- if (!is.null(collection)) {
@@ -2418,6 +2870,22 @@ crd_store_build <- function(store_path,
     }
   )
   tryCatch(
+    .crd_items_write(store@con, .crd_items_of(src[src$src_path %in% ing$ingested, , drop = FALSE])),
+    error = function(e) {
+      warning("Could not record the Zotero item of each document in the store: ",
+              conditionMessage(e), "\n  crd_search() will not name items, and crd_store_check() ",
+              "will report every document as not recorded, until a rebuild.", call. = FALSE)
+    }
+  )
+  tryCatch(
+    .crd_pages_write(store@con, .crd_pages_of(ing$pages)),
+    error = function(e) {
+      warning("Could not record where each document's pages start in the store: ",
+              conditionMessage(e), "\n  crd_search() will return no page until a rebuild.",
+              call. = FALSE)
+    }
+  )
+  tryCatch(
     .crd_ragnar_stamp_write(store@con),
     error = function(e) {
       warning("Could not record the ragnar version in the store: ", conditionMessage(e),
@@ -2437,7 +2905,7 @@ crd_store_build <- function(store_path,
 
   message("Store built: ", store_path, " | docs: ", n_docs, " | chunks: ", n_chunks,
           " | model: ", model)
-  invisible(src[src$src_path %in% ing$ingested, , drop = FALSE])
+  invisible(src[src$src_path %in% ing$ingested, c("citation_key", "src_path"), drop = FALSE])
 }
 
 #' Bring an existing evidence store up to date with Zotero
@@ -2449,6 +2917,15 @@ crd_store_build <- function(store_path,
 #' removed. Everything else is kept as it is, without being read or embedded
 #' again. The result holds the documents a fresh build from the same arguments
 #' would hold, at the cost of the changes alone.
+#'
+#' **What it records of each document.** The Zotero item it belongs to (see
+#' [crd_store_check()]) and where its PDF pages start (see [crd_search()]). A
+#' newly read document takes its item as it is now; a kept one keeps the
+#' version and modification time its item had when it was read, so
+#' [crd_store_check()] can say the item changed since, where a fresh build
+#' would record it as it is now. A kept document of a store built before cred
+#' recorded items has its item recorded as it is now, and the update says so; one
+#' built before cred recorded pages has none until it is read again.
 #'
 #' **How a document is matched.** A store records each document by the path
 #' its PDF had on the machine that built it. A file Zotero holds is matched by
@@ -2570,6 +3047,8 @@ crd_store_update <- function(store_path,
           add = TRUE)
   docs <- DBI::dbGetQuery(store@con, "SELECT doc_id, origin FROM documents")
   rec <- .crd_sources_read(store@con)
+  old_items <- .crd_items_read(store@con)
+  old_pages <- .crd_pages_read(store@con)
   docs$id <- .crd_origin_id(docs$origin)
   stored <- ids %in% docs$id
 
@@ -2640,16 +3119,42 @@ crd_store_update <- function(store_path,
   same_rec <- function(x) {
     !is.null(rec) && setequal(paste(rec$origin_id, rec$md5), paste(x$origin_id, x$md5))
   }
+  # The item record the store should end with: one row per (document, parent)
+  # for every document it holds. A newly read document takes its parent as
+  # it is now; a kept one keeps the version and modification time it was read
+  # at, for every parent it still has, and a parent the record lacks (an older
+  # store, or an attachment moved to another item) is taken as it is now and
+  # counted in "unrecorded".
+  new_items <- function(ingested) {
+    held <- (stored & !replaced) | paths %in% ingested
+    out <- .crd_items_of(src[src$src_path %in% paths[held], , drop = FALSE])
+    fresh <- out$origin_id %in% .crd_origin_id(ingested)
+    m <- rep(NA_integer_, nrow(out))
+    if (!is.null(old_items)) {
+      key <- function(x) paste(x$origin_id, x$item_key, x$library, sep = "\r")
+      m <- match(key(out), key(old_items))
+      keep <- !fresh & !is.na(m)
+      out$item_version[keep] <- old_items$item_version[m[keep]]
+      out$item_modified[keep] <- old_items$item_modified[m[keep]]
+    }
+    attr(out, "unrecorded") <- sum(!fresh & is.na(m))
+    out
+  }
+  same_items <- function(x) {
+    !is.null(old_items) && setequal(.crd_items_rows(old_items), .crd_items_rows(x))
+  }
   # The resolved files the store holds once `gone` documents are dropped and
   # `ingested` files added.
   current <- function(ingested = character(), gone = integer()) {
     kept <- docs$id[!docs$doc_id %in% gone]
     held <- .crd_origin_id(src$src_path) %in% c(kept, .crd_origin_id(ingested))
-    invisible(src[held, , drop = FALSE])
+    invisible(src[held, c("citation_key", "src_path"), drop = FALSE])
   }
 
   dropped <- docs$doc_id[removed | docs$id %in% ids[replaced]]
-  if (length(to_ingest) == 0L && length(dropped) == 0L && same_rec(new_rec(character()))) {
+  kept_items <- new_items(character())
+  if (length(to_ingest) == 0L && length(dropped) == 0L && same_rec(new_rec(character())) &&
+      same_items(kept_items)) {
     message("Store is current: ", store_path, " | kept: ", nrow(docs))
     return(current())
   }
@@ -2657,6 +3162,11 @@ crd_store_update <- function(store_path,
     message("Recording the md5 of ", sum(unrecorded), " stored file(s) the store has no ",
             "record for, as they are now.\n  A change made to one of them before this ",
             "update cannot be seen; rebuild with crd_store_build() to be sure of them.")
+  }
+  if (attr(kept_items, "unrecorded") > 0L) {
+    message("Recording the Zotero item of ", attr(kept_items, "unrecorded"), " stored ",
+            "document(s) the store has no record of, as the item is now.\n  crd_store_check() ",
+            "cannot see a change made to one of those items before this update.")
   }
 
   # The work is done on a copy, and the copy replaces the store only once it
@@ -2698,7 +3208,8 @@ crd_store_update <- function(store_path,
   }
 
   ing <- list(ingested = character(), skipped = tibble::tibble(origin = character(), reason = character()),
-              notes = tibble::tibble(origin = character(), kind = character(), detail = character()))
+              notes = tibble::tibble(origin = character(), kind = character(), detail = character()),
+              pages = tibble::tibble(origin = character(), page = integer(), start = integer()))
   if (length(to_ingest) > 0L) {
     message("Ingesting ", length(to_ingest), " PDF(s) into ", store_path)
     # No index here: it is built on the compacted file.
@@ -2706,12 +3217,14 @@ crd_store_update <- function(store_path,
   }
 
   final <- new_rec(ing$ingested)
+  final_items <- new_items(ing$ingested)
   n_docs <- DBI::dbGetQuery(store@con, "SELECT COUNT(*) AS n FROM documents")$n
   if (n_docs == 0L) {
     stop("This update would leave the store with no documents, so the store is unchanged.",
          if (nrow(ing$skipped) > 0L) paste0("\n", .crd_store_skipped(ing, src)), call. = FALSE)
   }
-  if (length(ing$ingested) == 0L && length(dropped) == 0L && same_rec(final)) {
+  if (length(ing$ingested) == 0L && length(dropped) == 0L && same_rec(final) &&
+      same_items(final_items)) {
     # Nothing could be ingested and nothing else changed: the copy differs
     # from the store only by its dropped indexes, and replacing the store with
     # a rebuilt one would change its md5 for nothing.
@@ -2720,6 +3233,11 @@ crd_store_update <- function(store_path,
     return(current())
   }
   .crd_sources_write(store@con, final$origin_id, final$md5)
+  .crd_items_write(store@con, final_items)
+  # The pages of every kept document as recorded, and of each newly read one.
+  kept_ids <- docs$id[!docs$doc_id %in% dropped]
+  kept_pages <- if (is.null(old_pages)) NULL else old_pages[old_pages$origin_id %in% kept_ids, , drop = FALSE]
+  .crd_pages_write(store@con, rbind(kept_pages, .crd_pages_of(ing$pages)))
   .crd_ragnar_stamp_write(store@con)
 
   n_chunks <- DBI::dbGetQuery(store@con, "SELECT COUNT(*) AS n FROM chunks")$n
@@ -2752,6 +3270,166 @@ crd_store_update <- function(store_path,
           "crd_store_connect(verify = FALSE) until then, which would otherwise replace it ",
           "with the copy the manifest describes. Reconnect any session that had it open.")
   current(ing$ingested, dropped)
+}
+
+#' Check each stored document against the Zotero item it came from
+#'
+#' A store records, for each document, the Zotero item it belongs to: the
+#' parent item's key and library, the attachment, and the item's version and
+#' modification time when the document was read ([crd_store_build()] and
+#' [crd_store_update()] write the record). This compares that record with
+#' Zotero as it is now, so a document whose item has gone, or changed since,
+#' is found rather than quietly joining nothing.
+#'
+#' The store is opened read-only, and Zotero's database is read as
+#' [crd_zot_src_lookup()] reads it. Only DBI and duckdb are needed, not
+#' ragnar or Ollama.
+#'
+#' @param store a store: the path to a `.duckdb` file, or a store from
+#'   [crd_store_connect()].
+#' @inheritParams crd_zot_src_lookup
+#' @return A [tibble][tibble::tibble], one row per document and item (a file
+#'   that sits under two items has two), in `origin` order:
+#'   - `origin` (`character`) — the document's origin in the store.
+#'   - `citation_key` (`character`) — the item's citation key now, `NA` where
+#'     the item has none or is not found.
+#'   - `item_key`, `library`, `attachment_key` (`character`) — as recorded.
+#'     `library` is `"user"` for My Library, or a group's groupID.
+#'   - `item_version`, `item_version_now` (`integer`) — Zotero's sync version
+#'     of the item when the document was read, and now.
+#'   - `item_modified`, `item_modified_now` (`character`) — its modification
+#'     time (UTC) then and now. This moves with an edit not yet synced, which
+#'     the version does not.
+#'   - `status` (`character`):
+#'     - `"ok"` — the item is live and unchanged.
+#'     - `"changed"` — the item's version or modification time has moved:
+#'       the item was edited since the document was read.
+#'     - `"attachment_gone"` — the item is live, but the attachment the
+#'       document was read from is no longer one of its live attachments:
+#'       trashed, deleted, or moved to another item. A PDF replaced in Zotero
+#'       reads this way, since the replacement is a new attachment.
+#'     - `"trashed"` — the item is in the trash. Zotero moves the items
+#'       merged into another to the trash.
+#'     - `"missing"` — no item with that key in that library: deleted, or
+#'       its trash emptied.
+#'     - `"no_library"` — the recorded library is not in this Zotero (a group
+#'       library this machine does not sync), so the item cannot be checked
+#'       here.
+#'     - `"not_recorded"` — the store has no record for the document (built
+#'       before records existed); rebuild it to record one.
+#' @seealso [crd_store_update()] to bring a store up to date with Zotero.
+#' @export
+#' @examples
+#' \dontrun{
+#' chk <- crd_store_check("data/rag/vca_refs.duckdb")
+#' chk[chk$status != "ok", c("origin", "citation_key", "status")]
+#' }
+crd_store_check <- function(store, zotero_dir = "~/Zotero") {
+  chk::chk_string(zotero_dir)
+  if (is.character(store)) {
+    chk::chk_string(store)
+    .crd_need(c("DBI", "duckdb"))
+    if (!file.exists(store)) stop("No store at ", store, call. = FALSE)
+    con <- DBI::dbConnect(duckdb::duckdb(), store, read_only = TRUE)
+    on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  } else {
+    con <- tryCatch(store@con, error = function(e) NULL)
+    if (!inherits(con, "DBIConnection")) {
+      stop("`store` must be a path to a store, or a store from crd_store_connect().",
+           call. = FALSE)
+    }
+  }
+
+  origins <- DBI::dbGetQuery(con, "SELECT origin FROM documents ORDER BY origin")$origin
+  ids <- .crd_origin_id(origins)
+  rec <- .crd_items_read(con)
+  if (is.null(rec)) rec <- .crd_items_empty()
+  rec <- rec[rec$origin_id %in% ids, , drop = FALSE]
+  # A document with no record gets one row of NA; every column is built at
+  # full length, since data.frame() cannot recycle a scalar against none.
+  bare <- origins[!ids %in% rec$origin_id]
+  na_chr <- rep(NA_character_, length(bare))
+  rows <- rbind(
+    data.frame(origin = origins[match(rec$origin_id, ids)], rec[names(.crd_items_cols)]),
+    data.frame(origin = bare, origin_id = .crd_origin_id(bare), item_key = na_chr,
+               library = na_chr, attachment_key = na_chr,
+               item_version = rep(NA_integer_, length(bare)), item_modified = na_chr)
+  )
+  rows <- rows[order(rows$origin, rows$item_key, method = "radix"), , drop = FALSE]
+
+  zcon <- .crd_zot_connect(zotero_dir)
+  on.exit(.crd_zot_disconnect(zcon), add = TRUE)
+  keys <- unique(rows$item_key[!is.na(rows$item_key)])
+  now <- if (length(keys) > 0L) {
+    RSQLite::dbGetQuery(zcon, sprintf("
+      SELECT i.key AS item_key, l.type AS type, g.groupID AS group_id,
+             i.version AS item_version, i.dateModified AS item_modified,
+             i.itemID IN (SELECT itemID FROM deletedItems) AS trashed,
+             (SELECT CAST(v.value AS TEXT) FROM itemData d
+                JOIN itemDataValues v ON v.valueID = d.valueID
+                JOIN fields f ON f.fieldID = d.fieldID
+               WHERE d.itemID = i.itemID AND f.fieldName = 'citationKey') AS citation_key
+      FROM items i
+      JOIN libraries l ON l.libraryID = i.libraryID
+      LEFT JOIN groups g ON g.libraryID = i.libraryID
+      WHERE i.key IN (%s)
+    ", paste(rep("?", length(keys)), collapse = ", ")), params = as.list(keys))
+  } else {
+    data.frame(item_key = character(), type = character(), group_id = integer(),
+               item_version = integer(), item_modified = character(), trashed = integer(),
+               citation_key = character())
+  }
+  now$library <- .crd_zot_library_name(now$type, now$group_id)
+  # A key is unique within a library, so (library, key) finds one item or none.
+  hit <- match(paste(rows$library, rows$item_key, sep = "\r"),
+               paste(now$library, now$item_key, sep = "\r"))
+  hit[is.na(rows$item_key) | is.na(rows$library)] <- NA_integer_
+
+  # The recorded attachment: still a live attachment of the same item?
+  att_keys <- unique(rows$attachment_key[!is.na(rows$attachment_key)])
+  att <- if (length(att_keys) > 0L) {
+    RSQLite::dbGetQuery(zcon, sprintf("
+      SELECT a.key AS attachment_key, p.key AS item_key, l.type AS type, g.groupID AS group_id
+      FROM itemAttachments ia
+      JOIN items a ON a.itemID = ia.itemID
+      JOIN items p ON p.itemID = ia.parentItemID
+      JOIN libraries l ON l.libraryID = a.libraryID
+      LEFT JOIN groups g ON g.libraryID = a.libraryID
+      WHERE a.key IN (%s)
+      AND   a.itemID NOT IN (SELECT itemID FROM deletedItems)
+    ", paste(rep("?", length(att_keys)), collapse = ", ")), params = as.list(att_keys))
+  } else {
+    data.frame(attachment_key = character(), item_key = character(), type = character(),
+               group_id = integer())
+  }
+  att_live <- paste(rows$library, rows$item_key, rows$attachment_key, sep = "\r") %in%
+    paste(.crd_zot_library_name(att$type, att$group_id), att$item_key, att$attachment_key,
+          sep = "\r")
+
+  libs <- .crd_zot_libraries(zcon)
+  here <- rows$library %in% .crd_zot_library_name(libs$type, libs$group_id)
+  v_now <- as.integer(now$item_version[hit])
+  m_now <- as.character(now$item_modified[hit])
+  status <- ifelse(is.na(rows$item_key), "not_recorded",
+            ifelse(!here, "no_library",
+            ifelse(is.na(hit), "missing",
+            ifelse(now$trashed[hit] %in% 1L, "trashed",
+            ifelse(!att_live, "attachment_gone",
+            ifelse(paste(rows$item_version) != paste(v_now) |
+                     paste(rows$item_modified) != paste(m_now), "changed", "ok"))))))
+  rownames(rows) <- NULL
+  tibble::tibble(
+    origin = rows$origin,
+    citation_key = as.character(now$citation_key[hit]),
+    item_key = rows$item_key,
+    library = rows$library,
+    attachment_key = rows$attachment_key,
+    item_version = as.integer(rows$item_version),
+    item_version_now = v_now,
+    item_modified = rows$item_modified,
+    item_modified_now = m_now,
+    status = status
+  )
 }
 
 #' Drop a store's search indexes

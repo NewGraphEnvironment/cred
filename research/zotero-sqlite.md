@@ -1,6 +1,6 @@
 # Zotero's SQLite database: what cred relies on
 
-**Verified:** 2026-10-30 · **Issues:** #40 · **Produced by:** read-only queries on a copy of a
+**Verified:** 2026-10-30; the WAL and version sections 2026-11-28 · **Issues:** #40, #45, #53 · **Produced by:** read-only queries on a copy of a
 live `zotero.sqlite` (7 libraries), and Zotero's source (`chrome/content/zotero/xpcom/data/item.js`, main at
 `661843b03f`).
 
@@ -24,6 +24,38 @@ live `zotero.sqlite` (7 libraries), and Zotero's source (`chrome/content/zotero/
   A trashed parent can keep a live attachment, and the reverse.
 - Collection names repeat within a library as well as across libraries. `parentCollectionID`
   gives the path. A collection's subcollection members are not its members.
+
+## The write-ahead log (Zotero 10)
+
+**Verified:** 2026-11-28 · **Issue:** #45 · **Produced by:** read-only probes of one live
+database and `tests/testthat/test-zotero.R`'s WAL fixture.
+
+- Zotero 10 keeps `zotero.sqlite` in WAL mode: header bytes 18-19 read `02 02` (`01 01` is a
+  rollback journal), and a `zotero.sqlite-wal` sits beside it while Zotero runs. A commit lands
+  in the log and reaches the main file at a checkpoint, which Zotero runs when it closes.
+- An `immutable=1` read never looks at the log, so it sees the library as of the last
+  checkpoint, without error, and `PRAGMA quick_check` says `ok`. On the measured database it
+  missed a newer `libraries.lastSync` that was held only in the log.
+- A plain `mode=ro` read of the live file is refused, "database is locked": Zotero holds it
+  exclusively. A copy of the database and its log together is the only way to read the log
+  while Zotero runs. A copy of the main file alone has the immutable read's blind spot.
+- A copy is consistent only if neither file changed while it was taken (size and modification
+  time compared before and after). Folding the log into the copy (`wal_checkpoint(TRUNCATE)`,
+  then `journal_mode = DELETE`) needs the copy to be writable, so it must not take a read-only
+  source's file mode, and it leaves one ordinary file. A 28 MB database copied in under 0.1 s.
+
+## Versions and modification times
+
+**Verified:** 2026-11-28 · **Issue:** #53 · **Produced by:** read-only queries of one live
+database.
+
+- `items` carries `version`, `synced`, `dateModified` and `clientDateModified`; `libraries`
+  carries its own `version`. `version` is a library's sync counter, so it compares only within
+  one library, and Zotero's sync protocol sets it when a change is uploaded: an item edited here
+  and not yet synced reads `synced = 0` (104 of 7,543 items in the measured database).
+  `dateModified` is the item's last modification time, in UTC, as Zotero writes it.
+- An item's identity is its `key` together with its library: `"user"` for My Library, the
+  groupID for a group. `itemID` is a row number on one machine.
 
 ## Which attachment Zotero opens
 

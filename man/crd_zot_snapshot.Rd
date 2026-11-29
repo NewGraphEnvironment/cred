@@ -44,7 +44,7 @@ file holding every committed change. Zotero is never locked: only the copy
 is opened.
 
 cred's own Zotero reads (\code{\link[=crd_zot_src_lookup]{crd_zot_src_lookup()}}, \code{\link[=crd_zot_abstract_lookup]{crd_zot_abstract_lookup()}},
-\code{\link[=crd_store_build]{crd_store_build()}}, \code{\link[=crd_store_update]{crd_store_update()}} and the
+\code{\link[=crd_store_build]{crd_store_build()}}, \code{\link[=crd_store_update]{crd_store_update()}}, \code{\link[=crd_store_check]{crd_store_check()}} and the
 citation keys \code{\link[=crd_search]{crd_search()}} names) take a snapshot like this whenever a
 log with commits in it sits beside the database. Call it yourself to read
 Zotero from your own code.

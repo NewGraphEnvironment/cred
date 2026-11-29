@@ -19,9 +19,10 @@ R/
 │                  crd_aud_upd (exact, per-old-line and fuzzy joins; stable claim_group),
 │                  crd_aud_eval_inline (inline R → paraphrase_eval),
 │                  crd_aud_score, crd_aud_summary, crd_aud_scr_risk, crd_aud_fmt_xlsx
-├── zotero.R     — SQLite helpers: crd_zot_src_lookup, crd_zot_abstract_lookup, and the
+├── zotero.R     — SQLite helpers: crd_zot_src_lookup, crd_zot_abstract_lookup,
+│                  crd_zot_snapshot (guarded copy of the database and its -wal), and the
 │                  shared resolver (.crd_zot_library, .crd_zot_resolve_keys,
-│                  .crd_zot_attachments) behind the lookups and crd_store_build();
+│                  .crd_zot_attachments, .crd_zot_identity) behind the lookups and crd_store_build();
 │                  .crd_zot_key_from_path (crd_search) maps an attachment key back
 │                  and does not use it
 ├── review.R     — Shiny review app: crd_aud_review (launch_browser param, not launch.browser)
@@ -34,9 +35,11 @@ R/
 ├── store.R      — ragnar evidence store: crd_store_connect (md5-verified pull from a
 │                  configured source, plus a connect-time embedding-width probe),
 │                  crd_search (hybrid/BM25/VSS + citation-key
-│                  resolution), crd_store_build (Zotero collection or keys → DuckDB,
+│                  resolution, item and page range), crd_store_build (Zotero collection or keys → DuckDB,
 │                  through cred's own worker `prepare`: pdftools fallback, split on a
-│                  refused chunk; records each file's md5 in `cred_sources`),
+│                  refused chunk, page starts located (.crd_page_starts); records each file's
+│                  md5 in `cred_sources`, its Zotero item in `cred_items`, its pages in `cred_pages`),
+│                  crd_store_check (each document's item against Zotero now),
 │                  crd_store_update (only new, changed and removed documents, on a copy that is compacted
 │                  before it replaces the store),
 │                  crd_store_push (merge-on-write manifest + ETag compare-and-swap)
@@ -58,8 +61,11 @@ tests/testthat/
 │                      end-to-end through ragnar's mirai workers on an offline store
 ├── test-store-update.R — origin id, md5 record, and crd_store_update() end to end
 │                      (parity with a fresh build, cross-machine, failure leaves the store)
-├── test-zotero.R    — library scoping, trash, attachment pick, collection resolution
-│                      (multi-library fixture built by helper-zotero.R)
+├── test-store-check.R — crd_store_check() and the item record a search reads
+├── test-store-pages.R — page starts (aligner, exact pdftools starts), prepare's page files,
+│                      page ranges
+├── test-zotero.R    — library scoping, trash, attachment pick, collection resolution, the WAL
+│                      snapshot, store sources' identity (multi-library fixture built by helper-zotero.R)
 └── test-sentence.R
 
 inst/extdata/              — toy data for vignette
@@ -115,7 +121,27 @@ Two columns sit beside `verified`:
 ## Zotero Integration
 
 - Queries local Zotero SQLite directly — no API key, no network
-- Uses `file:path?mode=ro&immutable=1` URI to avoid locking conflicts with running Zotero
+- **Read through a snapshot when Zotero has commits in its log.** Zotero 10 keeps `zotero.sqlite`
+  in WAL mode, and an `immutable=1` read never looks at `zotero.sqlite-wal`, so a sync's commits
+  not yet checkpointed were invisible ([#45](https://github.com/NewGraphEnvironment/cred/issues/45)).
+  A running Zotero holds the file exclusively, so a plain `mode=ro` read is refused as locked
+  (measured): a copy is the only way to read the log. `.crd_zot_connect()` opens the database
+  `immutable=1` when no non-empty `-wal` sits beside it, and otherwise a `crd_zot_snapshot()`:
+  the pair copied (without the source's file mode), kept only if neither changed during the copy,
+  and the log folded in. Its copy is removed on disconnect only because a registry says
+  `.crd_zot_connect()` made it, never from its name. A failed copy (`cred_zot_snapshot_copy`) is
+  not Zotero writing (`cred_zot_snapshot_unstable`); only a search's citation keys fall back to
+  the last checkpoint, with a warning.
+- **A store document's identity is its parent item and library**, not its attachment
+  ([#53](https://github.com/NewGraphEnvironment/cred/issues/53)). `cred_items` keeps, by origin,
+  the item key, the library (`"user"` or a groupID), the attachment key, and the item's
+  `version` and `dateModified` when it was read. `items.version` is the library's sync counter:
+  an edit not yet synced (`synced = 0`) leaves it where it was, and `dateModified` moves. An
+  update keeps a kept document's values for each parent it still has and takes a new parent as
+  it is now. Zotero moves items merged into another to the trash, so `crd_store_check()` reads
+  one as `trashed`; it also reads a document whose attachment is no longer a live attachment of
+  its item (trashed, deleted, moved, replaced) as `attachment_gone`. It does not assume an
+  attachment edit moves the parent's version: that is unmeasured.
 - BBT citation keys stored as `citationKey` field in `zotero.sqlite` (not old `better-bibtex.sqlite`)
 - `crd_zot_src_lookup()` — resolves citation keys to attached PDF/docx paths
 - `crd_zot_abstract_lookup()` — retrieves `abstractNote` field for keys without attachments
@@ -206,14 +232,26 @@ Shipped: [#22](https://github.com/NewGraphEnvironment/cred/issues/22) ragnar ret
 - **No bucket address in the source** — `cred` is public; the store source comes from
   `getOption("cred.store_source")` / `CRED_STORE_SOURCE` with no default. Ask a maintainer for the
   value; it is deliberately not recorded anywhere in this repo.
-- **A ragnar store cannot fill `page_or_section`.** Verified against `information_schema` on a live
-  ragnar 0.3.0 store: no page-like column exists in any table. `chunks` carries
+- **ragnar keeps no page, so cred records where each page starts**
+  ([#56](https://github.com/NewGraphEnvironment/cred/issues/56)). Verified against
+  `information_schema` on a live ragnar 0.3.0 store: `chunks` carries
   `origin, doc_id, chunk_id, start, end, context, embedding, text`, where `start`/`end` are
-  character offsets into extracted markdown, not pages. So `crd_search()` must never promise a page
-  number — `crd_pdf_ext_txt()` (`pdftools::pdf_text()`) is page-indexed and remains the only
-  page-aware path in the package. This settles an open question in the planned
-  citation-verification convention, which lists it as deciding
-  whether the ragnar path can fill that column at all.
+  character offsets into the stored text, and the markdown reader keeps no page break. So
+  `prepare` locates each `pdftools` page in that text (an 8-word window unique in the document,
+  beginning within the page's first 30 words; the longest increasing run kept) and `cred_pages`
+  holds the starts, `NA` where a page was not located; a PDF read with pdftools gets exact starts
+  after normalising as `MarkdownDocument()` does. **A start is kept only where the stored text
+  reaches it within 30 words of the previous page's located end** (its last words, located the
+  same way): words are counted in pdftools' order, which interleaves a two-column page's columns
+  line by line, so an anchor "within 30 words" by pdftools can sit a whole column into its page
+  in the stored text (code-check round 2). `crd_search()` returns `page` and `page_end`, the range
+  a passage can lie on: an unlocated page widens it, and only the few words between one page's
+  located end and the next one's start (a footer, a running head) read as the earlier page.
+  82.4 % of 891 sampled pages were located (`research/store-pages.md`). That answers
+  the open question in the planned citation-verification convention about the ragnar path
+  filling `page_or_section`: it gives a page range, its page where the pages around a passage
+  were located, and a store built before #56 gives none until rebuilt. `crd_pdf_ext_txt()` stays the
+  audit's page-indexed path.
 - **`ragnar_retrieve()` merges adjacent chunks, so a retrieval cell is a per-chunk vector.**
   `deoverlap = TRUE` is the default; `ragnar:::chunks_deoverlap()` summarises with
   `across(-c(start, end, context, text), \(x) list(unlist(x)))`, so every other column becomes

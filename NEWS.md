@@ -1,3 +1,30 @@
+# cred (development version)
+
+* **A store records the Zotero item each document belongs to**
+  ([#53](https://github.com/NewGraphEnvironment/cred/issues/53)). A document was known only by
+  its attachment's path, which changes when a PDF is attached again, and carried no library.
+  `crd_store_build()` and `crd_store_update()` now keep, for each document, the parent item's key
+  and library, the attachment key, and the item's version and modification time when it was
+  read. `crd_search()` returns `item_key` and `library` beside `citation_key`, and the new
+  [`crd_store_check()`](https://newgraphenvironment.github.io/cred/reference/crd_store_check.html)
+  says which documents' items are trashed (merged items go there), missing or changed since,
+  and which documents' attachments are gone from their item.
+* **`crd_search()` says which PDF pages a hit is on**
+  ([#56](https://github.com/NewGraphEnvironment/cred/issues/56)). The markdown reader keeps no
+  page break, so each page is located in the stored text at ingest, and `page` and `page_end`
+  give the range a passage can lie on: its page where the pages around it were located, a
+  wider range where one was not. A page counts as located only where its start follows the
+  previous page's end within 30 words of the stored text, and a passage on those few words (a
+  footer, a page number, a running head) reads as the earlier page. 82.4 % of pages were
+  located across 25 sampled PDFs. The page is the PDF's own, counted
+  from 1, not the number printed on it.
+* `crd_search()` gains four columns: `item_key` and `library` after `citation_key`, and `page`
+  and `page_end` after `end`, so code that picks its columns by position needs updating. A
+  store built before this release returns `NA` in all four, and `crd_store_check()` reads its
+  documents as not recorded, until it is rebuilt with `crd_store_build()`; `crd_store_update()`
+  records the items of the documents it keeps, but reads no page without reading the document
+  again.
+
 # cred 0.12.0
 
 * **Zotero reads see commits still in Zotero's write-ahead log**
