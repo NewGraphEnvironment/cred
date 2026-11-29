@@ -115,6 +115,11 @@ crd_aud_write <- function(
 #' `verified`, and `notes` values. New rows are appended with blank manual
 #' columns; rows no longer present in the Rmd are dropped.
 #'
+#' A review (a human verdict, or notes) that no row of the updated audit
+#' takes is named in a warning when an edited sentence resembled it but could
+#' not take it, so it can be done again; one whose sentence is simply gone is
+#' dropped.
+#'
 #' A claim keeps its `claim_group` number: each claim takes the number its
 #' matched rows carried, and a new claim gets the next number above any used
 #' before, so inserting a sentence does not renumber the rest. When two claims
@@ -319,6 +324,7 @@ crd_aud_upd <- function(
   # outscore the edited sentence that owns the review).
   n_fuzzy <- 0L
   contested <- integer()
+  reached   <- integer()   # old rows some unmatched row resembled
   if (min_similarity < 1) {
     want <- data.frame(i = integer(), row = integer())
     for (i in setdiff(which(is.na(merged$.row)), mig_rows)) {
@@ -336,6 +342,7 @@ crd_aud_upd <- function(
         .token_score(p, tokens)
       }, numeric(1L), USE.NAMES = FALSE)
 
+      reached <- c(reached, existing$.row[cand[scores >= min_similarity]])
       best <- cand[which.max(scores)]
       if (max(scores) >= min_similarity && has_manual[best] &&
             !existing$.row[best] %in% used) {
@@ -354,33 +361,34 @@ crd_aud_upd <- function(
       n_fuzzy <- n_fuzzy + 1L
     }
   }
-  contested <- contested[!is.na(existing$verified[contested]) &
-                           existing$verified[contested] %in% human_reviewed]
+  # What a person did on an old row: a human verdict, or notes, which only
+  # the review app writes and crd_aud_verify_all() does not redo.
+  person <- (!is.na(existing$verified) & existing$verified %in% human_reviewed) |
+    !is.na(existing$notes)
+  label <- function(r) {
+    paste0(existing$section[r], ": ", existing$citation_key[r], " (",
+           ifelse(!is.na(existing$verified[r]) & existing$verified[r] %in% human_reviewed,
+                  existing$verified[r], "notes"), ")", collapse = "; ")
+  }
+  contested <- contested[person[contested]]
   if (length(contested) > 0L) {
     warning(
       "Reviews matched by more than one edited sentence were not carried to ",
-      "any of them; review these again: ",
-      paste0(existing$section[contested], ": ", existing$citation_key[contested],
-             " (", existing$verified[contested], ")", collapse = "; "),
-      call. = FALSE
+      "any of them; review these again: ", label(contested), call. = FALSE
     )
   }
 
-  # A review the first update after cred 0.11.0 could not place is named,
-  # so it can be done again on the joined text.
-  if (migrate) {
-    lost <- which(!existing$.row %in% c(used, contested) &
-                    !is.na(existing$verified) & existing$verified %in% human_reviewed)
-    if (length(lost) > 0L) {
-      warning(
-        "Reviews in this audit, written before cred 0.11.0, that matched no ",
-        "row exactly after paragraphs were joined were not carried; review ",
-        "these again: ",
-        paste0(existing$section[lost], ": ", existing$citation_key[lost],
-               " (", existing$verified[lost], ")", collapse = "; "),
-        call. = FALSE
-      )
-    }
+  # A review no row took is named, so it can be done again: in an audit
+  # written before cred 0.11.0, every one (its first update joins
+  # paragraphs); otherwise one an edited sentence resembled but could not
+  # take. One whose text is simply gone is dropped, as before.
+  lost <- which(!existing$.row %in% c(used, contested) & person &
+                  (migrate | existing$.row %in% reached))
+  if (length(lost) > 0L) {
+    warning(
+      "Reviews not carried to any row of the updated audit; review these ",
+      "again: ", label(lost), call. = FALSE
+    )
   }
 
   merged$claim_group <- .claim_group_stable(

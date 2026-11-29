@@ -1334,3 +1334,37 @@ test_that("a new row whose best match is unreviewed takes no other row's review"
   expect_true(is.na(res$verified[grepl("and slow floods", res$paraphrase)]))
   expect_equal(res$verified[startsWith(res$paraphrase, "In small valleys")], "yes")
 })
+
+# --- code-check round 11 -----------------------------------------------------
+
+test_that("a review an edited sentence resembled but could not take is named", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  y <- "Beaver dams raise water tables in small valleys [@smithKey2020]."
+  x <- "Beaver dams slow floods in small valleys each spring [@smithKey2020]."
+  new_audit(rmd_dir, out, c(y, "", x), list("Beaver dams slow" = "yes"))
+
+  # The two sentences are merged; the merged one is closest to the unreviewed y
+  write_intro(rmd_dir, "Beaver dams raise water tables in small valleys and slow floods [@smithKey2020].")
+  expect_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
+                 "not carried.*smithKey2020 \\(yes\\)")
+  expect_true(is.na(res$verified))
+})
+
+test_that("a contested old row's notes are named even without a human verdict", {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(rmd_dir, out), recursive = TRUE))
+  x <- "Beaver dams slow floods in small valleys each spring [@smithKey2020]."
+  new_audit(rmd_dir, out, x, list("Beaver dams slow" = "auto"))
+
+  write_intro(rmd_dir, c(
+    "Beaver dams slow floods in small valleys each spring and store sediment behind them [@smithKey2020].",
+    "", "Beaver dams slow floods [@smithKey2020]."
+  ))
+  expect_warning(suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
+                 "more than one.*smithKey2020 \\(notes\\)")
+})

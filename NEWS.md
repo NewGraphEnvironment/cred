@@ -36,7 +36,8 @@
 * `crd_aud_upd()`'s fuzzy match no longer gives an unreviewed row that matched exactly the review
   of a similar neighbouring row. Each row takes the old row it fits best, or nothing when that
   row is unreviewed or already taken, and a review that several edited sentences match goes to
-  none of them, with a warning naming it.
+  none of them. A warning names every review (a human verdict, or notes) that an edited sentence
+  resembled but did not take, so it can be done again.
 * In `crd_aud_review()`, an `abstract_match` row keeps its status when only its notes are edited.
   It used to become `auto`, because `abstract_match` was missing from the status dropdown.
 

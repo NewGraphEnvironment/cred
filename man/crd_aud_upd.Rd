@@ -43,6 +43,11 @@ preserving any manually filled \code{quote}, \code{claim_type}, \code{page_or_se
 columns; rows no longer present in the Rmd are dropped.
 }
 \details{
+A review (a human verdict, or notes) that no row of the updated audit
+takes is named in a warning when an edited sentence resembled it but could
+not take it, so it can be done again; one whose sentence is simply gone is
+dropped.
+
 A claim keeps its \code{claim_group} number: each claim takes the number its
 matched rows carried, and a new claim gets the next number above any used
 before, so inserting a sentence does not renumber the rest. When two claims
