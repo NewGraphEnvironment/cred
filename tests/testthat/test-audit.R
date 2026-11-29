@@ -1831,7 +1831,7 @@ test_that("a sentence newly citing the key takes no short sibling's paragraph ro
   }
 })
 
-test_that("a list item's reworded first sentence keeps its row; the newly citing second does not take it", {
+test_that("a list item's reworded first sentence and its newly citing second take neither the item's row", {
   env <- env65(paste("-", s1, sub(" \\[@smithKey2020\\]", "", s2)))
   on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
   suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
@@ -1840,10 +1840,12 @@ test_that("a list item's reworded first sentence keeps its row; the newly citing
   readr::write_csv(d, env$out, na = "")
   write_intro(env$rmd_dir, paste("-", sub("sharply", "steeply", s1), s2))
 
-  res <- upd65(env)$res
+  u <- upd65(env)
 
-  expect_equal(res$verified[startsWith(res$paraphrase, "- Gravel")], "no")
-  expect_true(is.na(res$verified[startsWith(res$paraphrase, "Fine")]))
+  # The first sentence falls back to an item whose other sentence now cites
+  # the key, so it takes nothing by similarity, and the review is named
+  expect_true(all(is.na(u$res$verified)))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
 })
 
 test_that("an edited sentence fitting two old rows equally takes neither, whatever their order", {
@@ -1863,6 +1865,79 @@ test_that("an edited sentence fitting two old rows equally takes neither, whatev
     expect_match(u$warnings, "smithKey2020 (yes)", fixed = TRUE, info = ord[1])
     unlink(c(env$rmd_dir, env$out), recursive = TRUE)
   }
+})
+
+# Code-check round 5: scoring a sentence too short to stand alone by its own
+# few words made one shared word decide, and a word-less sibling never
+# contested
+
+test_that("a short new sentence takes no deleted sentence's review", {
+  gone <- "Coho rearing habitat declined sharply after the 2015 flood [@smithKey2020]."
+  env <- env65(c(gone, "", s1))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("no", "yes")
+  d$notes <- c("gone note", NA)
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, c(s1, "",
+    "Spawning gravel in the upper basin is mostly intact and well sorted. Habitat maps are in [@smithKey2020]."))
+
+  res <- upd65(env)$res
+
+  expect_false(any(res$verified %in% "no"))
+  expect_false(any(grepl("gone note", res$notes, fixed = TRUE)))
+})
+
+test_that("a short claim rewritten as a full sentence has its paragraph row's review named", {
+  env <- env65(paste0(ponds, ". See Smith [@smithKey2020]."))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- "no"
+  d$notes <- "para note"
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste0(ponds, ". See Smith on how ponds store fine sediment [@smithKey2020]."))
+
+  u <- upd65(env)
+
+  # The claim was `See Smith`; the sentence now claims more, so the review is
+  # not carried, but it is not dropped either: it is named
+  expect_true(is.na(u$res$verified))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("a word-less sibling still contests the joined row it is part of", {
+  see <- "See [@smithKey2020]."
+  env <- env65(paste(s1, see))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = "no", notes = "joined note"))
+  write_intro(env$rmd_dir, paste(
+    "Gravel quality declined sharply [@smithKey2020] in the lower reaches of the river [@smithKey2020].",
+    see
+  ))
+
+  u <- upd65(env)
+
+  expect_false(any(u$res$verified %in% "no"))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("a sentence that stopped citing the key does not hand its row to its short sibling", {
+  env <- env65(paste(short65, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("context", "no")
+  d$notes <- c("short note", "long note")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste(short65, sub(" \\[@smithKey2020\\]", "", s2)))
+
+  u <- upd65(env)
+
+  expect_false(any(u$res$verified %in% "no"))
+  expect_false(any(grepl("long note", u$res$notes, fixed = TRUE)))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
 })
 
 test_that("an audit this branch wrote updates to the same bytes, and an edited sentence keeps its review", {
@@ -2111,4 +2186,75 @@ test_that("the similarity match takes a sentence's own row, and no other claim's
     unlink(c(env$rmd_dir, env$out), recursive = TRUE)
   }
   expect_equal(n, 112L)
+})
+
+# Code-check round 5 found the 112 cases above never make the target a
+# sentence too short to stand alone, nor keep the sibling of a sentence
+# gaining a citation. A short target, in a paragraph that cites the key only
+# in it (scored by its paragraph) or in another sentence too (takes nothing),
+# against each composition of old rows; and a sentence gaining a citation
+# beside a sibling that is still there, long, short or word-less.
+test_that("a short sentence takes only its own paragraph row, and a joined row's sibling contests it", {
+  ctx <- "Ponds also store fine sediment that would otherwise reach spawning beds"
+  t_old <- "See the Smith maps [@smithKey2020]."
+  t_new <- "See Smith survey maps [@smithKey2020]."   # under 40 characters, as is t_old
+  kinds <- list(
+    OWNP   = list(text = paste0(ctx, ". ", t_old), v = "yes"),           # its old paragraph row
+    JOINED = list(text = paste0(ctx, " [@smithKey2020] ", t_old), v = "context"),
+    NEIGH  = list(text = "Smith counted spawners in every tributary each autumn [@smithKey2020].", v = "no")
+  )
+  layouts <- list(
+    alone = paste0(ctx, ". ", t_new),                    # cites the key only in the short sentence
+    shared = paste0(ctx, " [@smithKey2020]. ", t_new)     # cites it in the other sentence too
+  )
+  sets <- list("OWNP", "JOINED", "NEIGH", c("OWNP", "NEIGH"), c("JOINED", "NEIGH"), c("OWNP", "JOINED"))
+  # OWNP and JOINED hold the same words, so beside JOINED (wider) OWNP is a
+  # tie the short sentence does not break
+  expected <- function(set, lay) {
+    if (lay == "alone" && "OWNP" %in% set && !"JOINED" %in% set) "OWNP" else NA_character_
+  }
+  n <- 0L
+  for (lay in names(layouts)) for (ord in c("fwd", "rev")) for (set0 in sets) {
+    set <- if (ord == "rev") rev(set0) else set0
+    info <- paste(lay, paste(set, collapse = "+"))
+    env <- env65(layouts[[lay]])
+    readr::write_csv(data.frame(
+      section = "intro", claim_group = seq_along(set), citation_key = "smithKey2020",
+      verified = vapply(set, function(x) kinds[[x]]$v, ""), notes = paste("note", set),
+      paraphrase = vapply(set, function(x) kinds[[x]]$text, ""), quote = NA, claim_type = NA,
+      page_or_section = NA, row_id = seq_along(set)
+    ), env$out, na = "")
+
+    u <- upd65(env)
+
+    ex <- expected(set, lay)
+    took <- u$res$notes[grepl("note", u$res$notes, fixed = TRUE)]
+    expect_identical(as.character(took), if (is.na(ex)) character() else paste("note", ex), info = info)
+    if (!is.na(ex)) {
+      expect_equal(u$res$verified[u$res$notes %in% paste("note", ex)], kinds[[ex]]$v, info = info)
+    }
+    for (x in setdiff(set, c(ex, "NEIGH"))) {
+      expect_match(u$warnings, paste0("smithKey2020 (", kinds[[x]]$v, ")"), fixed = TRUE, info = info)
+    }
+    n <- n + 1L
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+
+  # A sentence gaining a citation, its joined row's other sentence still there
+  gained <- "Gravel quality declined sharply [@smithKey2020] in the lower reaches of the river [@smithKey2020]."
+  for (sib in c(s2, short65, "See [@smithKey2020].")) {
+    for (ord in c("fwd", "rev")) {
+      env <- env65(paste(s1, sib))
+      old_audit(env, list(verified = "no", notes = "joined note"))
+      write_intro(env$rmd_dir, if (ord == "fwd") paste(gained, sib) else paste(sib, gained))
+
+      u <- upd65(env)
+
+      expect_false(any(u$res$verified %in% "no"), info = paste(sib, ord))
+      expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE, info = paste(sib, ord))
+      n <- n + 1L
+      unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+    }
+  }
+  expect_equal(n, 30L)
 })

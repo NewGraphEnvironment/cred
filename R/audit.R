@@ -456,14 +456,43 @@ crd_aud_upd <- function(
       # so its review is named if no row takes it.
       reached <- c(reached, existing$.row[cand[wordless]])
 
-      # Each row is judged by its own sentence, not by its paraphrase, which
-      # for a sentence too short to stand alone is the whole paragraph.
-      tokens <- unique(unlist(lapply(merged$.sentence[[i]], .paraphrase_tokens)))
-      if (length(tokens) == 0L) next
-      scores <- vapply(claim, .token_score, numeric(1L), tokens = tokens,
-                       USE.NAMES = FALSE)
-      reached <- c(reached, existing$.row[cand[scores >= min_similarity]])
       free <- has_manual[cand] & !existing$.row[cand] %in% used
+
+      # A sentence too short to stand alone shows its paragraph, and has too
+      # few words to be scored by itself (one shared word would decide).
+      # When the paragraph cites the key in other sentences too, it takes
+      # nothing: it wants, so contests, every old row holding its sentence
+      # word for word, or whose claim its words resemble, so a sibling cannot
+      # take the row it shared with them. Otherwise it is scored by its
+      # paragraph against each old row's whole text, as before #65, and takes
+      # only a row that alone fits best with no wider row fitting as well.
+      fell <- merged$.fell_back[i]
+      if (fell && .sent_cites(merged$paraphrase[i], key) > merged$.n_cite[i]) {
+        mine <- vapply(seq_along(cand), function(j) {
+          any(vapply(merged$.sentence[[i]], function(st) {
+            tok <- .paraphrase_tokens(st)
+            grepl(st, ctext[j], fixed = TRUE) ||
+              (length(tok) > 0L && .token_score(claim[j], tok) >= min_similarity)
+          }, logical(1L)))
+        }, logical(1L))
+        reached <- c(reached, existing$.row[cand[mine]])
+        over <- cand[mine & free]
+        if (length(over) > 0L) {
+          want <- rbind(want, data.frame(i = i, row = existing$.row[over], blocked = TRUE))
+        }
+        next
+      }
+      # Any other row is judged by its own sentence against each old row's
+      # claim. A row whose whole text it resembles counts as resembled even
+      # when its claim does not (a short claim rewritten as a full sentence),
+      # so that review is named rather than dropped.
+      tokens <- if (fell) .paraphrase_tokens(merged$paraphrase[i]) else
+        unique(unlist(lapply(merged$.sentence[[i]], .paraphrase_tokens)))
+      if (length(tokens) == 0L) next
+      whole <- vapply(ctext, .token_score, numeric(1L), tokens = tokens, USE.NAMES = FALSE)
+      scores <- if (fell) whole else
+        vapply(claim, .token_score, numeric(1L), tokens = tokens, USE.NAMES = FALSE)
+      reached <- c(reached, existing$.row[cand[scores >= min_similarity | whole >= min_similarity]])
 
       # An old row covering more claims than this sentence is wider: it holds
       # more than one fragment citing the key, cites the key more often than
@@ -491,6 +520,7 @@ crd_aud_upd <- function(
         rivals <- ctext[wider & scores >= top]
         inside <- vapply(rivals, grepl, logical(1L), pattern = existing$paraphrase[best],
                          fixed = TRUE, USE.NAMES = FALSE)
+        if (fell) inside <- logical(length(rivals))
         if (top >= min_similarity && length(tied) == 1L && all(inside) &&
               free[match(best, cand)]) {
           want <- rbind(want, data.frame(i = i, row = existing$.row[best], blocked = FALSE))

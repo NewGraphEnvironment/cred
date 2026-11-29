@@ -195,6 +195,21 @@ whole, a `no` included, and the second would be reported as a conflict.
   special case of round 3 is gone: a fell-back row is a sentence like any other. One
   expectation moved: a sentence gaining a citation no longer takes a list item's paragraph row
   whose other sentence is gone (two claims), where it did under rounds 2 and 3.
+- **Round 5 found two more inside round 4's fix,** with the mechanism: the resemblance score
+  is one-sided (the share of the new sentence's words in the old text), and rounds 3 and 4
+  shrank both inputs to a short sentence's few words, where one shared word decides. A short new
+  sentence took a deleted row's review by one word; a short claim rewritten as a full sentence
+  was neither taken nor counted as resembled, so its review vanished; and a word-less sibling
+  (`See [@k].`) never contested the joined row it was part of. Now a sentence too short to stand
+  alone is scored by its paragraph against whole old texts where the paragraph cites the key
+  only in it (as on `main`, and without falling through to a row inside a wider one, which
+  would hand a sentence that stopped citing the key its row), and takes nothing where the
+  paragraph cites the key elsewhere, contesting every old row holding its sentence word for
+  word (round 3's protection, restored) or whose claim its words resemble; and a sentence that
+  resembles an old row's whole text counts as having resembled it, so the review is named. Two
+  expectations moved to the conservative side: a list item's reworded first sentence whose
+  sibling now cites the key has its review named, not carried; and a short claim rewritten as
+  a full sentence that claims more has its review named, where `main` carried it.
 - **The enumeration, as it stands:** `test-audit.R`, "the similarity match takes a
   sentence's own row, and no other claim's": every composition of six old-row kinds (the
   sentence's own row; a paragraph row holding it; a joined row that is its real old row; a
@@ -234,6 +249,10 @@ whole, a `no` included, and the second would be reported as a conflict.
 | 20 | two citing fragments do not make a row wider | 1: the enumeration |
 | 21 | a tie goes to the first row | 1: the tie test |
 | 22 | a wordless claim is not counted as resembled | 2, the enumeration among them |
+| 23 | a sharing short sentence contests only by its words, not word for word | 2: the word-less sibling; the short-target enumeration |
+| 24 | a short sentence alone in its paragraph scored by its own words (round 4) | 2: short new sentence; sentence that stopped citing |
+| 25 | a short sentence may fall through to a row inside a wider one | 1: sentence that stopped citing |
+| 26 | whole-text resemblance does not count as resembled | 1: short claim rewritten |
 
 Mutation 1 goes red because the split step sets `.row`, which the line upgrade reads as an exact
 match and re-decides.
