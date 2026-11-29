@@ -26,3 +26,9 @@
 - Completed 2B: `.crd_page_starts()` (anchors in a page's first 30 words, unique in the document, longest increasing run; exact starts for the pdftools fallback after normalising as `MarkdownDocument()` does), `.crd_page_range()`; prepare writes `pages-*.tsv` (notes read only `notes-*.tsv`), also on the embed-failure return; `cred_pages` written by build and update; `crd_search()` returns `page`/`page_end`
 - Measured (`data-raw/measure_page_starts.R`, `research/store-pages.md`): go
 - Next: Phase 3
+
+## Phase 3 and code check, 2026-11-29
+
+- Docs: CLAUDE.md (snapshot read, item identity, page starts replacing "a ragnar store cannot fill `page_or_section`"), research/zotero-sqlite.md (WAL, versions), research/store-pages.md, NEWS; real store check (4 PDFs: 9 of 9 hits inside their page range)
+- `/code-check branch`, four rounds: (1) crd_store_check warned on an older store, its `changed` claimed attachment edits it never checked (now `attachment_gone`), page claims overstated; (2, inside 1's fix) the 29-word bound counted pdftools' order, which interleaves two-column pages: each start is now checked against the previous page's located end in the stored text; (3, inside 2's fix) the walk-past allowance mixed pdftools and stored word counts: removed; (4) clean, a 79-claim enumeration re-verified at HEAD. Coverage re-measured after round 2: 82.4 % (was 88.7 %); unchanged by round 3
+- Next: archive, PR
