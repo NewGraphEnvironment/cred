@@ -79,6 +79,7 @@ inst/extdata/              — toy data for vignette
     └── TOYDOC1/beaver_ecology.docx
 
 vignettes/citation-audit.Rmd   — full walkthrough with toy data
+vignettes/audit-trail.Rmd      — the audit's history in git: commit loop, reading changes (runs real git)
 data-raw/make_toy_zotero.R      — regenerates inst/extdata/zotero.sqlite
 ```
 
@@ -205,7 +206,6 @@ Function prefixes follow the package domain:
 
 - [#2](https://github.com/NewGraphEnvironment/cred/issues/2) — `crd_zot_pull_quotes()`: pre-draft passage retrieval (RAG pattern)
 - [#3](https://github.com/NewGraphEnvironment/cred/issues/3) — `crd_hook_install()`: git pre-commit hook
-- [#17](https://github.com/NewGraphEnvironment/cred/issues/17) — Audit trail vignette
 - [#63](https://github.com/NewGraphEnvironment/cred/issues/63) — Grouped review view, batch actions, group risk flag
 - [#64](https://github.com/NewGraphEnvironment/cred/issues/64) — Reload and re-apply unsaved edits in the review app
 

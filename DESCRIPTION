@@ -8,10 +8,15 @@ Authors@R: c(
                        affiliation = "New Graph Environment Ltd.")),
     person("New Graph Environment Ltd.", role = c("cph", "fnd"))
     )
-Description: Tools for extracting, auditing, and verifying inline citations
-    in bookdown R Markdown documents. Supports systematic detection of
-    hallucinated statistics or misattributed findings introduced during
-    LLM-assisted drafting.
+Description: Checks whether the sources cited in a document you are
+    writing support the claims made. For each citation it finds the cited
+    source, locates the passage that best matches the claim, and puts it
+    beside the claim so a person can judge, which catches misquoted numbers
+    and findings attributed to the wrong source, as LLM-assisted drafting
+    introduces. Also builds a searchable store of a reference collection's
+    full text, to find which sources support a claim and where.
+    Reads citations written as pandoc citation keys in R Markdown, and finds
+    sources through a local Zotero library.
 URL: https://newgraphenvironment.github.io/cred/, https://github.com/NewGraphEnvironment/cred
 BugReports: https://github.com/NewGraphEnvironment/cred/issues
 License: MIT + file LICENSE

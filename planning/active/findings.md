@@ -21,3 +21,38 @@ Why here: it blocks on the statuses batch 5 may redefine. Touches: `inst/hooks/`
 | issue | title |
 |---|---|
 | #3 | Add git pre-commit hook for citation audit (crd_hook_install) |
+
+## Quarto probe (#71), 2026-11-30
+
+Two `.qmd` chapters (`0100-intro.qmd`, `0200-beaver.qmd`) audited with
+`crd_aud_write(pattern = "[.]qmd$")` on the branch at `cda21bc`. Script:
+`qmd_probe.R` in the session scratchpad (not kept). 7 rows, two defects:
+
+- **Quarto cross-references are read as citation keys.** `See @sec-habitat.` gave a row with
+  `citation_key = "sec-habitat"`, and `As @fig-temp shows, ...` a row for `fig-temp` in the claim
+  group of the real citations. Quarto writes every cross-reference as `@<type>-<label>`, which
+  cred's key matcher cannot tell from a pandoc citation; bookdown's `\@ref(fig:x)` does not collide.
+- **Chapter order assumes `.Rmd`.** `.chapter_order()` (`R/audit.R:1550`) parses the number from
+  `^([0-9]+)-.*\.Rmd$`, so a `.qmd` gives `NA` with a coercion warning, and `0200` sorted before `0100`.
+
+What did work: a callout div's sentence, `#|` chunk options (no row), and a figure caption inside
+a chunk (no row, as for Rmd chunks).
+
+Verdict: Quarto is left out of every sentence, as #71 directs. Filed as #73.
+
+## Tracing a verdict: `git log -G`, not `-S` (2026-11-30)
+
+The plan said `git log -p -S'<phrase>'`. `-S` lists commits where the number of occurrences of the
+phrase changed, so a claim's phrase finds only the commit that added its row. A verdict change
+rewrites the row's whole line, which `-G` (diff lines matching) catches. Measured in the
+audit-trail vignette's temp repo: `-G'Pacific Salmon Treaty'` lists both the first-audit commit and
+the review commit.
+
+## README claims checked against code (2026-11-30)
+
+- `crd_store_connect()` on a local `.duckdb` path with `verify = TRUE` still reads the manifest from
+  `cred.store_source` (`R/store.R:605`), so the README's local example passes `verify = FALSE`.
+- `crd_search()` always returns a page *range* (widened where a page was not located), so the
+  README says "the range of pages it can lie on".
+- The live site's `CLAUDE.html` answers 404: the shared pkgdown workflow strips it; a local
+  `build_site()` does include it.

@@ -1,3 +1,8 @@
+# cred (development version)
+
+- cred is described by what it checks: whether the sources cited in a document you are writing support its claims (#71). The README now covers the evidence store beside the audit, with a worked example on the toy data, and drops a roadmap of shipped work (#34).
+- New `vignette("audit-trail")`: the commit loop, reading what changed between two commits, tracing when a claim's verdict changed, and keeping diffs readable (#17).
+
 # cred 0.14.0
 
 - The audit has one row per sentence and key: a key cited in two sentences of a paragraph gets a row for each, so each claim is checked against its source on its own, where before the pair shared one row, one passage and one verdict (#65).

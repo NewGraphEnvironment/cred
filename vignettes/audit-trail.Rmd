@@ -1,0 +1,160 @@
+---
+title: "Keeping the Audit Trail in Git"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 2
+vignette: >
+  %\VignetteIndexEntry{Keeping the Audit Trail in Git}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+# The worked example runs real git in a temporary repository; without git
+# installed, its chunks are shown but not run.
+has_git <- nzchar(Sys.which("git"))
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment  = "#>",
+  message  = FALSE,
+  warning  = FALSE,
+  eval     = has_git
+)
+```
+
+## Why keep the audit in git?
+
+The audit CSV holds the current state of every citation check: which passage matched, what a reviewer decided, and their notes. It holds no history. Commit the CSV after each step and git becomes that history: the log says when each claim was checked and decided, and a diff between two commits says exactly what changed. Nothing in `cred` records this for you, so the habit is the audit trail.
+
+## The commit loop
+
+Each pass through the audit is a small commit of its own:
+
+1. **Review** rows in `crd_aud_review()`. **Update row** changes the row in the app only; **Save to CSV** writes every updated row to disk. Nothing reaches the CSV, or git, until you save.
+2. **Commit** the CSV, with a message saying what the session decided: `qa: review 12 auto rows, 3 corrected`.
+3. **Re-verify** when new PDFs are attached in Zotero: `crd_aud_verify_all()` fills only rows not yet checked, and never touches a row a person has decided (`yes`, `no`, `corrected`, `context`).
+4. **Commit** again: `qa: verify new attachments`.
+5. After editing the report, run `crd_aud_upd()` and commit its result on its own, so the rows it added or carried forward are one diff.
+
+A step that is its own commit can be read, and undone, on its own. A commit that mixes a review session with a re-verification cannot be read as either.
+
+## A worked example
+
+The example below builds a report repository in a temporary directory, runs the audit on the toy sources that ship with `cred`, and commits each step.
+
+```{r repo}
+library(cred)
+
+repo <- tempfile("report_")
+dir.create(file.path(repo, "qa"), recursive = TRUE)
+git <- function(...) {
+  system2("git", c("-C", shQuote(repo), ...), stdout = TRUE, stderr = TRUE)
+}
+invisible(git("init", "-q"))
+invisible(git("config", "user.name", shQuote("A Reviewer")))
+invisible(git("config", "user.email", "reviewer@example.org"))
+
+writeLines(c(
+  "# Habitat Quality {#habitat}",
+  "",
+  "Of 1,200 road-stream crossings assessed in the study area, 38% were identified as full or partial barriers to adult chinook migration [@smith2020SalmonHabitat].",
+  "",
+  "The Pacific Salmon Treaty allocates harvest between Canada and the United States based on abundance indicators [@smith2020SalmonHabitat].",
+  "",
+  "Stream temperature is a primary control on where juvenile salmon can rear during low-flow periods [@doe2021NoFile]."
+), file.path(repo, "0100-habitat.Rmd"))
+```
+
+The first commit is the audit as the machine left it:
+
+```{r first-run}
+audit <- file.path(repo, "qa", "citation_audit.csv")
+zotero <- system.file("extdata", package = "cred")
+
+crd_aud_write(rmd_dir = repo, out_file = audit)
+crd_aud_verify_all(audit, zotero_dir = zotero, library = "user")
+crd_aud_verify_abstract(audit, zotero_dir = zotero, library = "user")
+
+invisible(git("add", "."))
+invisible(git("commit", "-q", "-m", shQuote("qa: first citation audit")))
+```
+
+A reviewer then reads each row in the app and saves. Here the save is done directly, as **Save to CSV** would: the crossings claim is confirmed, and the treaty claim is marked unsupported with a note.
+
+```{r review}
+d <- readr::read_csv(audit, show_col_types = FALSE)
+treaty <- grepl("Treaty", d$paraphrase)
+d$verified[grepl("crossings", d$paraphrase)] <- "yes"
+d$verified[treaty] <- "no"
+d$notes[treaty] <- "Source is about freshwater habitat; find a harvest reference"
+readr::write_csv(d, audit, na = "")
+
+invisible(git("commit", "-q", "-am", shQuote("qa: review habitat chapter, 1 unsupported")))
+```
+
+### What changed between two commits?
+
+The log, limited to the CSV, is the history of the audit:
+
+```{r log}
+git("log", "--format=%s", "--", "qa/citation_audit.csv")
+```
+
+A line-by-line `git diff` of the CSV is hard to read, because each row is one long line that also carries the candidate passages. Reading both versions and comparing them by row says the same thing plainly:
+
+```{r compare}
+audit_at <- function(ref) {
+  readr::read_csv(I(git("show", paste0(ref, ":qa/citation_audit.csv"))),
+                  show_col_types = FALSE)
+}
+before <- audit_at("HEAD~1")
+after  <- audit_at("HEAD")
+changed <- which(before$verified != after$verified |
+                   is.na(before$verified) != is.na(after$verified))
+data.frame(
+  citation_key = after$citation_key[changed],
+  claim        = substr(after$paraphrase[changed], 1, 50),
+  before       = before$verified[changed],
+  after        = after$verified[changed]
+)
+```
+
+The two versions line up row for row here because only verdicts changed. After `crd_aud_upd()` adds or removes rows, join them on `section`, `citation_key` and `paraphrase` instead.
+
+### When did a claim's verdict change?
+
+`git log -G` lists the commits whose diff touches a line matching a pattern. Every change to a row rewrites its whole line, so a phrase from the claim finds each commit that changed anything about it:
+
+```{r trace}
+git("log", shQuote("--format=%h %ad %s"), "--date=short", "-G", shQuote("Pacific Salmon Treaty"),
+    "--", "qa/citation_audit.csv")
+```
+
+Use `-G`, not `-S`: `-S` lists only the commits where the number of times the phrase appears changed, which is the commit that added the row and not the ones that decided it. `git show <commit>` then shows what that commit did, and `git blame qa/citation_audit.csv` names the commit that last changed each row.
+
+## Keeping diffs readable
+
+### The first verification is one large diff
+
+`crd_aud_verify_all()` stores the three best candidate passages for every row as JSON in `candidate_quotes`, so the first run on a report changes every row it checks, by hundreds of characters each. Commit that run alone, before any review, so the commits that record people's decisions stay small. The audit's columns are written in a fixed order, with the columns people edit first and the long text and JSON last, so a later diff of a verdict shows the change near the start of its line.
+
+### Re-verifying everything is a deliberate step
+
+By default `crd_aud_verify_all()` fills only rows no one has checked. With `overwrite_verified = TRUE` it fills every machine-checked row again (`auto`, `no_match`, `abstract_match`), which can change every quote and candidate list in the file. Do it when the match itself should change, for example after changing `min_score`, and commit it alone with a message that says why: `qa: re-verify at min_score = 0.3`. Rows a person decided are never refilled, with or without it.
+
+## When an update cannot carry a review
+
+After the report is edited, `crd_aud_upd()` adds rows for new citations and carries each review to the row it belongs to. A row whose section, key and sentence are unchanged keeps everything. A reworded sentence takes its old review by token similarity when the old row and the new sentence are each a single claim. When it cannot tell which claim a review was about, it leaves the row unreviewed and names the review in a warning; a review whose sentence is gone is dropped.
+
+The commit before the update still holds every one of those reviews. To see what a review said, read the CSV as it was before the update:
+
+```r
+readr::read_csv(I(system2("git", c("show", "HEAD:qa/citation_audit.csv"), stdout = TRUE)))
+```
+
+This is why the update gets a commit of its own: the warning says which reviews to redo, and the commit before it says what they were.
+
+```{r cleanup, include = FALSE}
+unlink(repo, recursive = TRUE)
+```

@@ -3,10 +3,25 @@
 
 # cred — Citation Review and Evidence Documentation <img src="man/figures/logo.png" align="right" height="139" />
 
-`cred` catches a specific failure mode in LLM-assisted scientific
-writing: a real citation key attached to a claim the source does not
-actually make. It automates the tedious part — finding the right passage
-in a PDF or Word doc — so a human can focus on the judgment call.
+<!-- badges: start -->
+
+[![Lifecycle:
+experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
+<!-- badges: end -->
+
+`cred` checks whether the sources cited in a document you are writing
+support the claims it makes.
+
+For every citation in a report, paper, memo or chapter, `cred` finds the
+cited source, locates the passage that best matches the claim, and puts
+it beside the claim so a person can judge whether the source supports
+it. That catches the failure LLM-assisted drafting introduces: a real
+citation attached to a claim the source does not make, such as a
+transposed number or a finding from another paper. Across a whole
+reference collection, its evidence store answers the question the other
+way round: which sources support a claim, and where. Both serve one
+decision, whether a restoration plan or monitoring report says only what
+its evidence says.
 
 ## Installation
 
@@ -14,7 +29,58 @@ in a PDF or Word doc — so a human can focus on the judgment call.
 pak::pak("NewGraphEnvironment/cred")
 ```
 
-## The workflow
+Functions still change between releases;
+[NEWS](https://newgraphenvironment.github.io/cred/news/index.html) says
+what changed. To stay on one release, pin its tag:
+
+``` r
+pak::pak("NewGraphEnvironment/cred@v0.14.0")
+```
+
+## Example
+
+A chapter with two claims citing one source, checked against the toy PDF
+and Zotero database that ship with the package. The first claim is in
+the source; the second is not:
+
+``` r
+library(cred)
+
+rmd_dir <- tempfile("report_")
+dir.create(rmd_dir)
+writeLines(c(
+  "# Habitat Quality",
+  "",
+  "Of 1,200 road-stream crossings assessed, 38% were full or partial barriers to adult chinook migration [@smith2020SalmonHabitat].",
+  "",
+  "The Pacific Salmon Treaty allocates harvest between Canada and the United States [@smith2020SalmonHabitat]."
+), file.path(rmd_dir, "0100-habitat.Rmd"))
+
+audit <- tempfile(fileext = ".csv")
+crd_aud_write(rmd_dir, out_file = audit)
+crd_aud_verify_all(audit, zotero_dir = system.file("extdata", package = "cred"),
+                   library = "user")
+
+d <- readr::read_csv(audit, show_col_types = FALSE)
+passage <- gsub("\\s+", " ", d$quote)
+knitr::kable(data.frame(
+  verified = d$verified,
+  claim    = d$paraphrase,
+  passage  = ifelse(is.na(passage), "", paste0(substr(passage, 1, 140), "..."))
+))
+```
+
+| verified | claim | passage |
+|:---|:---|:---|
+| auto | Of 1,200 road-stream crossings assessed, 38% were full or partial barriers to adult chinook migration \[@smith2020SalmonHabitat\]. | Fish passage assessments at 1,200 road−stream crossings found that 38 percent were rated as full or partial barriers to adult chinook migrat… |
+| no_match | The Pacific Salmon Treaty allocates harvest between Canada and the United States \[@smith2020SalmonHabitat\]. |  |
+
+The first claim is `auto`: a passage matched, shown for a person to
+confirm. The second is `no_match`: no passage in the source matches it.
+The paper is about freshwater habitat and says nothing about harvest
+allocation, so this is the claim to read first.
+
+## The audit workflow
 
     Rmd files  →  audit CSV  →  eval inline  →  verify  →  score  →  review app
 
@@ -92,16 +158,50 @@ crd_aud_review("qa/citation_audit.csv")
 After editing Rmd files:
 
 ``` r
-# Merge new citations; preserves manual edits via exact + fuzzy join
+# Add new citations and keep the reviews already made
 crd_aud_upd("qa/citation_audit.csv")
 ```
 
-Exact match on `(section, citation_key, paraphrase)` first. Reworded
-sentences fall back to token-similarity matching (default threshold
-0.4), so minor edits don’t lose your review work. Git history tracks the
-audit trail.
+A row whose `(section, citation_key, paraphrase)` is unchanged keeps
+everything. A reworded sentence takes its old review by token similarity
+(default threshold 0.4) when the old row and the new sentence are each a
+single claim; a review it cannot place is named in a warning, for you to
+redo. The CSV is the current state and git history is the audit trail:
+`vignette("audit-trail")` shows how to read it.
 
-## Zotero integration
+## Searching a reference collection
+
+The audit asks whether *this* source supports a claim. The evidence
+store asks which sources in a collection do, and where: it holds the
+full text of every PDF in a Zotero collection, searchable by meaning and
+by words, and each passage it returns carries its citation key and the
+range of pages it can lie on.
+
+``` r
+# Build once from a Zotero collection (needs Ollama and the ragnar, DBI and duckdb packages)
+crd_store_build("data/rag/refs.duckdb", collection = "my-project", library = "user")
+
+# A store on this machine; verify = FALSE skips the check against a shared copy
+store <- crd_store_connect("data/rag/refs.duckdb", verify = FALSE)
+res <- crd_search(store, "culvert outlet drop as a barrier to juvenile coho")
+res[, c("citation_key", "page", "page_end", "text")]
+```
+
+`crd_store_update()` brings a store up to date, reading only the files
+that are new or changed, and `crd_store_check()` says which documents’
+Zotero items have been trashed, removed or edited since they were read.
+A team can share a built store: `crd_store_push()` uploads it, and
+`crd_store_connect()` downloads it by name from the location set in
+`options(cred.store_source = ...)`, checking its md5 against the shared
+record and that its embedding model still answers as it did.
+
+## What cred reads
+
+`cred` reads citations written as pandoc citation keys (`[@smith2020]`)
+in R Markdown, including bookdown. The audit reads the chapter files
+that match `pattern`, by default bookdown’s numbered chapters
+(`0100-intro.Rmd`). Sources come from a local Zotero library, through
+the citation keys Better BibTeX stores there.
 
 `cred` queries the local Zotero SQLite database directly — no Zotero API
 key needed, no network call. It opens the database read-only, so the
@@ -145,33 +245,20 @@ machine-assigned rows without touching human-reviewed ones (`yes`, `no`,
 
 ## Learn more
 
+- `vignette("citation-audit")` walks through the whole audit on the toy
+  data, and how to set it up for a report.
+- `vignette("audit-trail")` shows how git keeps the history of a review:
+  what changed, when, and who decided.
+- The
+  [reference](https://newgraphenvironment.github.io/cred/reference/index.html)
+  documents every function.
+
+## Citation
+
 ``` r
-vignette("citation-audit", package = "cred")
+citation("cred")
 ```
 
-The vignette walks through the full workflow with toy source files
-(PDF + docx) and a minimal Zotero SQLite database that ship with the
-package.
+## License
 
-## Roadmap
-
-- **Pre-draft passage retrieval inside cred**
-  ([\#2](https://github.com/NewGraphEnvironment/cred/issues/2)) —
-  `crd_zot_pull_quotes()` so a draft can request source quotes by
-  citation key + topic without leaving R.
-- **ragnar-powered evidence search**
-  ([\#22](https://github.com/NewGraphEnvironment/cred/issues/22)) — swap
-  the token-overlap matcher for embedding retrieval when the corpus is
-  large; keep token overlap as the lightweight default.
-- **Multi-citation claim grouping**
-  ([\#21](https://github.com/NewGraphEnvironment/cred/issues/21)) — when
-  a sentence carries three citation keys, review them as a batch instead
-  of three serial rows.
-- **Git pre-commit hook**
-  ([\#3](https://github.com/NewGraphEnvironment/cred/issues/3)) —
-  `crd_hook_install()` so the audit CSV is regenerated and stale rows
-  are flagged at commit time, not at render time.
-- **Abstract fallback after full-text**
-  ([\#9](https://github.com/NewGraphEnvironment/cred/issues/9)) — for
-  unresolved `no_match` rows where the abstract exists locally, score
-  against the abstract before falling through to `NA`.
+MIT © New Graph Environment Ltd.

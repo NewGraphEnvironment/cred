@@ -54,12 +54,12 @@ batch 10 (hook) go in one PR, branch `61-backlog-move-4-readme-audit-trail-vigne
 
 ## Phase 1: Batch 9, docs (#34, #71, #17)
 
-- [ ] Quarto probe (#71): audit a two-chapter `.qmd` toy with `crd_aud_write(pattern = "\\.qmd$")`
+- [x] Quarto probe (#71): audit a two-chapter `.qmd` toy with `crd_aud_write(pattern = "\\.qmd$")`
       (a callout div, `#|` chunk options, a cross-ref) and record the rows in `findings.md`. Write that
       Quarto works only if the rows are right; otherwise leave Quarto out of every sentence
-- [ ] DESCRIPTION `Description:` rewritten by what cred checks, input limits in one sentence; `Title`
+- [x] DESCRIPTION `Description:` rewritten by what cred checks, input limits in one sentence; `Title`
       unchanged (it is the name's expansion)
-- [ ] `README.Rmd`, in `readme.md`'s order: lifecycle badge (experimental) and tagline; an opening
+- [x] `README.Rmd`, in `readme.md`'s order: lifecycle badge (experimental) and tagline; an opening
       that says what cred checks (a cited source's support for the claim, in a document you are
       writing), names corpus search beside the audit, and says the decision it informs; Installation
       with a pin example and a NEWS link; the audit workflow; a short evaluated chunk on the toy data
@@ -69,20 +69,20 @@ batch 10 (hook) go in one PR, branch `61-backlog-move-4-readme-audit-trail-vigne
       and ragnar; the input limits stated once (pandoc `@citekey`, sources in Zotero, chapter files
       by `pattern`); `verified` values; Learn more naming both vignettes; Citation and License.
       Roadmap removed. Re-knit `README.md`
-- [ ] `vignettes/citation-audit.Rmd`: "The problem" opens with the job (#71's wording), then the
+- [x] `vignettes/citation-audit.Rmd`: "The problem" opens with the job (#71's wording), then the
       current input; "When to commit" reduced to a sentence and a link to `audit-trail`
-- [ ] New `vignettes/audit-trail.Rmd` (#17): the commit loop (review, Save to CSV, commit; verify new
+- [x] New `vignettes/audit-trail.Rmd` (#17): the commit loop (review, Save to CSV, commit; verify new
       attachments, commit); a real temp-repo demo writing the toy audit, committing, setting a verdict,
       committing, then `git log --oneline` and `git diff HEAD~1 -- qa/citation_audit.csv`; tracing a
-      verdict with `git log -p -S'<phrase>'`; what `crd_aud_upd()` carries and what it names in a
+      verdict with `git log -G'<phrase>'` (not `-S`, which finds only the commit that added the row; findings); what `crd_aud_upd()` carries and what it names in a
       warning; why the first `crd_aud_verify_all()` run's `candidate_quotes` makes a large diff and
       why to commit it alone; when `overwrite_verified = TRUE` is right (after changing `min_score`)
       and its diff cost; Update row (in memory) versus Save to CSV (disk) in the review app; the
       pre-commit hook (written in Phase 2)
-- [ ] `gh repo edit --description` with the new one-liner, matching DESCRIPTION and README
-- [ ] NEWS bullet under a development heading; CLAUDE.md "Open Issues" drops #17 and #34/#71 if
+- [x] `gh repo edit --description` with the new one-liner, matching DESCRIPTION and README
+- [x] NEWS bullet under a development heading; CLAUDE.md "Open Issues" drops #17 and #34/#71 if
       listed
-- [ ] `devtools::build_vignettes()` and `pkgdown::build_site()` locally; read both articles and the
+- [x] `devtools::build_vignettes()` and `pkgdown::build_site()` locally; read both articles and the
       home page rendered
 
 ## Phase 2: Batch 10, pre-commit hook (#3)
