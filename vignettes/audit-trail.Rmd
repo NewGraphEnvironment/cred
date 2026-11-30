@@ -158,7 +158,7 @@ By default `crd_aud_verify_all()` fills only rows no one has checked. With `over
 
 ## When an update cannot carry a review
 
-After the report is edited, `crd_aud_upd()` adds rows for new citations and carries each review to the row it belongs to. A row whose section, key and sentence are unchanged keeps everything. A reworded sentence takes its old review by token similarity when the old row and the new sentence are each a single claim. When it cannot tell which claim a review was about, it leaves the row unreviewed and names the review in a warning; a review whose sentence was deleted, or rewritten past resemblance, is dropped without one.
+After the report is edited, `crd_aud_upd()` adds rows for new citations and carries each review to the row it belongs to. A row whose section, key and sentence are unchanged keeps everything. A reworded sentence takes its old review by token similarity when the old row and the new sentence are each a single claim. A review it cannot carry is left behind: the row comes back unreviewed, and its warnings name reviews to redo, by the rule `?crd_aud_upd` states.
 
 The commit before the update still holds every one of those reviews. To see what a review said, read the CSV as it was before the update:
 
@@ -166,7 +166,7 @@ The commit before the update still holds every one of those reviews. To see what
 readr::read_csv(I(system2("git", c("show", "HEAD:qa/citation_audit.csv"), stdout = TRUE)))
 ```
 
-This is why the update gets a commit of its own: the warning says which reviews to redo, and the commit before it says what they were.
+This is why the update gets a commit of its own: the warnings name reviews to redo, and the commit before it holds every review the audit had.
 
 ## Stopping an unmatched claim at commit
 
