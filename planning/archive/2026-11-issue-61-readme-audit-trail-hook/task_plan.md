@@ -125,7 +125,7 @@ batch 10 (hook) go in one PR, branch `61-backlog-move-4-readme-audit-trail-vigne
 - [x] Tests pass (`devtools::test()`), `devtools::check()` clean, `lintr::lint_package()` 0 lints
 - [x] `/code-check branch` clean (three-round floor)
 - [x] PWF checkboxes match landed work
-- [ ] `/planning-archive` on completion, then `/gh-pr-push` with `Bump: minor` (new exports), closing
+- [x] `/planning-archive` on completion, then `/gh-pr-push` with `Bump: minor` (new exports), closing
       #34, #71, #17, #3 and #61
 
 Verification: the hook's guard is proved by restoring the bug (compare against the working copy, or
