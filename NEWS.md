@@ -1,4 +1,4 @@
-# cred (development version)
+# cred 0.15.0
 
 - cred is described by what it checks: whether the sources cited in a document you are writing support its claims (#71). The README now covers the evidence store beside the audit, with a worked example on the toy data, and drops a roadmap of shipped work (#34).
 - New [`crd_hook_install()`](https://newgraphenvironment.github.io/cred/reference/crd_hook_install.html) adds a git pre-commit hook to a report repository: it stops a commit whose staged audit CSV holds a claim that turned `no_match` in that commit (one already committed, or a person's `no`, does not block), and runs `crd_aud_upd()` when a chapter is staged, leaving the result unstaged. The check itself is `crd_hook_check()` (#3).

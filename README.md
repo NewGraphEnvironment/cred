@@ -34,7 +34,7 @@ Functions still change between releases;
 what changed. To stay on one release, pin its tag:
 
 ``` r
-pak::pak("NewGraphEnvironment/cred@v0.14.0")
+pak::pak("NewGraphEnvironment/cred@v0.15.0")
 ```
 
 ## Example
