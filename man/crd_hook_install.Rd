@@ -69,10 +69,10 @@ husky), add this line to it instead of installing:
 if (nzchar(Sys.which("git"))) {
   repo <- tempfile("report_")
   dir.create(repo)
-  system2("git", c("init", "-q", repo))
+  system2("git", c("init", "-q", shQuote(repo)))
   # Keeps this example inside the temporary repository even where a global
   # core.hooksPath is set
-  system2("git", c("-C", repo, "config", "core.hooksPath", ".git/hooks"))
+  system2("git", c("-C", shQuote(repo), "config", "core.hooksPath", ".git/hooks"))
 
   hook <- crd_hook_install(repo)
   grep("^AUDIT_CSV=", readLines(hook), value = TRUE)

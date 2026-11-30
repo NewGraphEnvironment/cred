@@ -166,6 +166,21 @@ test_that("an absolute audit path is refused", {
   expect_error(crd_hook_install(repo, audit_csv = "/qa/citation_audit.csv"), "relative")
 })
 
+test_that("an audit path and a repository path holding spaces still block", {
+  skip_if_no_git()
+  local_git_env()
+  parent <- withr::local_tempdir("with space ")
+  repo <- file.path(parent, "my report")
+  dir.create(file.path(repo, "q a"), recursive = TRUE)
+  git_in(repo, "init", "-q")
+  writeLines(c("section,citation_key,verified,paraphrase",
+               "0100-a.Rmd,smith2020,no_match,The treaty allocates harvest."),
+             file.path(repo, "q a", "citation audit.csv"))
+  git_in(repo, "add", "-A")
+  out <- suppressMessages(crd_hook_check("q a/citation audit.csv", repo_dir = repo))
+  expect_equal(nrow(out), 1L)
+})
+
 test_that("no audit CSV, staged or on disk, passes", {
   skip_if_no_git()
   repo <- local_hook_repo()

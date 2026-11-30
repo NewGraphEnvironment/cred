@@ -56,13 +56,13 @@ It prints one line, counting the staged copy:
 if (nzchar(Sys.which("git"))) {
   repo <- tempfile("report_")
   dir.create(file.path(repo, "qa"), recursive = TRUE)
-  system2("git", c("init", "-q", repo))
+  system2("git", c("init", "-q", shQuote(repo)))
   csv <- file.path(repo, "qa", "citation_audit.csv")
   writeLines(c(
     "section,citation_key,verified,paraphrase",
     "0100-habitat.Rmd,smith2020,no_match,The treaty allocates harvest."
   ), csv)
-  system2("git", c("-C", repo, "add", "qa/citation_audit.csv"))
+  system2("git", c("-C", shQuote(repo), "add", "qa/citation_audit.csv"))
 
   # Nothing is committed yet, so the staged no_match row is new and blocks
   crd_hook_check("qa/citation_audit.csv", repo_dir = repo)

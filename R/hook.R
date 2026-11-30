@@ -54,10 +54,10 @@
 #' if (nzchar(Sys.which("git"))) {
 #'   repo <- tempfile("report_")
 #'   dir.create(repo)
-#'   system2("git", c("init", "-q", repo))
+#'   system2("git", c("init", "-q", shQuote(repo)))
 #'   # Keeps this example inside the temporary repository even where a global
 #'   # core.hooksPath is set
-#'   system2("git", c("-C", repo, "config", "core.hooksPath", ".git/hooks"))
+#'   system2("git", c("-C", shQuote(repo), "config", "core.hooksPath", ".git/hooks"))
 #'
 #'   hook <- crd_hook_install(repo)
 #'   grep("^AUDIT_CSV=", readLines(hook), value = TRUE)
@@ -160,13 +160,13 @@ crd_hook_install <- function(repo_dir = ".",
 #' if (nzchar(Sys.which("git"))) {
 #'   repo <- tempfile("report_")
 #'   dir.create(file.path(repo, "qa"), recursive = TRUE)
-#'   system2("git", c("init", "-q", repo))
+#'   system2("git", c("init", "-q", shQuote(repo)))
 #'   csv <- file.path(repo, "qa", "citation_audit.csv")
 #'   writeLines(c(
 #'     "section,citation_key,verified,paraphrase",
 #'     "0100-habitat.Rmd,smith2020,no_match,The treaty allocates harvest."
 #'   ), csv)
-#'   system2("git", c("-C", repo, "add", "qa/citation_audit.csv"))
+#'   system2("git", c("-C", shQuote(repo), "add", "qa/citation_audit.csv"))
 #'
 #'   # Nothing is committed yet, so the staged no_match row is new and blocks
 #'   crd_hook_check("qa/citation_audit.csv", repo_dir = repo)
@@ -193,7 +193,7 @@ crd_hook_check <- function(audit_csv = "qa/citation_audit.csv",
   chapter <- dirs == rmd_rel & grepl(pattern, basename(staged)) &
     !grepl(.crd_hook_exclude, basename(staged))
   if (any(chapter) && in_index && file.exists(csv_path)) {
-    if (.crd_git_ok(root, c("diff", "--quiet", "--", shQuote(rel)))) {
+    if (.crd_git_ok(root, c("diff", "--quiet", "--", rel))) {
       before <- tools::md5sum(csv_path)
       crd_aud_upd(csv_path, rmd_dir = file.path(root, if (nzchar(rmd_rel)) rmd_rel else "."),
                   pattern = pattern)
@@ -253,16 +253,21 @@ crd_hook_check <- function(audit_csv = "qa/citation_audit.csv",
   paste(d$section, d$citation_key, d$paraphrase, sep = "\r")
 }
 
+# system2() pastes its arguments into a shell command line, so every git
+# call below goes through .crd_git_args(), which quotes each one: a caller
+# never quotes, and a path holding a space cannot split.
+.crd_git_args <- function(root, args) shQuote(c("-C", root, args))
+
 # Run git from `root`; the output and the exit status (0L on success).
 .crd_git <- function(root, args, stdout = TRUE) {
-  out <- suppressWarnings(system2("git", c("-C", shQuote(root), args),
+  out <- suppressWarnings(system2("git", .crd_git_args(root, args),
                                   stdout = stdout, stderr = FALSE))
   st <- attr(out, "status")
   list(out = out, status = if (is.null(st)) 0L else as.integer(st))
 }
 
 .crd_git_ok <- function(root, args) {
-  st <- suppressWarnings(system2("git", c("-C", shQuote(root), args),
+  st <- suppressWarnings(system2("git", .crd_git_args(root, args),
                                  stdout = FALSE, stderr = FALSE))
   identical(as.integer(st), 0L)
 }
@@ -282,8 +287,7 @@ crd_hook_check <- function(audit_csv = "qa/citation_audit.csv",
   tmp <- tempfile()
   on.exit(unlink(tmp))
   st <- suppressWarnings(system2(
-    "git", c("-C", shQuote(root), "diff", "--cached", "--name-only", "-z",
-             "--diff-filter=ACMRD"),
+    "git", .crd_git_args(root, c("diff", "--cached", "--name-only", "-z", "--diff-filter=ACMRD")),
     stdout = tmp, stderr = FALSE
   ))
   if (!identical(as.integer(st), 0L)) stop("git could not list the staged files.", call. = FALSE)
@@ -301,7 +305,7 @@ crd_hook_check <- function(audit_csv = "qa/citation_audit.csv",
 .crd_git_csv <- function(root, spec) {
   tmp <- tempfile(fileext = ".csv")
   on.exit(unlink(tmp))
-  st <- suppressWarnings(system2("git", c("-C", shQuote(root), "show", shQuote(spec)),
+  st <- suppressWarnings(system2("git", .crd_git_args(root, c("show", spec)),
                                  stdout = tmp, stderr = FALSE))
   if (!identical(as.integer(st), 0L)) stop("git could not read ", spec, ".", call. = FALSE)
   d <- readr::read_csv(tmp, col_types = readr::cols(.default = readr::col_character()),
