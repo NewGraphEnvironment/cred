@@ -51,9 +51,10 @@ R/
 │                  crd_store_push (merge-on-write manifest + ETag compare-and-swap)
 ├── pdf.R        — PDF text extraction + paragraph splitting (pdftools)
 ├── hook.R       — git pre-commit hook: crd_hook_install() (writes inst/hooks/pre-commit with
-│                  the CSV path, chapter dir and pattern) and crd_hook_check() (blocks staged
-│                  rows new to no_match against HEAD and MERGE_HEAD; runs crd_aud_upd() on the
-│                  working CSV, unstaged, only when it matches the index)
+│                  the CSV path, chapter dir, pattern and exclude, regexes validated) and
+│                  crd_hook_check() (blocks staged rows new to no_match against HEAD and
+│                  MERGE_HEAD; runs crd_aud_upd() on the working CSV, unstaged, only when it
+│                  matches the index, and reports a failed update rather than blocking)
 └── docx.R       — Word doc extraction (officer) + .paraphrase_tokens(), .token_score()
                    (internal matching functions reused by abstract matching)
 
