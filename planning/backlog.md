@@ -37,7 +37,7 @@ counts them): run `/backlog-sweep` again, the backlog is not finished.
 | - [x] 1 | #58 | 1, 2, 3, 4: check clean, ingest reporting, push manifest, search fallback (7 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/62 | A | — | sonnet |
 | - [x] 2 | #59 | 5, 6: audit match accuracy, review app grouping (4 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/66 | B | 1 | opus |
 | - [x] 3 | #60 | 7, 8: store document identity and page, WAL-safe Zotero read (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/69 | A | 1 | fable then opus |
-| - [ ] 4 | #61 | 9, 10: docs, pre-commit hook (4 issues) | open | B | 2, 3, 5 | sonnet |
+| - [x] 4 | #61 | 9, 10: docs, pre-commit hook (4 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/75 | B | 2, 3, 5 | sonnet |
 | - [x] 5 | #67 | 11, 12: sentence rows, grouped review (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/70 | C | — | fable then opus |
 
 Tracks are separate efforts, not moves: none in this repo.
@@ -143,7 +143,7 @@ waits on the fix.
 
 ### 9. Docs
 
-- [ ] Carried by move 4, #61
+- [x] Carried by move 4, #61 (merged in https://github.com/NewGraphEnvironment/cred/pull/75)
 
 **Touches:** `README.Rmd`, `README.md`, `DESCRIPTION`, `vignettes/citation-audit.Rmd`, a new `vignettes/audit-trail.Rmd`
 
@@ -155,7 +155,7 @@ About text, together. It rewrites the same README opening as #34, so the two lan
 
 ### 10. Pre-commit hook
 
-- [ ] Carried by move 4, #61
+- [x] Carried by move 4, #61 (merged in https://github.com/NewGraphEnvironment/cred/pull/75)
 
 **Touches:** `inst/hooks/`, `R/hook.R`, `tests/testthat/test-hook.R`
 
