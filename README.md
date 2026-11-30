@@ -165,8 +165,10 @@ crd_aud_upd("qa/citation_audit.csv")
 A row whose `(section, citation_key, paraphrase)` is unchanged keeps
 everything. A reworded sentence takes its old review by token similarity
 (default threshold 0.4) when the old row and the new sentence are each a
-single claim; a review it cannot place is named in a warning, for you to
-redo. The CSV is the current state and git history is the audit trail:
+single claim. A review it cannot place is named in a warning for you to
+redo when an edited sentence still resembles it; one whose sentence was
+deleted, or rewritten past resemblance, is dropped without a warning.
+The CSV is the current state and git history is the audit trail:
 `vignette("audit-trail")` shows how to read it. `crd_hook_install()`
 adds a pre-commit hook that runs this update when a chapter is staged
 and stops a commit that adds a claim no passage in its source matches

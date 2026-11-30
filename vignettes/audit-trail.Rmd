@@ -112,7 +112,7 @@ The log, limited to the CSV, is the history of the audit:
 git("log", "--format=%s", "--", "qa/citation_audit.csv")
 ```
 
-A line-by-line `git diff` of the CSV is hard to read, because each row is one long line that also carries the candidate passages. Reading both versions and comparing them by row says the same thing plainly:
+A line-by-line `git diff` of the CSV is hard to read, because each row is a long line, or several where a quote or a note holds a line break, and also carries the candidate passages. Reading both versions and comparing them by row says the same thing plainly:
 
 ```{r compare}
 audit_at <- function(ref) {
@@ -135,14 +135,16 @@ The two versions line up row for row here because only verdicts changed. After `
 
 ### When did a claim's verdict change?
 
-`git log -G` lists the commits whose diff touches a line matching a pattern. Every change to a row rewrites its whole line, so a phrase from the claim finds each commit that changed anything about it:
+`git log -G` lists the commits whose diff touches a line matching a pattern. The audit writes a row's section, citation key and verdict first, on the row's first line, so the citation key finds each commit that changed a verdict of a row citing it:
 
 ```{r trace}
-git("log", shQuote("--format=%h %ad %s"), "--date=short", "-G", shQuote("Pacific Salmon Treaty"),
+git("log", shQuote("--format=%h %ad %s"), "--date=short", "-G", "smith2020SalmonHabitat",
     "--", "qa/citation_audit.csv")
 ```
 
-Use `-G`, not `-S`: `-S` lists only the commits where the number of times the phrase appears changed, which is the commit that added the row and not the ones that decided it. `git show <commit>` then shows what that commit did, and `git blame qa/citation_audit.csv` names the commit that last changed each row.
+A change to only a quote or the candidate passages can sit on a later line of its row, which this does not list.
+
+Use `-G`, not `-S`: `-S` lists only the commits where the number of times the key appears changed, which are the commits that added or removed its rows, not the ones that decided them. `git show <commit>` then shows what that commit did, and `git blame qa/citation_audit.csv` names the commit that last changed each line.
 
 ## Keeping diffs readable
 
@@ -156,7 +158,7 @@ By default `crd_aud_verify_all()` fills only rows no one has checked. With `over
 
 ## When an update cannot carry a review
 
-After the report is edited, `crd_aud_upd()` adds rows for new citations and carries each review to the row it belongs to. A row whose section, key and sentence are unchanged keeps everything. A reworded sentence takes its old review by token similarity when the old row and the new sentence are each a single claim. When it cannot tell which claim a review was about, it leaves the row unreviewed and names the review in a warning; a review whose sentence is gone is dropped.
+After the report is edited, `crd_aud_upd()` adds rows for new citations and carries each review to the row it belongs to. A row whose section, key and sentence are unchanged keeps everything. A reworded sentence takes its old review by token similarity when the old row and the new sentence are each a single claim. When it cannot tell which claim a review was about, it leaves the row unreviewed and names the review in a warning; a review whose sentence was deleted, or rewritten past resemblance, is dropped without one.
 
 The commit before the update still holds every one of those reviews. To see what a review said, read the CSV as it was before the update:
 
