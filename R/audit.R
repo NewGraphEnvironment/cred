@@ -20,7 +20,9 @@
 #'
 #' Scans all chapter Rmd files (those beginning with four digits), extracts
 #' every inline citation with paraphrase context, and writes a CSV with blank
-#' columns for manual verification.
+#' columns for manual verification. Each row is one (sentence, key), as
+#' [crd_cit_ext_rmd()] returns them: a key cited in two sentences of a
+#' paragraph gets two rows.
 #'
 #' Rows that share one claim, a sentence citing several sources such as
 #' `[@a; @b; @c]`, share a `claim_group`: an integer numbered in document
@@ -54,7 +56,7 @@ crd_aud_write <- function(
 
   result <- .aud_scan(rmd_dir, pattern, exclude)
   if (is.null(result)) return(invisible(NULL))
-  result$.legacy <- NULL
+  result <- result[, !names(result) %in% .scan_hidden, drop = FALSE]
 
   result <- .reorder_cols(result)
   readr::write_csv(result, out_file, na = "")
@@ -62,9 +64,13 @@ crd_aud_write <- function(
   invisible(result)
 }
 
-# The rows crd_aud_write() writes, plus `.legacy`: the paraphrase the
-# line-by-line extractor before cred 0.11.0 wrote for each row, which
-# crd_aud_upd() joins on. NULL, with a warning, when no Rmd file matches.
+# The columns .aud_scan() adds for crd_aud_upd(), never written to an audit
+.scan_hidden <- c(".legacy", ".wider", ".fell_back", ".sentence")
+
+# The rows crd_aud_write() writes, plus the columns crd_aud_upd() needs to
+# recognise what an older cred wrote for each row (.cit_ext_rmd() describes
+# them): `.legacy`, `.wider`, `.fell_back` and `.sentence`. NULL, with a
+# warning, when no Rmd file matches.
 .aud_scan <- function(rmd_dir, pattern, exclude) {
   rmd_files <- list.files(rmd_dir, pattern = pattern, full.names = TRUE)
   rmd_files <- rmd_files[!grepl(exclude, rmd_files)]
@@ -90,13 +96,10 @@ crd_aud_write <- function(
                          .data$chapter_order, .data$line_num)
   # One row per (section, citation_key, paraphrase). A sentence repeated in
   # two paragraphs of a section keeps the old paraphrases of both.
-  k <- paste(rows$section, rows$citation_key, rows$paraphrase, sep = "\r")
-  rows$legacy_paraphrase <- lapply(k, function(x) {
-    unique(unlist(rows$legacy_paraphrase[k == x]))
-  })
-  rows[!duplicated(k), , drop = FALSE] |>
+  .collapse_claims(rows, c("section", "citation_key", "paraphrase")) |>
     dplyr::select("section", "citation_key", "paraphrase",
-                  .legacy = "legacy_paraphrase") |>
+                  .legacy = "legacy_paraphrase", .wider = "wider_paraphrase",
+                  .fell_back = "fell_back", .sentence = "sentence") |>
     dplyr::mutate(
       claim_group     = .claim_group_ids(.data$section, .data$paraphrase),
       quote           = NA_character_,
@@ -117,8 +120,9 @@ crd_aud_write <- function(
 #'
 #' A review (a human verdict, or notes) that no row of the updated audit
 #' takes is named in a warning when an edited sentence resembled it but could
-#' not take it, so it can be done again; one whose sentence is simply gone is
-#' dropped.
+#' not take it, or when its row held more than one claim and its key is still
+#' cited in the section, so it can be done again; one whose sentence is simply
+#' gone is dropped.
 #'
 #' A claim keeps its `claim_group` number: each claim takes the number its
 #' matched rows carried, and a new claim gets the next number above any used
@@ -126,6 +130,21 @@ crd_aud_write <- function(
 #' would take one number (a claim split in two), the first in document order
 #' keeps it. An audit written before `claim_group` existed is numbered in
 #' document order.
+#'
+#' An audit written by cred before 0.14.0 holds one row for a key cited in
+#' several sentences of a paragraph, where each sentence now has its own row.
+#' On its first update each sentence takes over that row by its exact text
+#' (nothing is matched fuzzily here either). A `yes` goes to each sentence,
+#' with its quote and page, when every old row holding the sentence says
+#' `yes`, the sentence stands alone (one too short falls back to its
+#' paragraph, which can hold sentences the reviewer never saw in the claim),
+#' and no old row holds a piece of it on its own; a `no`, `corrected` or
+#' `context`, or a `yes` failing those tests, does not say which sentence it
+#' was about, so the row is left unreviewed and a warning names the review.
+#' Notes and `claim_type` go to each sentence, and a machine verdict is
+#' cleared for [crd_aud_verify_all()] to redo. Run this update before editing
+#' the Rmd: a sentence edited since cannot be recognised, and its review is
+#' named instead.
 #'
 #' An audit written by cred before 0.11.0 (one with no `claim_group` column)
 #' from hard-wrapped Rmd holds a row for each line a key sat on, where the
@@ -146,10 +165,18 @@ crd_aud_write <- function(
 #'   fuzzy matching when a paraphrase changes between updates. Rows that fail
 #'   the exact join are matched to existing rows with the same
 #'   `(section, citation_key)` by token similarity. Only rows no other match
-#'   claimed take part. Each takes the existing row it fits best, or nothing
-#'   when that row is unreviewed or already taken. A reviewed row that
-#'   several edited sentences want goes to none of them, and a warning names
-#'   it. Set to `1` to disable fuzzy matching. Default `0.4`.
+#'   claimed take part, and only single claims: an existing row holding one
+#'   sentence that cites the key once, and a new sentence that stands alone
+#'   (one too short to stand alone never inherits this way). Which claim a
+#'   row holding more made (a paragraph, a joined pair of sentences, a
+#'   sentence citing the key twice) cannot be told from its words, so such a
+#'   row is never matched by similarity, and its review is named. Each new
+#'   sentence takes the existing row it fits best, or nothing when that row is
+#'   unreviewed or already taken, when two rows fit it equally, or when a row
+#'   holding more than one claim fits it as well without holding that row's
+#'   text (its own old row was the wider one). A reviewed row that several
+#'   edited sentences want goes to none of them, and a warning names it. Set
+#'   to `1` to disable fuzzy matching. Default `0.4`.
 #' @inheritParams crd_aud_write
 #' @return Invisibly returns the updated [tibble][tibble::tibble].
 #' @export
@@ -192,7 +219,7 @@ crd_aud_upd <- function(
 
   # Drop manual columns from fresh so existing values take precedence on join
   fresh_keys <- dplyr::select(fresh, "section", "citation_key", "paraphrase",
-                              "row_id", ".legacy")
+                              "row_id", dplyr::all_of(.scan_hidden))
 
   merged <- dplyr::left_join(
     fresh_keys,
@@ -214,6 +241,85 @@ crd_aud_upd <- function(
       existing$citation_key == merged$citation_key[i]
   }
 
+  # What a person did on an old row: a human verdict, or notes, which only
+  # the review app writes and crd_aud_verify_all() does not redo.
+  person <- (!is.na(existing$verified) & existing$verified %in% human_reviewed) |
+    !is.na(existing$notes)
+  label <- function(r) {
+    paste0(existing$section[r], ": ", existing$citation_key[r], " (",
+           ifelse(!is.na(existing$verified[r]) & existing$verified[r] %in% human_reviewed,
+                  existing$verified[r], "notes"), ")", collapse = "; ")
+  }
+  same_key <- function(i) {
+    !is.na(existing$section) & existing$section == merged$section[i] &
+      !is.na(existing$citation_key) & existing$citation_key == merged$citation_key[i]
+  }
+
+  # --- Rows split from one that held several sentences (#65) ---
+  # cred before 0.14.0 wrote one row for a key cited in several sentences of
+  # a paragraph (or, before 0.11.0, of a line), holding them all; each
+  # sentence now has its own row. A sentence no join matched whose wider text
+  # (`.wider`: what that cred wrote for it) is exactly an old row's text takes
+  # over that row, its ancestor. An ancestor serves every sentence that names
+  # it. A verdict on several sentences does not say which one it was about,
+  # so only a `yes` is carried, with its quote and page, and only when every
+  # ancestor holds it, the sentence stands alone (it did not fall back to its
+  # paragraph, which can hold sentences the reviewer never saw in the claim),
+  # and no old row holds a piece of the sentence on its own (`.legacy` texts
+  # outside `.wider`: the sentence was then judged in two pieces). Any other
+  # human verdict is named in a warning. Notes, claim_type and the group go
+  # to each sentence either way; a machine verdict is cleared for
+  # crd_aud_verify_all() to redo. An old row the exact join gave to a
+  # sentence that fell back to its paragraph still serves: that row's text is
+  # the paragraph, so its sibling sentences split from it, and it keeps its
+  # own review.
+  kept_whole <- merged$.row[!is.na(merged$.row) & merged$.fell_back]
+  split_rows <- which(is.na(merged$.row) & lengths(merged$.wider) > 0L)
+  anc <- lapply(split_rows, function(i) {
+    existing$.row[same_key(i) & !is.na(existing$paraphrase) &
+                    existing$paraphrase %in% merged$.wider[[i]] &
+                    (!existing$.row %in% used | existing$.row %in% kept_whole)]
+  })
+  split_rows <- split_rows[lengths(anc) > 0L]
+  anc <- anc[lengths(anc) > 0L]
+  used <- c(used, unlist(anc))
+  split_named <- integer()
+  for (m in seq_along(split_rows)) {
+    i <- split_rows[m]
+    a <- match(anc[[m]], existing$.row)
+    piece_text <- setdiff(merged$.legacy[[i]], c(merged$.wider[[i]], merged$paraphrase[i]))
+    pieces <- which(same_key(i) & !is.na(existing$paraphrase) &
+                      existing$paraphrase %in% piece_text)
+    used <- c(used, existing$.row[pieces])
+    av <- existing$verified[a]
+    carry <- all(!is.na(av) & av == "yes") && !merged$.fell_back[i] && length(pieces) == 0L
+    for (col in manual_cols) merged[[col]][i] <- NA
+    if (carry) {
+      merged$verified[i] <- "yes"
+      merged$quote[i] <- .join_distinct(existing$quote[a], " | ")
+      merged$page_or_section[i] <- .join_distinct(existing$page_or_section[a], "; ")
+    } else {
+      named <- c(a[!existing$.row[a] %in% kept_whole], pieces)
+      named <- named[!is.na(existing$verified[named]) &
+                       existing$verified[named] %in% human_reviewed]
+      split_named <- c(split_named, existing$.row[named])
+    }
+    e <- existing[c(a, pieces), , drop = FALSE]
+    merged$notes[i] <- .join_distinct(e$notes, " | ")
+    merged$claim_type[i] <- .riskiest_type(e$claim_type)
+    merged$.old_group[i] <- c(e$.old_group[!is.na(e$.old_group)], NA_integer_)[1L]
+    merged$.row[i] <- e$.row[1L]
+  }
+  split_named <- unique(split_named)
+  if (length(split_named) > 0L) {
+    warning(
+      "Rows that held several sentences of one paragraph now give a row per ",
+      "sentence, and only a `yes` is carried to them, so these reviews were not ",
+      "carried to every sentence; review these again: ",
+      label(match(split_named, existing$.row)), call. = FALSE
+    )
+  }
+
   # --- Rows written before paragraphs were joined ---
   # An audit written from hard-wrapped Rmd by cred before 0.11.0 holds a row
   # for each line a key sat on, and no claim_group column; every audit cred
@@ -224,14 +330,20 @@ crd_aud_upd <- function(
   # location, notes, claim_type) but not a machine verdict: that was matched
   # against a fragment, so the row is left for crd_aud_verify_all() to match
   # again.
+  # A row is one of these when a line's old text holds part of its sentence
+  # and no other sentence citing the key: a text the split step reads as
+  # wider is not one, so a sentence whose only old line it shares with
+  # another (#65) goes on to the similarity match, as before. Once a row is
+  # one, every line's text must be found, shared lines included.
   joined <- vapply(seq_len(nrow(merged)), function(i) {
-    !identical(merged$.legacy[[i]], merged$paraphrase[i])
+    length(setdiff(merged$.legacy[[i]], c(merged$paraphrase[i], merged$.wider[[i]]))) > 0L
   }, logical(1L))
   # Every joined row takes part, including one the exact join matched (the
   # same sentence was reviewed whole, on one line): that row is one of those
   # it absorbs, and what the join carried is decided again below over all of
   # them.
-  mig_rows <- if (migrate) which(joined) else integer()
+  # A row the split step settled takes no part.
+  mig_rows <- if (migrate) setdiff(which(joined), split_rows) else integer()
   exact_row <- merged$.row[mig_rows]
   has_manual <- !is.na(existing$verified) | !is.na(existing$quote) |
     !is.na(existing$notes)
@@ -297,12 +409,7 @@ crd_aud_upd <- function(
       conflicts <- c(conflicts, paste0(merged$section[i], ": ", merged$citation_key[i]))
     }
     if ("notes" %in% names(e)) merged$notes[i] <- .join_distinct(e$notes, " | ")
-    if ("claim_type" %in% names(e)) {
-      ct <- e$claim_type[!is.na(e$claim_type)]
-      # The riskiest type among them, as crd_aud_scr_risk() ranks them
-      merged$claim_type[i] <- c(intersect(c("statistic", "finding", "context"), ct),
-                                ct, NA_character_)[1L]
-    }
+    if ("claim_type" %in% names(e)) merged$claim_type[i] <- .riskiest_type(e$claim_type)
     merged$.old_group[i] <- c(e$.old_group[!is.na(e$.old_group)], NA_integer_)[1L]
     merged$.row[i] <- e$.row[1L]
     n_migrated <- n_migrated + 1L
@@ -326,35 +433,77 @@ crd_aud_upd <- function(
   # claim's review. An old row that several rows want goes to none of them
   # and is named, since their scores do not rank them (a short sentence can
   # outscore the edited sentence that owns the review).
+  #
+  # Only single claims are matched (#65): an old row holding one sentence
+  # that cites its key once, and a new sentence that stands alone. Which
+  # claim an old paragraph row or joined row made cannot be told from its
+  # words, and six review rounds each found a guess at it failing for a new
+  # shape; such a row is never taken by similarity, and its review is named
+  # when no join took it and its key is still cited in its section.
+  single <- vapply(seq_len(nrow(existing)), function(r) {
+    p <- existing$paraphrase[r]
+    if (is.na(p) || is.na(existing$citation_key[r])) return(FALSE)
+    fr <- .sent_frags(p)$frag
+    length(fr) == 1L && .sent_cites(fr, existing$citation_key[r]) == 1L
+  }, logical(1L))
+  still_cited <- paste(existing$section, existing$citation_key, sep = "\r") %in%
+    paste(merged$section, merged$citation_key, sep = "\r")
   n_fuzzy <- 0L
   contested <- integer()
   reached   <- integer()   # old rows some unmatched row resembled
   if (min_similarity < 1) {
-    want <- data.frame(i = integer(), row = integer())
+    want <- data.frame(i = integer(), row = integer(), blocked = logical())
     for (i in setdiff(which(is.na(merged$.row)), mig_rows)) {
-      cand <- which(!is.na(existing$section) &
-                      existing$section == merged$section[i] &
-                      !is.na(existing$citation_key) &
+      cand <- which(single & existing$section == merged$section[i] &
                       existing$citation_key == merged$citation_key[i])
       if (length(cand) == 0L) next
-
-      tokens <- .paraphrase_tokens(merged$paraphrase[i])
+      ctext <- existing$paraphrase[cand]
+      free <- has_manual[cand] & !existing$.row[cand] %in% used
+      # A claim with no words to score (`See [@key].`) cannot be resembled,
+      # so its review is named if no row takes it.
+      reached <- c(reached, existing$.row[cand[lengths(lapply(ctext, .paraphrase_tokens)) == 0L]])
+      sentences <- merged$.sentence[[i]]
+      tokens <- unique(unlist(lapply(sentences, .paraphrase_tokens)))
+      scores <- if (length(tokens) == 0L) numeric(length(cand)) else
+        vapply(ctext, .token_score, numeric(1L), tokens = tokens, USE.NAMES = FALSE)
+      verbatim <- vapply(ctext, function(p) {
+        any(vapply(sentences, grepl, logical(1L), x = p, fixed = TRUE))
+      }, logical(1L), USE.NAMES = FALSE)
+      mine <- scores >= min_similarity | verbatim
+      reached <- c(reached, existing$.row[cand[mine]])
+      # A sentence too short to stand alone shows its paragraph and has too
+      # few words to judge by: it takes nothing, but wants every claim it
+      # holds or resembles, so no other sentence is handed that claim.
+      if (merged$.fell_back[i]) {
+        over <- cand[mine & free]
+        if (length(over) > 0L) {
+          want <- rbind(want, data.frame(i = i, row = existing$.row[over], blocked = TRUE))
+        }
+        next
+      }
+      # The best claim is taken only when it alone fits best and no wider row
+      # (one this pass never takes) fits as well without holding its text:
+      # otherwise the sentence's own old row was that wider one, and the best
+      # claim is another's. A tie takes nothing; the rows tied were
+      # resembled, so they are named if no row takes them.
       if (length(tokens) == 0L) next
-
-      scores <- vapply(existing$paraphrase[cand], function(p) {
-        if (is.na(p)) return(0)
-        .token_score(p, tokens)
-      }, numeric(1L), USE.NAMES = FALSE)
-
-      reached <- c(reached, existing$.row[cand[scores >= min_similarity]])
-      best <- cand[which.max(scores)]
-      if (max(scores) >= min_similarity && has_manual[best] &&
-            !existing$.row[best] %in% used) {
-        want <- rbind(want, data.frame(i = i, row = existing$.row[best]))
+      top <- max(scores)
+      tied <- cand[scores == top]
+      best <- tied[1L]
+      wide <- which(!single & existing$section == merged$section[i] &
+                      existing$citation_key == merged$citation_key[i])
+      rivals <- existing$paraphrase[wide]
+      rivals <- rivals[vapply(rivals, .token_score, numeric(1L), tokens = tokens,
+                              USE.NAMES = FALSE) >= top]
+      inside <- vapply(rivals, grepl, logical(1L), pattern = existing$paraphrase[best],
+                       fixed = TRUE, USE.NAMES = FALSE)
+      if (top >= min_similarity && length(tied) == 1L && all(inside) &&
+            free[match(best, cand)]) {
+        want <- rbind(want, data.frame(i = i, row = existing$.row[best], blocked = FALSE))
       }
     }
     contested <- unique(want$row[duplicated(want$row)])
-    want <- want[!want$row %in% contested, , drop = FALSE]
+    want <- want[!want$row %in% contested & !want$blocked, , drop = FALSE]
     for (k in seq_len(nrow(want))) {
       i <- want$i[k]
       e <- existing[want$row[k], , drop = FALSE]
@@ -364,15 +513,6 @@ crd_aud_upd <- function(
       used <- c(used, want$row[k])
       n_fuzzy <- n_fuzzy + 1L
     }
-  }
-  # What a person did on an old row: a human verdict, or notes, which only
-  # the review app writes and crd_aud_verify_all() does not redo.
-  person <- (!is.na(existing$verified) & existing$verified %in% human_reviewed) |
-    !is.na(existing$notes)
-  label <- function(r) {
-    paste0(existing$section[r], ": ", existing$citation_key[r], " (",
-           ifelse(!is.na(existing$verified[r]) & existing$verified[r] %in% human_reviewed,
-                  existing$verified[r], "notes"), ")", collapse = "; ")
   }
   contested <- contested[person[contested]]
   if (length(contested) > 0L) {
@@ -384,10 +524,11 @@ crd_aud_upd <- function(
 
   # A review no row took is named, so it can be done again: in an audit
   # written before cred 0.11.0, every one (its first update joins
-  # paragraphs); otherwise one an edited sentence resembled but could not
-  # take. One whose text is simply gone is dropped, as before.
+  # paragraphs); one on a row holding more than one claim, while its key is
+  # still cited in its section; otherwise one an edited sentence resembled
+  # but could not take. One whose text is simply gone is dropped, as before.
   lost <- which(!existing$.row %in% c(used, contested) & person &
-                  (migrate | existing$.row %in% reached))
+                  (migrate | existing$.row %in% reached | (!single & still_cited)))
   if (length(lost) > 0L) {
     warning(
       "Reviews not carried to any row of the updated audit; review these ",
@@ -401,13 +542,17 @@ crd_aud_upd <- function(
   )
   merged$.old_group <- NULL
   merged$.row <- NULL
-  merged$.legacy <- NULL
+  merged <- merged[, !names(merged) %in% .scan_hidden, drop = FALSE]
 
   merged <- .reorder_cols(merged)
   readr::write_csv(merged, out_file, na = "")
   n_new <- sum(is.na(merged$verified))
   parts <- paste0(nrow(merged), " rows (", n_new, " new/unverified")
   if (n_fuzzy > 0L) parts <- paste0(parts, ", ", n_fuzzy, " fuzzy-matched")
+  if (length(split_rows) > 0L) {
+    parts <- paste0(parts, ", ", length(split_rows),
+                    " split from rows that held several sentences")
+  }
   if (n_migrated > 0L) {
     parts <- paste0(parts, ", ", n_migrated,
                     " carried from paraphrases written before paragraphs were joined")
@@ -1350,6 +1495,13 @@ crd_aud_fmt_xlsx <- function(audit_file, out_file = NULL) {
 .join_distinct <- function(x, sep) {
   x <- unique(as.character(x[!is.na(x)]))
   if (length(x) == 0L) NA_character_ else paste(x, collapse = sep)
+}
+
+# The riskiest claim type among `x`, as crd_aud_scr_risk() ranks them, else
+# the first given, else NA.
+.riskiest_type <- function(x) {
+  x <- x[!is.na(x)]
+  c(intersect(c("statistic", "finding", "context"), x), x, NA_character_)[1L]
 }
 
 # Element-wise equality that treats two NAs as equal and NA vs a value as not.

@@ -30,7 +30,9 @@ Invisibly returns the written \link[tibble:tibble]{tibble}.
 \description{
 Scans all chapter Rmd files (those beginning with four digits), extracts
 every inline citation with paraphrase context, and writes a CSV with blank
-columns for manual verification.
+columns for manual verification. Each row is one (sentence, key), as
+\code{\link[=crd_cit_ext_rmd]{crd_cit_ext_rmd()}} returns them: a key cited in two sentences of a
+paragraph gets two rows.
 }
 \details{
 Rows that share one claim, a sentence citing several sources such as

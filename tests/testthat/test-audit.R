@@ -829,12 +829,14 @@ test_that("crd_aud_verify_abstract(check_no_match = FALSE) copes with an NA row 
   expect_false("abstract_check" %in% names(res))
 })
 
-# Two old rows, one per line a key sat on, become one row for the paragraph
+# Two old rows, one per line a key sat on, become one row for the sentence
+# the two lines hold (one sentence, so the two rows are two lines of one
+# claim, not two claims: #65 gives two sentences a row each)
 setup_two_line_upd <- function(verdicts, notes) {
   rmd_dir <- tempfile("rmd_")
   dir.create(rmd_dir)
   lines <- c(
-    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat], and fine sediment",
     "from roads was the main source [@smith2020SalmonHabitat]."
   )
   writeLines(c("# Intro {#intro}", "", lines), file.path(rmd_dir, "0100-intro.Rmd"))
@@ -923,7 +925,7 @@ test_that("crd_aud_upd weighs an edited line's old review before carrying a verd
   on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
   # Line 2 is edited by one word after the audit was written
   writeLines(c("# Intro {#intro}", "",
-    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat], and fine sediment",
     "from forest roads was the main source [@smith2020SalmonHabitat]."
   ), file.path(env$rmd_dir, "0100-intro.Rmd"))
 
@@ -938,7 +940,7 @@ test_that("crd_aud_upd weighs every line's old review when both lines were edite
   env <- setup_two_line_upd(c("yes", "no"), c(NA, "absent claim wrong"))
   on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
   writeLines(c("# Intro {#intro}", "",
-    "Gravel quality declined in the lowest reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "Gravel quality declined in the lowest reaches [@smith2020SalmonHabitat], and fine sediment",
     "from forest roads was the main source [@smith2020SalmonHabitat]."
   ), file.path(env$rmd_dir, "0100-intro.Rmd"))
 
@@ -952,7 +954,7 @@ test_that("crd_aud_upd leaves a lightly edited wrapped paragraph for review, nam
   env <- setup_two_line_upd(c("yes", "yes"), c("first", "second"))
   on.exit(unlink(c(env$rmd_dir, env$audit_file), recursive = TRUE))
   writeLines(c("# Intro {#intro}", "",
-    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat]. Fine sediment",
+    "Gravel quality declined in the lower reaches [@smith2020SalmonHabitat], and fine sediment",
     "from forest roads was the main source [@smith2020SalmonHabitat]."
   ), file.path(env$rmd_dir, "0100-intro.Rmd"))
 
@@ -1011,7 +1013,7 @@ write_line_audit <- function(audit_file, lines, verdicts) {
   ), audit_file, na = "")
 }
 
-test_that("crd_aud_upd keeps the review of a wrapped paragraph in an audit cred 0.11.0 wrote", {
+test_that("an edited sentence citing its key twice is not matched by similarity", {
   rmd_dir <- tempfile("rmd_")
   dir.create(rmd_dir)
   out <- tempfile(fileext = ".csv")
@@ -1024,13 +1026,15 @@ test_that("crd_aud_upd keeps the review of a wrapped paragraph in an audit cred 
   d$candidate_quotes <- "[{\"rank\":1}]"
   readr::write_csv(d, out, na = "")
 
-  # An edit to the line that carries no key
+  # An edit to the line that carries no key. Its old row cites the key twice,
+  # which a joined pair of sentences from cred 0.11 to 0.13 also does, so the
+  # similarity match does not take it (#65): a machine verdict is left for
+  # crd_aud_verify_all() to redo, and a human one would be named.
   write_intro(rmd_dir, c(p1_lines[1], sub("faster", "much faster", p1_lines[2]), p1_lines[3]))
   expect_no_warning(res <- suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)))
 
-  expect_equal(res$verified, "auto")
-  expect_equal(res$quote, "a passage")
-  expect_equal(res$candidate_quotes, "[{\"rank\":1}]")
+  expect_true(is.na(res$verified))
+  expect_true(is.na(res$quote))
 })
 
 test_that("crd_aud_upd matches unchanged lines exactly before fuzzy-matching edited ones", {
@@ -1386,4 +1390,906 @@ test_that("an audit whose notes column was deleted still names reviews not carri
   write_intro(rmd_dir, "Beaver dams raise water tables in small valleys and slow floods [@smithKey2020].")
   expect_warning(suppressMessages(crd_aud_upd(out, rmd_dir = rmd_dir)),
                  "not carried.*smithKey2020 \\(yes\\)")
+})
+
+# --- one row per sentence: carrying a joined row's review (#65) ---------------
+
+s1 <- "Gravel quality declined sharply in the lower reaches of the river [@smithKey2020]."
+s2 <- "Fine sediment from forest roads was the main source of that decline [@smithKey2020]."
+s3 <- "Ponds also store fine sediment that would otherwise reach spawning beds [@smithKey2020]."
+short65 <- "See also [@smithKey2020]."
+s1p <- sub("\\.$", "", s1)   # s1's paraphrase when another sentence follows it
+s2p <- sub("\\.$", "", s2)
+
+env65 <- function(lines) {
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  write_intro(rmd_dir, lines)
+  list(rmd_dir = rmd_dir, out = tempfile(fileext = ".csv"))
+}
+
+# The audit an older cred wrote for the chapter in `env`: 0.11 to 0.13 (a row
+# per paragraph and key, with claim_group) or, with `lines = TRUE`, before 0.11
+# (a row per line and key, without). `fill` sets manual columns, each a value
+# or a function of the paraphrase.
+old_audit <- function(env, fill = list(), lines = FALSE) {
+  raw <- .yaml_strip(crd_chnk_strip(readLines(file.path(env$rmd_dir, "0100-intro.Rmd"))))
+  units <- if (lines) as.list(raw[nzchar(trimws(raw))]) else
+    lapply(.rmd_paragraphs(raw), `[[`, "text")
+  rows <- list()
+  for (u in units) {
+    keys <- stringr::str_match_all(u, "@([A-Za-z][A-Za-z0-9_:./-]+)")[[1]][, 2L]
+    keys <- gsub("[.,:;!?]+$", "", keys)
+    for (k in unique(keys[nchar(keys) >= 8L])) {
+      rows[[length(rows) + 1L]] <- tibble::tibble(
+        section = "intro", citation_key = k, paraphrase = crd_sent_ext_key(u, k)
+      )
+    }
+  }
+  d <- dplyr::distinct(dplyr::bind_rows(rows))
+  if (!lines) d$claim_group <- .claim_group_ids(d$section, d$paraphrase)
+  for (col in c("verified", "notes", "quote", "page_or_section", "claim_type",
+                "candidate_quotes", "abstract_check")) {
+    v <- fill[[col]]
+    d[[col]] <- if (is.null(v)) NA_character_ else if (is.function(v)) v(d$paraphrase) else
+      rep_len(v, nrow(d))
+  }
+  d$row_id <- seq_len(nrow(d))
+  readr::write_csv(d, env$out, na = "")
+  d
+}
+
+# crd_aud_upd() with every warning and message it raised
+upd65 <- function(env) {
+  w <- character()
+  msg <- character()
+  res <- withCallingHandlers(
+    crd_aud_upd(env$out, rmd_dir = env$rmd_dir),
+    warning = function(x) {
+      w <<- c(w, conditionMessage(x))
+      invokeRestart("muffleWarning")
+    },
+    message = function(x) {
+      msg <<- c(msg, conditionMessage(x))
+      invokeRestart("muffleMessage")
+    }
+  )
+  list(res = res, warnings = paste(w, collapse = "\n"), messages = paste(msg, collapse = ""))
+}
+
+n_named <- function(u, label) {
+  sum(lengths(regmatches(u$warnings, gregexpr(label, u$warnings, fixed = TRUE))))
+}
+
+test_that("a joined row's yes goes to each of its sentences, with quote, page, notes and type", {
+  env <- env65(paste(s1, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = "yes", notes = "checked", quote = "a passage",
+                      page_or_section = "p. 12", claim_type = "finding", abstract_check = "ok",
+                      candidate_quotes = "[{\"rank\":1}]"))
+
+  u <- upd65(env)
+
+  expect_equal(u$res$paraphrase, c(s1p, s2))
+  expect_equal(u$res$verified, c("yes", "yes"))
+  expect_equal(u$res$quote, rep("a passage", 2L))
+  expect_equal(u$res$page_or_section, rep("p. 12", 2L))
+  expect_equal(u$res$notes, rep("checked", 2L))
+  expect_equal(u$res$claim_type, rep("finding", 2L))
+  expect_true(all(is.na(u$res$candidate_quotes)))
+  expect_true(all(is.na(u$res$abstract_check)))
+  expect_equal(u$warnings, "")
+  expect_match(u$messages, "2 split from rows that held several sentences")
+})
+
+test_that("a joined row's no, corrected or context goes to neither sentence, and is named once", {
+  for (v in c("no", "corrected", "context")) {
+    env <- env65(paste(s1, s2))
+    old_audit(env, list(verified = v, notes = "a note", quote = "a passage", page_or_section = "3"))
+
+    u <- upd65(env)
+
+    expect_true(all(is.na(u$res$verified)), info = v)
+    expect_true(all(is.na(u$res$quote)), info = v)
+    expect_true(all(is.na(u$res$page_or_section)), info = v)
+    expect_equal(u$res$notes, rep("a note", 2L), info = v)
+    expect_equal(n_named(u, paste0("intro: smithKey2020 (", v, ")")), 1L, info = v)
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+})
+
+test_that("a joined row's machine verdict is cleared on both sentences, with no warning", {
+  for (v in c("auto", "no_match", "abstract_match")) {
+    env <- env65(paste(s1, s2))
+    old_audit(env, list(verified = v, quote = "a passage", page_or_section = "3",
+                        candidate_quotes = "[{\"rank\":1}]", abstract_check = "fail"))
+
+    u <- upd65(env)
+
+    expect_true(all(is.na(u$res$verified)), info = v)
+    expect_true(all(is.na(u$res$quote)), info = v)
+    expect_true(all(is.na(u$res$page_or_section)), info = v)
+    expect_true(all(is.na(u$res$candidate_quotes)), info = v)
+    expect_true(all(is.na(u$res$abstract_check)), info = v)
+    expect_equal(u$warnings, "", info = v)
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+})
+
+test_that("a joined row's notes go to each sentence", {
+  env <- env65(paste(s1, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(notes = "look at table 3"))
+
+  u <- upd65(env)
+
+  expect_equal(u$res$notes, rep("look at table 3", 2L))
+  expect_true(all(is.na(u$res$verified)))
+  expect_equal(u$warnings, "")
+})
+
+test_that("split rows keep co-cited rows in one group, and use no number twice", {
+  brackets <- c("[@aaaa2019Key; @bbbb2020Key]", "[@bbbb2020Key; @aaaa2019Key]",
+                "[@aaaa2019Key; @bbbb2020Key; @cccc2021Key]")
+  for (br in brackets) {
+    env <- env65(paste0("Beaver dams raise water tables in small valleys ", br,
+                        ". Sediment settles behind them over several seasons [@aaaa2019Key]."))
+    d <- old_audit(env, list(verified = "yes"))
+
+    res <- upd65(env)$res
+
+    first <- startsWith(res$paraphrase, "Beaver")
+    expect_length(unique(res$claim_group[first]), 1L)
+    expect_false(any(res$claim_group[!first] %in% res$claim_group[first]), info = br)
+    expect_equal(length(unique(res$claim_group)), length(unique(res$paraphrase)), info = br)
+    expect_true(all(res$claim_group %in% d$claim_group | res$claim_group > max(d$claim_group)),
+                info = br)
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+})
+
+test_that("an older audit's joined line row, reviewed no, goes to neither sentence", {
+  env <- env65(paste(s1, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = "no", notes = "wrong"), lines = TRUE)
+
+  u <- upd65(env)
+
+  expect_true(all(is.na(u$res$verified)))
+  expect_equal(u$res$notes, rep("wrong", 2L))
+  expect_equal(n_named(u, "intro: smithKey2020 (no)"), 1L)
+})
+
+test_that("an older audit's line holding two sentences splits; a third sentence keeps its own line's review", {
+  for (v in c("yes", "no")) {
+    env <- env65(c(paste(s1, s2), s3))
+    old_audit(env, list(verified = function(p) ifelse(p == s3, "corrected", v)), lines = TRUE)
+
+    res <- upd65(env)$res
+
+    expect_equal(res$paraphrase, c(s1p, s2p, s3))
+    expect_equal(res$verified[1:2], if (v == "yes") c("yes", "yes") else rep(NA_character_, 2L), info = v)
+    expect_equal(res$verified[3], "corrected", info = v)
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+})
+
+l8 <- c(
+  "Gravel quality declined sharply in the lower reaches [@smithKey2020], and fine",
+  "sediment from roads was the main source [@smithKey2020]. Beaver dams store sediment behind them in most years [@smithKey2020]."
+)
+
+test_that("a sentence judged in two pieces, one shared with another sentence, takes notes only", {
+  for (v2 in c("yes", "no")) {
+    env <- env65(l8)
+    old_audit(env, list(
+      verified = function(p) ifelse(p == l8[1], "no", v2),
+      notes = function(p) ifelse(p == l8[1], "note one", "note two")
+    ), lines = TRUE)
+
+    u <- upd65(env)
+
+    first <- startsWith(u$res$paraphrase, "Gravel")
+    expect_true(is.na(u$res$verified[first]), info = v2)
+    expect_match(u$res$notes[first], "note one", fixed = TRUE)
+    expect_match(u$res$notes[first], "note two", fixed = TRUE)
+    expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+    if (v2 == "yes") expect_match(u$warnings, "smithKey2020 (yes)", fixed = TRUE)
+    expect_equal(u$res$verified[startsWith(u$res$paraphrase, "Beaver")],
+                 if (v2 == "yes") "yes" else NA_character_, info = v2)
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+})
+
+test_that("a sentence whose shared line was edited takes no verdict from its own line", {
+  env <- env65(l8)
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = "yes"), lines = TRUE)
+  write_intro(env$rmd_dir, c(l8[1], sub("from roads", "from logging roads", l8[2])))
+
+  u <- upd65(env)
+
+  expect_true(is.na(u$res$verified[startsWith(u$res$paraphrase, "Gravel")]))
+  expect_match(u$warnings, "smithKey2020 (yes)", fixed = TRUE)
+})
+
+test_that("a sentence whose line now holds a second citing sentence keeps its review", {
+  # Found on a real audit: the old row held the sentence alone; a sentence
+  # citing the key since joined it on its line, so the line's old text is gone
+  env <- env65(s1)
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = "corrected", notes = "fixed the figure"), lines = TRUE)
+  write_intro(env$rmd_dir, paste(s1, s2))
+
+  u <- upd65(env)
+
+  expect_equal(u$res$paraphrase, c(s1p, s2))
+  expect_equal(u$res$verified, c("corrected", NA))
+  expect_equal(u$res$notes, c("fixed the figure", NA))
+  expect_equal(u$warnings, "")
+})
+
+test_that("a sentence two old rows hold, reviewed differently, takes neither verdict", {
+  env <- env65(c(paste(s1, s2), "", paste(s1, s3)))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = function(p) ifelse(grepl("Fine sediment", p), "yes", "no")))
+
+  res <- upd65(env)$res
+
+  expect_equal(res$paraphrase, c(s1p, s2, s3))
+  expect_equal(res$verified, c(NA, "yes", NA))
+})
+
+test_that("a sentence left alone when its sibling stops citing the key takes nothing from the joined row", {
+  for (v in c("yes", "no")) {
+    env <- env65(paste(s1, s2))
+    old_audit(env, list(verified = v))
+    write_intro(env$rmd_dir, paste(s1, sub(" \\[@smithKey2020\\]", "", s2)))
+
+    u <- upd65(env)
+
+    expect_equal(nrow(u$res), 1L)
+    expect_true(is.na(u$res$verified), info = v)
+    expect_match(u$warnings, paste0("smithKey2020 (", v, ")"), fixed = TRUE)
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+})
+
+test_that("the similarity match counts the sentence's own citations of the key", {
+  # A sentence falling back to its paragraph does not take the joined row's no
+  env <- env65(paste(s1, short65))
+  old_audit(env, list(verified = "no"))
+  write_intro(env$rmd_dir, paste(sub("sharply", "steeply", s1), short65))
+  u <- upd65(env)
+  expect_true(all(is.na(u$res$verified)))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+  unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+
+  # A sentence that gains a second citation contests the row with its sibling
+  env <- env65(paste(s1, s2))
+  old_audit(env, list(verified = "no"))
+  write_intro(env$rmd_dir, paste(
+    "Gravel quality declined sharply in the lower reaches of the river [@smithKey2020] and its tributaries [@smithKey2020].",
+    s2
+  ))
+  u <- upd65(env)
+  expect_true(all(is.na(u$res$verified)))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+  unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+})
+
+test_that("an edited sentence takes its own row, not its list item's paragraph row", {
+  # Code-check round 1: the item's first sentence falls back to the paragraph,
+  # whose row holds the second sentence too and outscored that sentence's own
+  item <- function(b) paste("-", s1, b)
+  env <- env65(item(s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("no", "yes")
+  d$notes <- c("item note", "sentence note")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, item(sub("forest roads", "forest and mining roads", s2)))
+
+  u <- upd65(env)
+
+  expect_equal(u$res$verified[2], "yes")
+  expect_equal(u$res$notes[2], "sentence note")
+  expect_no_match(u$warnings, "(yes)", fixed = TRUE)
+  # The item's own review: its paragraph cites the key twice, so it is named
+  expect_true(is.na(u$res$verified[1]))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("an edited sentence whose old row held another sentence takes no third row's review", {
+  # Code-check round 2: falling through from the joined row to the next-best
+  # row handed the edited sentence another claim's review
+  cc <- "Fine sediment from forest roads was a minor source in the upper basin [@smithKey2020]."
+  env <- env65(c(paste(s1, s2), "", cc))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = function(p) ifelse(p == cc, "no", "yes"),
+                      notes = function(p) ifelse(p == cc, "c note", "j note")))
+  # The third sentence is deleted, and one word added to the second
+  write_intro(env$rmd_dir, paste(s1, sub("forest roads", "forest and mining roads", s2)))
+
+  u <- upd65(env)
+
+  expect_false(any(u$res$verified %in% "no"))
+  expect_false(any(grepl("c note", u$res$notes, fixed = TRUE)))
+  expect_match(u$warnings, "smithKey2020 (yes)", fixed = TRUE)
+})
+
+test_that("a sentence that cited the key twice takes no deleted sentence's review", {
+  twice <- "Gravel quality declined sharply in the lower reaches [@smithKey2020] and its tributaries [@smithKey2020]."
+  dd <- "Gravel quality declined in the upper reaches over the decade [@smithKey2020]."
+  env <- env65(c(twice, "", dd))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("yes", "no")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, sub(" \\[@smithKey2020\\] and", " and", twice))
+
+  u <- upd65(env)
+
+  expect_true(is.na(u$res$verified))
+  expect_match(u$warnings, "smithKey2020 (yes)", fixed = TRUE)
+})
+
+test_that("crd_aud_upd(min_similarity = 0) copes with a sentence whose only old row is wider", {
+  env <- env65(paste(s1, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  d <- old_audit(env, list(verified = "no"))
+  # A row whose paraphrase was blanked by hand, as a candidate too
+  d <- rbind(d, transform(d[1, ], paraphrase = NA_character_, verified = "yes", row_id = 2L))
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste(s1, sub(" \\[@smithKey2020\\]", "", s2)))
+
+  res <- suppressWarnings(suppressMessages(
+    crd_aud_upd(env$out, rmd_dir = env$rmd_dir, min_similarity = 0)
+  ))
+
+  expect_true(is.na(res$verified))
+})
+
+# Code-check round 3: a sentence falling back to its paragraph wanted nothing,
+# so nothing contested its old row and a sibling took it
+s2twice <- sub("decline", "decline [@smithKey2020] in the lower basin", s2)
+
+test_that("a sibling gaining a citation takes its own row, not its list item's", {
+  env <- env65(paste("-", s1, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("no", "yes")
+  d$notes <- c("item note", "sentence note")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste("-", s1, s2twice))
+
+  u <- upd65(env)
+
+  expect_equal(u$res$verified[2], "yes")
+  expect_equal(u$res$notes[2], "sentence note")
+  expect_true(is.na(u$res$verified[1]))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("a sentence added to a list item does not take the item's review", {
+  env <- env65(paste("-", s1))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- "no"
+  d$notes <- "item note"
+  readr::write_csv(d, env$out, na = "")
+  added <- "Gravel quality declined sharply in the upper reaches of the river too [@smithKey2020]."
+  write_intro(env$rmd_dir, paste("-", s1, added))
+
+  u <- upd65(env)
+
+  expect_false(any(u$res$verified %in% "no"))
+  expect_false(any(grepl("item note", u$res$notes, fixed = TRUE)))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("a sentence gaining a citation beside a short sibling takes no joined row's no", {
+  env <- env65(paste(s1, short65))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = "no", notes = "joined note"))
+  write_intro(env$rmd_dir, paste(
+    "Gravel quality declined sharply in the lower reaches of the river [@smithKey2020] and its tributaries [@smithKey2020].",
+    short65
+  ))
+
+  u <- upd65(env)
+
+  expect_false(any(u$res$verified %in% "no"))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+# Code-check round 4: a paragraph row whose one citing sentence is too short
+# cites the key once, so nothing marked it wider, and a sibling resembling its
+# other text took its review
+ponds <- "Ponds also store fine sediment that would otherwise reach spawning beds"
+
+test_that("a sentence newly citing the key takes no short sibling's paragraph row", {
+  for (short_new in c("See [@smithKey2020; @jonesKey2019].", "See also [@smithKey2020].")) {
+    env <- env65(paste0(ponds, ". See [@smithKey2020]."))
+    suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+    d <- readr::read_csv(env$out, show_col_types = FALSE)
+    d$verified <- "no"
+    d$notes <- "para note"
+    readr::write_csv(d, env$out, na = "")
+    write_intro(env$rmd_dir, paste0(ponds, " [@smithKey2020]. ", short_new))
+
+    u <- upd65(env)
+
+    k <- u$res$citation_key == "smithKey2020"
+    expect_false(any(u$res$verified[k] %in% "no"), info = short_new)
+    expect_false(any(grepl("para note", u$res$notes[k], fixed = TRUE)), info = short_new)
+    expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE, info = short_new)
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+})
+
+test_that("a list item's reworded first sentence and its newly citing second take neither the item's row", {
+  env <- env65(paste("-", s1, sub(" \\[@smithKey2020\\]", "", s2)))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- "no"
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste("-", sub("sharply", "steeply", s1), s2))
+
+  u <- upd65(env)
+
+  # The first sentence falls back to an item whose other sentence now cites
+  # the key, so it takes nothing by similarity, and the review is named
+  expect_true(all(is.na(u$res$verified)))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("an edited sentence fitting two old rows equally takes neither, whatever their order", {
+  own <- "Alder thickets shade narrow streams in hot weather [@smithKey2020]."
+  neigh <- "Willow cover helps creeks stay cool during warm months [@smithKey2020]."
+  for (ord in list(c(own, neigh), c(neigh, own))) {
+    env <- env65("Alder thickets shade narrow creeks during warm months [@smithKey2020].")
+    readr::write_csv(data.frame(
+      section = "intro", claim_group = 1:2, citation_key = "smithKey2020",
+      verified = ifelse(ord == own, "yes", "no"), notes = NA, paraphrase = ord, quote = NA,
+      claim_type = NA, page_or_section = NA, row_id = 1:2
+    ), env$out, na = "")
+
+    u <- upd65(env)
+
+    expect_true(is.na(u$res$verified), info = ord[1])
+    expect_match(u$warnings, "smithKey2020 (yes)", fixed = TRUE, info = ord[1])
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+})
+
+# Code-check round 5: scoring a sentence too short to stand alone by its own
+# few words made one shared word decide, and a word-less sibling never
+# contested
+
+test_that("a short new sentence takes no deleted sentence's review", {
+  gone <- "Coho rearing habitat declined sharply after the 2015 flood [@smithKey2020]."
+  env <- env65(c(gone, "", s1))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("no", "yes")
+  d$notes <- c("gone note", NA)
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, c(s1, "",
+    "Spawning gravel in the upper basin is mostly intact and well sorted. Habitat maps are in [@smithKey2020]."))
+
+  res <- upd65(env)$res
+
+  expect_false(any(res$verified %in% "no"))
+  expect_false(any(grepl("gone note", res$notes, fixed = TRUE)))
+})
+
+test_that("a short claim rewritten as a full sentence has its paragraph row's review named", {
+  env <- env65(paste0(ponds, ". See Smith [@smithKey2020]."))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- "no"
+  d$notes <- "para note"
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste0(ponds, ". See Smith on how ponds store fine sediment [@smithKey2020]."))
+
+  u <- upd65(env)
+
+  # The claim was `See Smith`; the sentence now claims more, so the review is
+  # not carried, but it is not dropped either: it is named
+  expect_true(is.na(u$res$verified))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("a word-less sibling still contests the joined row it is part of", {
+  see <- "See [@smithKey2020]."
+  env <- env65(paste(s1, see))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = "no", notes = "joined note"))
+  write_intro(env$rmd_dir, paste(
+    "Gravel quality declined sharply [@smithKey2020] in the lower reaches of the river [@smithKey2020].",
+    see
+  ))
+
+  u <- upd65(env)
+
+  expect_false(any(u$res$verified %in% "no"))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("a sentence that stopped citing the key does not hand its row to its short sibling", {
+  env <- env65(paste(short65, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("context", "no")
+  d$notes <- c("short note", "long note")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste(short65, sub(" \\[@smithKey2020\\]", "", s2)))
+
+  u <- upd65(env)
+
+  expect_false(any(u$res$verified %in% "no"))
+  expect_false(any(grepl("long note", u$res$notes, fixed = TRUE)))
+  # The short sentence's old row held the paragraph, so its review is named;
+  # the other sentence no longer cites the key, so its claim is gone
+  expect_match(u$warnings, "smithKey2020 (context)", fixed = TRUE)
+})
+
+# Code-check round 6, and the owner's decision it led to: only single claims
+# are matched by similarity, and any other unplaced review is named
+k6 <- "Gravel quality declined sharply in the lower reaches of the river [@smithKey2020]."
+
+test_that("a short sentence lengthened beside a citing sibling has its paragraph row named", {
+  env <- env65(paste(k6, "See Smith [@smithKey2020]."))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("yes", "no")
+  d$notes <- c(NA, "para note")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste(k6, "See Smith on how ponds store fine sediment [@smithKey2020]."))
+
+  u <- upd65(env)
+
+  expect_equal(u$res$verified, c("yes", NA))
+  expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE)
+})
+
+test_that("a sentence that stops citing hands no review to a sibling grown short", {
+  env <- env65(paste("See also the road surveys of the upper basin by Smith [@smithKey2020].", s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("context", "no")
+  d$notes <- c("survey note", "fine note")
+  readr::write_csv(d, env$out, na = "")
+  write_intro(env$rmd_dir, paste(short65, sub(" \\[@smithKey2020\\]", "", s2)))
+
+  u <- upd65(env)
+
+  expect_true(is.na(u$res$verified))
+  expect_false(any(grepl("fine note", u$res$notes, fixed = TRUE)))
+  expect_match(u$warnings, "smithKey2020 (context)", fixed = TRUE)
+})
+
+test_that("an audit this branch wrote updates to the same bytes, and an edited sentence keeps its review", {
+  env <- env65(c(paste(s1, s2), "", "Beaver dams raise water tables in small valleys [@jonesKey2019]."))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("yes", "no", NA)
+  d$notes <- c("n1", "n2", NA)
+  readr::write_csv(d, env$out, na = "")
+
+  expect_equal(upd65(env)$warnings, "")
+  first <- readBin(env$out, "raw", file.size(env$out))
+  u2 <- upd65(env)
+  expect_equal(u2$warnings, "")
+  expect_identical(readBin(env$out, "raw", file.size(env$out)), first)
+
+  write_intro(env$rmd_dir, c(paste(sub("sharply", "steeply", s1), s2), "",
+                             "Beaver dams raise water tables in small valleys [@jonesKey2019]."))
+  res <- upd65(env)$res
+  expect_equal(res$verified[startsWith(res$paraphrase, "Gravel")], "yes")
+  expect_equal(res$verified[startsWith(res$paraphrase, "Fine")], "no")
+  expect_equal(res$notes[startsWith(res$paraphrase, "Fine")], "n2")
+})
+
+test_that("a sentence falling back to its paragraph takes only the joined row's notes", {
+  env <- env65(paste(s1, short65))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = "yes", notes = "checked", quote = "a passage"))
+
+  u <- upd65(env)
+
+  expect_equal(u$res$verified, c("yes", NA))
+  expect_equal(u$res$quote, c("a passage", NA))
+  expect_equal(u$res$notes, c("checked", "checked"))
+  expect_equal(u$res$paraphrase[2], paste(s1, short65))
+  expect_match(u$warnings, "smithKey2020 (yes)", fixed = TRUE)
+})
+
+test_that("a list item's first sentence keeps its review; its sibling takes a yes and the notes", {
+  item <- paste("-", s1, s2)
+  for (v in c("yes", "no")) {
+    env <- env65(item)
+    old_audit(env, list(verified = v, notes = "n", quote = "a passage", page_or_section = "3"))
+
+    u <- upd65(env)
+
+    expect_equal(u$res$paraphrase[1], item)
+    expect_equal(u$res$verified, c(v, if (v == "yes") "yes" else NA), info = v)
+    expect_equal(u$res$quote, c("a passage", if (v == "yes") "a passage" else NA), info = v)
+    expect_equal(u$res$notes, c("n", "n"), info = v)
+    expect_equal(u$warnings, "", info = v)
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+})
+
+test_that("an older audit keeps a list item's machine verdict on its first sentence", {
+  env <- env65(paste("-", s1, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  old_audit(env, list(verified = "auto", quote = "a passage"), lines = TRUE)
+
+  res <- upd65(env)$res
+
+  expect_equal(res$verified, c("auto", NA))
+  expect_equal(res$quote, c("a passage", NA))
+})
+
+test_that("a sentence added between two keeps their reviews, and is unreviewed", {
+  env <- env65(paste(s1, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  d <- readr::read_csv(env$out, show_col_types = FALSE)
+  d$verified <- c("yes", "no")
+  readr::write_csv(d, env$out, na = "")
+  added <- "Beaver ponds were counted along every surveyed tributary each autumn [@smithKey2020]."
+  write_intro(env$rmd_dir, paste(s1, added, s2))
+
+  u <- upd65(env)
+
+  expect_equal(u$res$paraphrase, c(s1p, sub("\\.$", "", added), s2))
+  expect_equal(u$res$verified, c("yes", NA, "no"))
+  expect_equal(u$warnings, "")
+})
+
+test_that("crd_aud_upd writes no hidden column", {
+  env <- env65(paste(s1, s2))
+  on.exit(unlink(c(env$rmd_dir, env$out), recursive = TRUE))
+  suppressMessages(crd_aud_write(env$rmd_dir, out_file = env$out))
+  before <- names(readr::read_csv(env$out, show_col_types = FALSE))
+
+  upd65(env)
+
+  after <- names(readr::read_csv(env$out, show_col_types = FALSE))
+  expect_setequal(after, union(before, c("candidate_quotes", "abstract_check")))
+})
+
+# Every verdict, by audit age, Rmd layout and edit, for a key cited in two
+# sentences of a paragraph, beside a control paragraph citing another key once
+test_that("no review lands on text its reviewer did not see, and every one is placed or named", {
+  ctrl <- "Beaver dams raise water tables in small valleys [@jonesKey2019]."
+  layouts <- list(
+    one = function(a, b) c(paste(a, b), "", ctrl),
+    wrapped = function(a, b) {
+      w <- strwrap(paste(a, b), width = 60)
+      c(w, "", ctrl)
+    }
+  )
+  edits <- list(
+    none  = function(a, b) list(a, b),
+    other = function(a, b) list(a, sub("forest", "logging", b)),
+    this  = function(a, b) list(sub("sharply", "steeply", a), b)
+  )
+  verdicts <- c("yes", "no", "corrected", "context", "auto", "no_match", "abstract_match", NA)
+  human <- c("yes", "no", "corrected", "context")
+  norm <- function(x) gsub("\\s+", " ", sub("\\.$", "", trimws(x)))
+  n <- 0L
+  for (v in verdicts) for (age in c("lines", "groups")) for (lay in names(layouts)) {
+    for (ed in names(edits)) {
+      info <- paste(v, age, lay, ed)
+      env <- env65(layouts[[lay]](s1, s2))
+      old <- old_audit(env, list(verified = v, notes = function(p) paste0("note ", seq_along(p))),
+                       lines = age == "lines")
+      e <- edits[[ed]](s1, s2)
+      write_intro(env$rmd_dir, layouts[[lay]](e[[1]], e[[2]]))
+
+      u <- upd65(env)
+      res <- u$res
+      k <- res$citation_key == "smithKey2020"
+      ok <- old[old$citation_key == "smithKey2020", ]
+
+      # The control row is untouched
+      ctl <- res[res$citation_key == "jonesKey2019", ]
+      expect_identical(as.character(ctl$verified), as.character(v), info = info)
+      expect_equal(ctl$notes, old$notes[old$citation_key == "jonesKey2019"], info = info)
+      # The texts the extractor before 0.11.0 wrote for each sentence's lines
+      scan <- .cit_ext_rmd(file.path(env$rmd_dir, "0100-intro.Rmd"))
+
+      for (r in which(k & !is.na(res$verified))) {
+        # A verdict comes from an old row the sentence resembles ...
+        src <- ok[!is.na(ok$verified) & ok$verified == res$verified[r], ]
+        own_lines <- unlist(scan$legacy_paraphrase[scan$paraphrase == res$paraphrase[r] &
+                                                     scan$citation_key == "smithKey2020"])
+        seen <- vapply(src$paraphrase, function(p) {
+          p %in% own_lines ||
+            grepl(norm(res$paraphrase[r]), norm(p), fixed = TRUE) ||
+            grepl(norm(p), norm(res$paraphrase[r]), fixed = TRUE) ||
+            .token_score(p, .paraphrase_tokens(res$paraphrase[r])) >= 0.4
+        }, logical(1L))
+        expect_true(any(seen), info = info)
+        # ... and only a yes from one that held another sentence citing the key
+        if (res$verified[r] != "yes") {
+          expect_true(any(seen & .sent_cites(src$paraphrase, "smithKey2020") <= 1L), info = info)
+        }
+      }
+      # Every review is placed or named
+      for (j in seq_len(nrow(ok))) {
+        if (!is.na(ok$verified[j]) && ok$verified[j] %in% human &&
+              !ok$verified[j] %in% res$verified[k]) {
+          expect_match(u$warnings, paste0("smithKey2020 (", ok$verified[j], ")"), fixed = TRUE,
+                       info = info)
+        }
+        if (!any(grepl(ok$notes[j], res$notes[k], fixed = TRUE))) {
+          expect_match(u$warnings, "smithKey2020 (", fixed = TRUE, info = info)
+        }
+      }
+      n <- n + 1L
+      unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+    }
+  }
+  expect_equal(n, 96L)
+})
+
+# Code-check rounds 1 to 4 each found the similarity match taking, or failing
+# to take, a row by resemblance alone, when old rows hold one sentence, a
+# joined pair, or a paragraph holding sentences that do or do not cite the key.
+# Every composition of old rows an edited sentence can be scored against, each
+# kind with its own note, so the note a row ends with says which old row it
+# came from: the edited sentence alone, as a list item's second sentence beside
+# a first sentence falling back to the item (as written, and edited), and
+# citing the key twice; each set in both orders, since a tie once went to the
+# earlier row.
+test_that("the similarity match takes a sentence's own row, and no other claim's", {
+  own_old <- s2
+  sib <- s1p
+  kinds <- list(
+    OWN        = list(text = own_old, v = "yes"),
+    WIDE_HOLD  = list(text = paste0("- ", sib, ". ", own_old), v = "corrected"),
+    WIDE_OTHER = list(text = paste(sib, own_old), v = "context"),
+    NEIGH      = list(text = "Fine sediment from forest roads was a minor source in the upper basin [@smithKey2020].",
+                      v = "no"),
+    TWICE      = list(text = sub("decline", "decline [@smithKey2020] and its tributaries", own_old),
+                      v = "corrected"),
+    # a paragraph whose one citing sentence is too short: it held this
+    # sentence's words without citing the key in it
+    FELL_OTHER = list(text = paste(sub(" \\[@smithKey2020\\]", "", own_old), "See [@smithKey2020]."),
+                      v = "no")
+  )
+  new_one <- sub("forest roads", "forest and mining roads", own_old)
+  new_two <- sub("decline", "decline [@smithKey2020] and its tributaries", new_one)
+  layouts <- list(alone = new_one, item = paste0("- ", sib, ". ", new_one),
+                  item_edit = paste0("- ", sub("sharply", "steeply", sib), ". ", new_one),
+                  gains = new_two)
+  sets <- list(c("OWN"), c("OWN", "NEIGH"), c("OWN", "WIDE_HOLD"), c("OWN", "WIDE_HOLD", "NEIGH"),
+               c("WIDE_OTHER"), c("WIDE_OTHER", "NEIGH"), c("WIDE_HOLD"), c("WIDE_HOLD", "NEIGH"),
+               c("TWICE"), c("TWICE", "NEIGH"), c("NEIGH"),
+               c("FELL_OTHER"), c("OWN", "FELL_OTHER"), c("FELL_OTHER", "NEIGH"))
+  # The kind whose review the edited sentence takes, or NA. Only single
+  # claims (OWN, NEIGH) are taken; a row holding more is taken by no one, and
+  # beside one that fits as well without holding its text, a single claim is
+  # another's (FELL_OTHER held this sentence's words without the citation)
+  expected <- function(set, lay) {
+    if ("OWN" %in% set && !"FELL_OTHER" %in% set) return("OWN")
+    # a lone resembling neighbour is taken, as on main
+    if (identical(set, "NEIGH")) "NEIGH" else NA_character_
+  }
+  n <- 0L
+  for (lay in names(layouts)) for (ord in c("fwd", "rev")) for (set0 in sets) {
+    set <- if (ord == "rev") rev(set0) else set0
+    info <- paste(lay, paste(set, collapse = "+"))
+    env <- env65(layouts[[lay]])
+    readr::write_csv(data.frame(
+      section = "intro", claim_group = seq_along(set), citation_key = "smithKey2020",
+      verified = vapply(set, function(x) kinds[[x]]$v, ""), notes = paste("note", set),
+      paraphrase = vapply(set, function(x) kinds[[x]]$text, ""), quote = NA, claim_type = NA,
+      page_or_section = NA, row_id = seq_along(set)
+    ), env$out, na = "")
+
+    u <- upd65(env)
+
+    row <- startsWith(u$res$paraphrase, "Fine sediment")
+    ex <- expected(set, lay)
+    expect_identical(as.character(u$res$notes[row]), if (is.na(ex)) NA_character_ else paste("note", ex),
+                     info = info)
+    expect_identical(as.character(u$res$verified[row]), if (is.na(ex)) NA_character_ else kinds[[ex]]$v,
+                     info = info)
+    # No other row takes any of these reviews
+    expect_false(any(grepl("note", u$res$notes[!row], fixed = TRUE)), info = info)
+    # Every review not carried is named, unless nothing resembled its row
+    for (x in setdiff(set, c(ex, "NEIGH"))) {
+      expect_match(u$warnings, paste0("smithKey2020 (", kinds[[x]]$v, ")"), fixed = TRUE, info = info)
+    }
+    n <- n + 1L
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+  expect_equal(n, 112L)
+})
+
+# Code-check round 5 found the 112 cases above never make the target a
+# sentence too short to stand alone, nor keep the sibling of a sentence
+# gaining a citation. A short target, in a paragraph that cites the key only
+# in it (scored by its paragraph) or in another sentence too (takes nothing),
+# against each composition of old rows; and a sentence gaining a citation
+# beside a sibling that is still there, long, short or word-less.
+test_that("a short sentence takes only its own paragraph row, and a joined row's sibling contests it", {
+  ctx <- "Ponds also store fine sediment that would otherwise reach spawning beds"
+  t_old <- "See the Smith maps [@smithKey2020]."
+  t_new <- "See Smith survey maps [@smithKey2020]."   # under 40 characters, as is t_old
+  kinds <- list(
+    OWNP   = list(text = paste0(ctx, ". ", t_old), v = "yes"),           # its old paragraph row
+    JOINED = list(text = paste0(ctx, " [@smithKey2020] ", t_old), v = "context"),
+    NEIGH  = list(text = "Smith counted spawners in every tributary each autumn [@smithKey2020].", v = "no")
+  )
+  layouts <- list(
+    alone = paste0(ctx, ". ", t_new),                    # cites the key only in the short sentence
+    shared = paste0(ctx, " [@smithKey2020]. ", t_new)     # cites it in the other sentence too
+  )
+  sets <- list("OWNP", "JOINED", "NEIGH", c("OWNP", "NEIGH"), c("JOINED", "NEIGH"), c("OWNP", "JOINED"))
+  # A short sentence never takes a row by similarity: its few words cannot
+  # say which claim it was
+  expected <- function(set, lay) NA_character_
+  n <- 0L
+  for (lay in names(layouts)) for (ord in c("fwd", "rev")) for (set0 in sets) {
+    set <- if (ord == "rev") rev(set0) else set0
+    info <- paste(lay, paste(set, collapse = "+"))
+    env <- env65(layouts[[lay]])
+    readr::write_csv(data.frame(
+      section = "intro", claim_group = seq_along(set), citation_key = "smithKey2020",
+      verified = vapply(set, function(x) kinds[[x]]$v, ""), notes = paste("note", set),
+      paraphrase = vapply(set, function(x) kinds[[x]]$text, ""), quote = NA, claim_type = NA,
+      page_or_section = NA, row_id = seq_along(set)
+    ), env$out, na = "")
+
+    u <- upd65(env)
+
+    ex <- expected(set, lay)
+    took <- u$res$notes[grepl("note", u$res$notes, fixed = TRUE)]
+    expect_identical(as.character(took), if (is.na(ex)) character() else paste("note", ex), info = info)
+    if (!is.na(ex)) {
+      expect_equal(u$res$verified[u$res$notes %in% paste("note", ex)], kinds[[ex]]$v, info = info)
+    }
+    for (x in setdiff(set, c(ex, "NEIGH"))) {
+      expect_match(u$warnings, paste0("smithKey2020 (", kinds[[x]]$v, ")"), fixed = TRUE, info = info)
+    }
+    n <- n + 1L
+    unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+  }
+
+  # A sentence gaining a citation, its joined row's other sentence still there
+  gained <- "Gravel quality declined sharply [@smithKey2020] in the lower reaches of the river [@smithKey2020]."
+  for (sib in c(s2, short65, "See [@smithKey2020].")) {
+    for (ord in c("fwd", "rev")) {
+      env <- env65(paste(s1, sib))
+      old_audit(env, list(verified = "no", notes = "joined note"))
+      write_intro(env$rmd_dir, if (ord == "fwd") paste(gained, sib) else paste(sib, gained))
+
+      u <- upd65(env)
+
+      expect_false(any(u$res$verified %in% "no"), info = paste(sib, ord))
+      expect_match(u$warnings, "smithKey2020 (no)", fixed = TRUE, info = paste(sib, ord))
+      n <- n + 1L
+      unlink(c(env$rmd_dir, env$out), recursive = TRUE)
+    }
+  }
+  expect_equal(n, 30L)
 })

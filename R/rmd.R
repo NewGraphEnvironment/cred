@@ -41,16 +41,22 @@ crd_chnk_strip <- function(lines) {
 #' blockquote's lines are joined without their `>` markers. In the middle of a
 #' paragraph none of these markers starts anything, so a wrapped line that
 #' opens with `2019. ` or `> 5` stays in its sentence. A leading YAML front
-#' matter block is skipped. Each unique (paragraph, key) combination
-#' produces one row; a key cited in two sentences of one paragraph gets both
-#' sentences in one paraphrase, as [crd_sent_ext_key()] returns them.
+#' matter block is skipped.
+#'
+#' Each paragraph is split into sentences by the rules [crd_sent_ext_key()]
+#' uses, and each (sentence, key) gives one row, so a key cited in two
+#' sentences of one paragraph gets a row for each, checked on its own. Rows
+#' come in sentence order, then in the order the keys appear in the sentence.
+#' A sentence too short to stand alone (under 40 characters, or starting
+#' lower-case or with markup) gives the whole paragraph instead, the same text
+#' for every key it cites; two such sentences of one key are one row.
 #'
 #' @param rmd_file `character(1)` path to an `.Rmd` file.
 #' @param min_key_chars `integer(1)` minimum citation key length to keep.
 #'   Shorter matches are likely false positives (e.g. stray `@r`).
 #'   Default `8L`.
 #' @return A [tibble][tibble::tibble] with columns `line_num`
-#'   (`integer`, the line of the key's first occurrence in its paragraph),
+#'   (`integer`, the line of the key's first occurrence in its sentence),
 #'   `citation_key` (`character`), `paraphrase` (`character`).
 #' @export
 #' @examples
@@ -66,15 +72,28 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   chk::chk_gt(min_key_chars, 0L)
 
   rows <- .cit_ext_rmd(rmd_file, min_key_chars)
-  rows$legacy_paraphrase <- NULL
-  rows
+  rows[, c("line_num", "citation_key", "paraphrase")]
 }
 
-# crd_cit_ext_rmd() plus `legacy_paraphrase`, a list column: what the
-# line-by-line extractor before cred 0.11.0 wrote for the key, one
-# crd_sent_ext_key() per line of the paragraph the key sits on (that extractor
-# wrote a row per line). crd_aud_upd() joins on it so an audit written then
-# keeps its reviews.
+# crd_cit_ext_rmd() plus the columns crd_aud_upd() needs to carry an older
+# audit's reviews, each about the texts an older cred wrote for the key:
+#
+# - `legacy_paraphrase` (list): what the line-by-line extractor before cred
+#   0.11.0 wrote, crd_sent_ext_key() of each line the sentence cites the key
+#   on. For a key cited in one sentence this is what it always was.
+# - `wider_paraphrase` (list): texts holding this sentence with another one it
+#   read as citing the key: crd_sent_ext_key() of the paragraph (what cred 0.11
+#   to 0.13 wrote) and of each line holding two such sentences (before 0.11),
+#   where they differ from the row's paraphrase. Such a line's text is in both
+#   lists: crd_aud_upd() splits from it when the audit holds it, and the line
+#   upgrade, which needs every line found, carries nothing when it does not.
+# - `fell_back`: the sentence cannot stand alone, so the paraphrase is the
+#   paragraph.
+# - `sentence` (list): the sentence itself, which differs from the paraphrase
+#   only when it fell back; crd_aud_upd() judges a row by it.
+#
+# Older texts are classified with crd_sent_ext_key()'s own matcher, which read
+# `[@key-suppl]` as citing `key`, because that matcher wrote them.
 .cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   lines <- readLines(rmd_file, warn = FALSE, encoding = "UTF-8")
   lines <- crd_chnk_strip(lines)
@@ -83,6 +102,11 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 
   key_pat <- "@([A-Za-z][A-Za-z0-9_:./-]+)"
   rows <- list()
+  # Whether a line held more than one sentence citing the key, by the old
+  # matcher, so that its old text held this sentence with another
+  line_multi <- function(l, key) {
+    sum(.sent_cites(.sent_frags(lines[l])$frag, key) > 0L) > 1L
+  }
 
   for (p in paras) {
     m <- stringr::str_match_all(p$text, key_pat)[[1]]
@@ -95,17 +119,37 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
     pos  <- pos[keep]
     if (length(keys) == 0L) next
 
-    for (key in unique(keys)) {
-      key_lines <- unique(p$line[findInterval(pos[keys == key], p$offset)])
-      rows[[length(rows) + 1L]] <- tibble::tibble(
-        line_num          = key_lines[1L],
-        citation_key      = key,
-        paraphrase        = crd_sent_ext_key(p$text, key),
-        legacy_paraphrase = list(unique(vapply(
-          key_lines, function(l) crd_sent_ext_key(lines[l], key), character(1L)
-        )))
-      )
+    fr   <- .sent_frags(p$text)
+    sent <- pmax(findInterval(pos, fr$start), 1L)
+    para_rows <- list()
+    # Sentence order, then each key's first place in its sentence
+    for (s in unique(sent)) {
+      for (key in unique(keys[sent == s])) {
+        at <- pos[sent == s & keys == key]
+        key_lines <- unique(p$line[findInterval(at, p$offset)])
+        sentence <- stringr::str_trim(fr$frag[s])
+        informative <- .sent_informative(sentence)
+        para_text <- if (informative) sentence else stringr::str_trim(p$text)
+        multi <- vapply(key_lines, line_multi, logical(1L), key = key)
+        wider <- c(
+          crd_sent_ext_key(p$text, key),
+          vapply(key_lines[multi], function(l) crd_sent_ext_key(lines[l], key), character(1L))
+        )
+        para_rows[[length(para_rows) + 1L]] <- tibble::tibble(
+          line_num          = key_lines[1L],
+          citation_key      = key,
+          paraphrase        = para_text,
+          legacy_paraphrase = list(unique(vapply(
+            key_lines, function(l) crd_sent_ext_key(lines[l], key), character(1L)
+          ))),
+          wider_paraphrase  = list(unique(wider[wider != para_text])),
+          fell_back         = !informative,
+          sentence          = list(sentence)
+        )
+      }
     }
+    rows <- c(rows, list(.collapse_claims(dplyr::bind_rows(para_rows),
+                                          c("citation_key", "paraphrase"))))
   }
 
   if (length(rows) == 0L) {
@@ -113,10 +157,28 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
       line_num          = integer(),
       citation_key      = character(),
       paraphrase        = character(),
-      legacy_paraphrase = list()
+      legacy_paraphrase = list(),
+      wider_paraphrase  = list(),
+      fell_back         = logical(),
+      sentence          = list()
     ))
   }
   dplyr::bind_rows(rows)
+}
+
+# One row per distinct combination of `by`, the first in order, with the old
+# texts and sentences of every row it stands for united, and `fell_back` true
+# if any was. Two sentences of a key that each fall back to the paragraph, or
+# a sentence repeated, are one claim.
+.collapse_claims <- function(rows, by) {
+  k <- do.call(paste, c(unname(as.list(rows[by])), sep = "\r"))
+  first <- !duplicated(k)
+  for (col in c("legacy_paraphrase", "wider_paraphrase", "sentence")) {
+    rows[[col]] <- lapply(k, function(x) unique(unlist(rows[[col]][k == x])))
+  }
+  rows$fell_back <- vapply(k, function(x) any(rows$fell_back[k == x]), logical(1L),
+                           USE.NAMES = FALSE)
+  rows[first, , drop = FALSE]
 }
 
 # Blank a leading YAML front matter block, so its fields are not read as prose.

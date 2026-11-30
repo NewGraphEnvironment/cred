@@ -176,7 +176,7 @@ every such stored paraphrase, so the gate decides how an update carries the join
 
 ### 12. Grouped review
 
-- [ ] Carried by move 5, #67
+- [ ] Not yet in a move
 
 **Touches:** `R/review.R`, `R/audit.R`, `tests/testthat/test-review.R`, `tests/testthat/test-score.R`, `vignettes/citation-audit.Rmd`
 

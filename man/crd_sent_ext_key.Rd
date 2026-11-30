@@ -29,6 +29,12 @@ paragraphs, with hard-wrapped lines already joined.
 The split consumes the period between two sentences, so a sentence
 followed by another is returned without its closing period.
 
+When the key is cited in several sentences of its input, they are all
+returned, joined by a space. \code{\link[=crd_cit_ext_rmd]{crd_cit_ext_rmd()}} gives each sentence a row
+of its own instead; this joined form is what cred 0.11 to 0.13 wrote for a
+paragraph, and \code{\link[=crd_aud_upd]{crd_aud_upd()}} uses it to recognise such a row in an older
+audit.
+
 \strong{Split rules} (applied outside \verb{[...]} citation bracket groups):
 \itemize{
 \item \code{. [Capital]} — period followed by a capital letter, excluding

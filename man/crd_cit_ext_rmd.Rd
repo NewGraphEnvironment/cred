@@ -15,7 +15,7 @@ Default \code{8L}.}
 }
 \value{
 A \link[tibble:tibble]{tibble} with columns \code{line_num}
-(\code{integer}, the line of the key's first occurrence in its paragraph),
+(\code{integer}, the line of the key's first occurrence in its sentence),
 \code{citation_key} (\code{character}), \code{paraphrase} (\code{character}).
 }
 \description{
@@ -32,9 +32,15 @@ blockquote after a blank line starts a block, each list item its own, and a
 blockquote's lines are joined without their \code{>} markers. In the middle of a
 paragraph none of these markers starts anything, so a wrapped line that
 opens with \code{2019. } or \verb{> 5} stays in its sentence. A leading YAML front
-matter block is skipped. Each unique (paragraph, key) combination
-produces one row; a key cited in two sentences of one paragraph gets both
-sentences in one paraphrase, as \code{\link[=crd_sent_ext_key]{crd_sent_ext_key()}} returns them.
+matter block is skipped.
+
+Each paragraph is split into sentences by the rules \code{\link[=crd_sent_ext_key]{crd_sent_ext_key()}}
+uses, and each (sentence, key) gives one row, so a key cited in two
+sentences of one paragraph gets a row for each, checked on its own. Rows
+come in sentence order, then in the order the keys appear in the sentence.
+A sentence too short to stand alone (under 40 characters, or starting
+lower-case or with markup) gives the whole paragraph instead, the same text
+for every key it cites; two such sentences of one key are one row.
 }
 \examples{
 rmd <- tempfile(fileext = ".Rmd")
