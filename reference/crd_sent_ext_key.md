@@ -38,6 +38,14 @@ fragment is uninformative.
 The split consumes the period between two sentences, so a sentence
 followed by another is returned without its closing period.
 
+When the key is cited in several sentences of its input, they are all
+returned, joined by a space.
+[`crd_cit_ext_rmd()`](https://newgraphenvironment.github.io/cred/reference/crd_cit_ext_rmd.md)
+gives each sentence a row of its own instead; this joined form is what
+cred 0.11 to 0.13 wrote for a paragraph, and
+[`crd_aud_upd()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_upd.md)
+uses it to recognise such a row in an older audit.
+
 **Split rules** (applied outside `[...]` citation bracket groups):
 
 - `. [Capital]` — period followed by a capital letter, excluding common

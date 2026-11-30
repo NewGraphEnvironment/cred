@@ -71,7 +71,7 @@ Default <code>8L</code>.</p></dd>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A <a href="https://tibble.tidyverse.org/reference/tibble.html" class="external-link">tibble</a> with columns <code>line_num</code>
-(<code>integer</code>, the line of the key's first occurrence in its paragraph),
+(<code>integer</code>, the line of the key's first occurrence in its sentence),
 <code>citation_key</code> (<code>character</code>), <code>paraphrase</code> (<code>character</code>).</p>
     </div>
     <div class="section level2">
@@ -83,9 +83,14 @@ blockquote after a blank line starts a block, each list item its own, and a
 blockquote's lines are joined without their <code>&gt;</code> markers. In the middle of a
 paragraph none of these markers starts anything, so a wrapped line that
 opens with <code>2019. </code> or <code>&gt; 5</code> stays in its sentence. A leading YAML front
-matter block is skipped. Each unique (paragraph, key) combination
-produces one row; a key cited in two sentences of one paragraph gets both
-sentences in one paraphrase, as <code><a href="crd_sent_ext_key.html">crd_sent_ext_key()</a></code> returns them.</p>
+matter block is skipped.</p>
+<p>Each paragraph is split into sentences by the rules <code><a href="crd_sent_ext_key.html">crd_sent_ext_key()</a></code>
+uses, and each (sentence, key) gives one row, so a key cited in two
+sentences of one paragraph gets a row for each, checked on its own. Rows
+come in sentence order, then in the order the keys appear in the sentence.
+A sentence too short to stand alone (under 40 characters, or starting
+lower-case or with markup) gives the whole paragraph instead, the same text
+for every key it cites; two such sentences of one key are one row.</p>
     </div>
 
     <div class="section level2">

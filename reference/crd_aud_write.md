@@ -2,7 +2,10 @@
 
 Scans all chapter Rmd files (those beginning with four digits), extracts
 every inline citation with paraphrase context, and writes a CSV with
-blank columns for manual verification.
+blank columns for manual verification. Each row is one (sentence, key),
+as
+[`crd_cit_ext_rmd()`](https://newgraphenvironment.github.io/cred/reference/crd_cit_ext_rmd.md)
+returns them: a key cited in two sentences of a paragraph gets two rows.
 
 ## Usage
 

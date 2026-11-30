@@ -403,12 +403,24 @@ text:</p>
 <h3 id="how-crd_aud_upd-preserves-your-work">How <code>crd_aud_upd()</code> preserves your work<a class="anchor" aria-label="anchor" href="#how-crd_aud_upd-preserves-your-work"></a>
 </h3>
 <p>When you reword a sentence in the Rmd, the paraphrase text changes.
-<code><a href="../reference/crd_aud_upd.html">crd_aud_upd()</a></code> handles this in three passes:</p>
+<code><a href="../reference/crd_aud_upd.html">crd_aud_upd()</a></code> handles this in four passes:</p>
 <ol style="list-style-type: decimal">
 <li>
 <strong>Exact join</strong> on
 <code>(section, citation_key, paraphrase)</code> – unchanged rows carry
 forward all manual columns</li>
+<li>
+<strong>Sentences that shared a row</strong> – each sentence citing
+a key has its own row, so a key cited in two sentences of a paragraph is
+checked against its source twice, once per claim. An audit written by an
+earlier cred holds one row for the pair. On its first update each
+sentence takes over that row: a <code>yes</code> carries forward to each
+sentence with its quote and page, while a <code>no</code>,
+<code>corrected</code> or <code>context</code> does not say which
+sentence it was about, so those rows are left for review and a warning
+names them. Notes carry forward to each sentence, and a machine verdict
+is cleared so <code><a href="../reference/crd_aud_verify_all.html">crd_aud_verify_all()</a></code> matches each sentence on
+its own</li>
 <li>
 <strong>Hard-wrapped lines</strong> – cred reads a paragraph’s lines
 as one before splitting sentences, so an Rmd wrapped at a fixed width
@@ -424,7 +436,11 @@ carry forward, and a machine verdict is cleared so
 by token similarity to existing rows with the same
 <code>(section, citation_key)</code>. If overlap &gt;= 0.4, manual
 columns (verified, quote, notes) carry forward to the new text. Each
-existing row is used once</li>
+existing row is used once. Only single claims are matched this way: a
+row holding one sentence that cites the key once, and a new sentence
+that stands alone. A review on a row holding more (a paragraph that a
+short sentence fell back to, or a pair of sentences an earlier cred
+joined) is named for you to redo</li>
 </ol>
 <p>Review scores are not carried: run <code><a href="../reference/crd_aud_score.html">crd_aud_score()</a></code> after
 an update. Each claim keeps its <code>claim_group</code> number.</p>

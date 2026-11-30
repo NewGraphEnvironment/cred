@@ -83,6 +83,11 @@ the fragment is uninformative.</p>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The split consumes the period between two sentences, so a sentence
 followed by another is returned without its closing period.</p>
+<p>When the key is cited in several sentences of its input, they are all
+returned, joined by a space. <code><a href="crd_cit_ext_rmd.html">crd_cit_ext_rmd()</a></code> gives each sentence a row
+of its own instead; this joined form is what cred 0.11 to 0.13 wrote for a
+paragraph, and <code><a href="crd_aud_upd.html">crd_aud_upd()</a></code> uses it to recognise such a row in an older
+audit.</p>
 <p><strong>Split rules</strong> (applied outside <code>[...]</code> citation bracket groups):</p><ul><li><p><code>. [Capital]</code> — period followed by a capital letter, excluding
 common abbreviations (<code>et al.</code>, <code>Dr.</code>, <code>Mr.</code>, <code>St.</code>).</p></li>
 <li><p><code>. @key</code> — period followed by a narrative citation, so that

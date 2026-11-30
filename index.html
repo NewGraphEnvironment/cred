@@ -69,7 +69,7 @@
 <h2 id="the-workflow">The workflow<a class="anchor" aria-label="anchor" href="#the-workflow"></a>
 </h2>
 <div class="sourceCode" id="cb2"><pre class="sourceCode R"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>Rmd files  →  audit CSV  →  eval inline  →  verify  →  score  →  review app</span></code></pre></div>
-<p><strong>1. Generate the audit CSV</strong> — one row per citation, with the surrounding sentence as <code>paraphrase</code>:</p>
+<p><strong>1. Generate the audit CSV</strong> — one row per sentence and source it cites, with the sentence as <code>paraphrase</code>:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/crd_aud_write.html">crd_aud_write</a></span><span class="op">(</span>rmd_dir <span class="op">=</span> <span class="st">"."</span>, out_file <span class="op">=</span> <span class="st">"qa/citation_audit.csv"</span><span class="op">)</span></span></code></pre></div>
 <p><strong>2. Resolve inline R expressions</strong> — if paraphrases contain inline R spans (e.g., backtick-r-var-backtick), evaluate them in your current session. Source your project’s setup chunks first so the variables exist:</p>

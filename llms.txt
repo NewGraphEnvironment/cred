@@ -18,8 +18,8 @@ pak::pak("NewGraphEnvironment/cred")
 Rmd files  →  audit CSV  →  eval inline  →  verify  →  score  →  review app
 ```
 
-**1. Generate the audit CSV** — one row per citation, with the
-surrounding sentence as `paraphrase`:
+**1. Generate the audit CSV** — one row per sentence and source it
+cites, with the sentence as `paraphrase`:
 
 ``` r
 
