@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">cred</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.13.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.14.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,7 +36,7 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="development version" id="cred-development-version">cred (development version)<a class="anchor" aria-label="anchor" href="#cred-development-version"></a></h2>
+<h2 class="pkg-version" data-toc-text="0.14.0" id="cred-0140">cred 0.14.0<a class="anchor" aria-label="anchor" href="#cred-0140"></a></h2>
 <ul><li>The audit has one row per sentence and key: a key cited in two sentences of a paragraph gets a row for each, so each claim is checked against its source on its own, where before the pair shared one row, one passage and one verdict (<a href="https://github.com/NewGraphEnvironment/cred/issues/65" class="external-link">#65</a>).</li>
 <li>The first <code><a href="../reference/crd_aud_upd.html">crd_aud_upd()</a></code> after upgrading splits each row that held several sentences: a <code>yes</code> goes to each sentence with its quote and page; a <code>no</code>, <code>corrected</code> or <code>context</code> does not say which sentence it was about, so those rows come back unreviewed and a warning names each; notes go to every sentence; a machine verdict is cleared. Run it before editing the Rmd, then <code><a href="../reference/crd_aud_verify_all.html">crd_aud_verify_all()</a></code> and <code><a href="../reference/crd_aud_score.html">crd_aud_score()</a></code>.</li>
 <li>

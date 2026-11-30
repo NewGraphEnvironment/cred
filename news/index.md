@@ -1,6 +1,6 @@
 # Changelog
 
-## cred (development version)
+## cred 0.14.0
 
 - The audit has one row per sentence and key: a key cited in two
   sentences of a paragraph gets a row for each, so each claim is checked
