@@ -62,3 +62,20 @@ the review commit.
 | Error | Resolution |
 |-------|------------|
 | End-to-end hook test failed only under `R CMD check`: the hook printed "this R has no cred with crd_hook_check()" though the test's gate found the installed copy | R CMD check puts `cred.Rcheck/R_check_bin` first on `PATH`, holding an `Rscript` that refuses to run unqualified ("'Rscript' should not be used without a path"), and callr sets library paths in a profile a child does not read. The test now puts `R.home("bin")` first on `PATH` and passes `.libPaths()` as `R_LIBS`. A test-environment artefact: in a report repo `Rscript` is the user's own. |
+
+## README and DESCRIPTION claims, each against its code (2026-11-30, branch at bab962c)
+
+| Claim | Code path | Verdict |
+|---|---|---|
+| finds the cited source, locates the best-matching passage, puts it beside the claim | `crd_aud_verify_all()` → `crd_zot_src_lookup()` → `crd_aud_fill_src()` (quote, candidates); `crd_aud_review()` | holds |
+| the example's first claim is `auto`, the second `no_match` | README chunk, run by `build_readme()` | holds (real output) |
+| store holds the full text of every PDF in a Zotero collection | `crd_store_build()` ingests every live PDF of the collection's direct members (CLAUDE.md, Zotero integration) | holds; docx not ingested, and the sentence says PDF |
+| searchable by meaning and by words | `crd_search(method = "hybrid")`: VSS + BM25 | holds |
+| each passage carries its citation key and the range of pages it can lie on | `crd_search()` columns `citation_key`, `page`, `page_end` (`NA` for a store built before pages were recorded, or a non-PDF) | holds for a current store; the NA case left to `?crd_search` |
+| local store opened with `verify = FALSE` | `crd_store_connect()` reads the manifest whenever `verify = TRUE` (`R/store.R:605`) | holds |
+| `crd_store_update()` reads only new or changed files | `crd_store_update()` hands ragnar only origins it does not hold (CLAUDE.md, store update) | holds; it also drops removed ones |
+| `crd_store_check()`: trashed, removed or edited | statuses trashed, missing, changed, attachment_gone | holds |
+| connect checks md5 and the embedder's vector width | `.crd_check_store_embedding()` probes width only | holds (reworded from "answers as it did", review A1) |
+| a reworded sentence takes its review by similarity between single claims; others named in a warning | `crd_aud_upd()` fuzzy pass (CLAUDE.md, `crd_aud_upd()` bullet) | holds |
+| hook stops a commit adding a `no_match` claim; runs the update when a chapter is staged | `crd_hook_check()`; tests in `test-hook.R` | holds; "adding" means new to `no_match` against HEAD |
+| reads pandoc citation keys in R Markdown, including bookdown; chapter files by `pattern` | `.sent_cites()`; `crd_aud_write(pattern = )` | holds; Quarto left out (#73) |
