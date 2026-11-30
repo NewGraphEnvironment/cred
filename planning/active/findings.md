@@ -56,3 +56,9 @@ the review commit.
   README says "the range of pages it can lie on".
 - The live site's `CLAUDE.html` answers 404: the shared pkgdown workflow strips it; a local
   `build_site()` does include it.
+
+## Errors Encountered
+
+| Error | Resolution |
+|-------|------------|
+| End-to-end hook test failed only under `R CMD check`: the hook printed "this R has no cred with crd_hook_check()" though the test's gate found the installed copy | R CMD check puts `cred.Rcheck/R_check_bin` first on `PATH`, holding an `Rscript` that refuses to run unqualified ("'Rscript' should not be used without a path"), and callr sets library paths in a profile a child does not read. The test now puts `R.home("bin")` first on `PATH` and passes `.libPaths()` as `R_LIBS`. A test-environment artefact: in a report repo `Rscript` is the user's own. |

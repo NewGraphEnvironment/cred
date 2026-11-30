@@ -21,7 +21,7 @@
 - Plan review returned (spawned 17:40Z); written to `review-plan.md`, 3 blockers and the gaps folded
   in (each verdict there).
 - Completed: `inst/hooks/pre-commit`, `R/hook.R` (`crd_hook_install()`, `crd_hook_check()`),
-  `tests/testthat/test-hook.R` (29 expectations pass; end to end skips until installed). Guards
+  `tests/testthat/test-hook.R` (27 tests, 49 expectations against the branch installed to a scratch library, none skipped). Guards
   proved by mutation: reading the working copy, dropping the HEAD filter, dropping MERGE_HEAD and
   dropping the clean-copy check each turn a named test red.
 - Docs: vignette hook section, README, NEWS, CLAUDE.md.

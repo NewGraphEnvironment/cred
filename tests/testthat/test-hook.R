@@ -364,7 +364,14 @@ test_that("the installed hook blocks a real commit carrying a new no_match row",
       any(grepl("crd_hook_check", readLines(file.path(installed, "NAMESPACE")))),
     "installed cred has no crd_hook_check()"
   )
-  withr::local_envvar(R_TESTS = "")
+  # The hook's Rscript must be this R's and see this process's libraries:
+  # R CMD check puts first on PATH an Rscript that refuses to run unqualified,
+  # and callr sets library paths in a profile a child does not read.
+  withr::local_envvar(
+    R_TESTS = "",
+    R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep),
+    PATH = paste(R.home("bin"), Sys.getenv("PATH"), sep = .Platform$path.sep)
+  )
   repo <- local_hook_repo(c("auto", NA))
   commit_all(repo)
   suppressMessages(crd_hook_install(repo))
