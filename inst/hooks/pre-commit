@@ -1,0 +1,31 @@
+#!/bin/sh
+# cred pre-commit hook: checks the citation audit before each commit.
+# Installed by cred::crd_hook_install(), which writes the five settings below.
+# Skip it once with: git commit --no-verify
+AUDIT_CSV='qa/citation_audit.csv'
+RMD_DIR='.'
+PATTERN='^[0-9]{4}-.*\.Rmd$'
+EXCLUDE='(references|session-info|report-change-log)'
+RSCRIPT_FALLBACK=''
+
+if command -v Rscript >/dev/null 2>&1; then
+  RSCRIPT=Rscript
+elif [ -n "$RSCRIPT_FALLBACK" ] && [ -x "$RSCRIPT_FALLBACK" ]; then
+  RSCRIPT=$RSCRIPT_FALLBACK
+else
+  echo "cred hook: Rscript not found; citation audit not checked"
+  exit 0
+fi
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+if ! "$RSCRIPT" -e 'quit(status = if (requireNamespace("cred", quietly = TRUE) && "crd_hook_check" %in% getNamespaceExports("cred")) 0L else 3L)' >/dev/null 2>&1; then
+  echo "cred hook: this R has no cred with crd_hook_check(); citation audit not checked"
+  exit 0
+fi
+
+CRED_HOOK_CSV=$AUDIT_CSV CRED_HOOK_RMD_DIR=$RMD_DIR CRED_HOOK_PATTERN=$PATTERN CRED_HOOK_EXCLUDE=$EXCLUDE \
+  "$RSCRIPT" -e 'b <- cred::crd_hook_check(Sys.getenv("CRED_HOOK_CSV"), rmd_dir = Sys.getenv("CRED_HOOK_RMD_DIR"), pattern = Sys.getenv("CRED_HOOK_PATTERN"), exclude = Sys.getenv("CRED_HOOK_EXCLUDE")); quit(status = if (nrow(b) > 0L) 1L else 0L)'
+st=$?
+[ "$st" -eq 0 ] || echo "cred hook: commit stopped. To commit anyway: git commit --no-verify"
+exit "$st"

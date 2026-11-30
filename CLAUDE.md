@@ -1,6 +1,8 @@
 # cred — Citation Review and Evidence Documentation
 
-R package for detecting hallucinated or misattributed citations in LLM-assisted bookdown reports.
+R package for checking whether the sources cited in a document being written (a report, paper,
+memo or chapter; today pandoc `@citekey`s in R Markdown) support the claims made, catching the
+hallucinated or misattributed citations LLM-assisted drafting introduces.
 The core failure mode: citation key is real, the source exists, but the source does not support
 the specific claim made.
 
@@ -48,6 +50,11 @@ R/
 │                  before it replaces the store),
 │                  crd_store_push (merge-on-write manifest + ETag compare-and-swap)
 ├── pdf.R        — PDF text extraction + paragraph splitting (pdftools)
+├── hook.R       — git pre-commit hook: crd_hook_install() (writes inst/hooks/pre-commit with
+│                  the CSV path, chapter dir, pattern and exclude, regexes validated) and
+│                  crd_hook_check() (blocks staged rows new to no_match against HEAD and
+│                  MERGE_HEAD; runs crd_aud_upd() on the working CSV, unstaged, only when it
+│                  matches the index, and reports a failed update rather than blocking)
 └── docx.R       — Word doc extraction (officer) + .paraphrase_tokens(), .token_score()
                    (internal matching functions reused by abstract matching)
 
@@ -70,8 +77,11 @@ tests/testthat/
 │                      page ranges
 ├── test-zotero.R    — library scoping, trash, attachment pick, collection resolution, the WAL
 │                      snapshot, store sources' identity (multi-library fixture built by helper-zotero.R)
-└── test-sentence.R
+├── test-sentence.R
+└── test-hook.R      — the hook, in temp git repos with an isolated git config; the shell
+                       hook with a fake Rscript; end to end only against an installed cred
 
+inst/hooks/pre-commit      — the hook template crd_hook_install() copies
 inst/extdata/              — toy data for vignette
 ├── zotero.sqlite          — 3 items: smith2020SalmonHabitat, jones2019BeaverEcology, doe2021NoFile
 └── storage/
@@ -79,6 +89,7 @@ inst/extdata/              — toy data for vignette
     └── TOYDOC1/beaver_ecology.docx
 
 vignettes/citation-audit.Rmd   — full walkthrough with toy data
+vignettes/audit-trail.Rmd      — the audit's history in git: commit loop, reading changes (runs real git)
 data-raw/make_toy_zotero.R      — regenerates inst/extdata/zotero.sqlite
 ```
 
@@ -204,8 +215,6 @@ Function prefixes follow the package domain:
 ## Open Issues
 
 - [#2](https://github.com/NewGraphEnvironment/cred/issues/2) — `crd_zot_pull_quotes()`: pre-draft passage retrieval (RAG pattern)
-- [#3](https://github.com/NewGraphEnvironment/cred/issues/3) — `crd_hook_install()`: git pre-commit hook
-- [#17](https://github.com/NewGraphEnvironment/cred/issues/17) — Audit trail vignette
 - [#63](https://github.com/NewGraphEnvironment/cred/issues/63) — Grouped review view, batch actions, group risk flag
 - [#64](https://github.com/NewGraphEnvironment/cred/issues/64) — Reload and re-apply unsaved edits in the review app
 

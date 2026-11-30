@@ -32,9 +32,9 @@ pre { font-size: 11px; }
 
 ## The problem
 
-When a report is drafted with LLM assistance, a specific failure mode arises: the citation key is real, the prose sounds authoritative, but the cited source does not actually support the specific claim made. A percentage gets transposed, a finding from one paper gets attributed to another, or a result gets quietly generalised.
+For every citation in a document you are writing (a report, paper, memo or chapter), `cred` finds the cited source, locates the passage that best matches the claim, and puts it beside the claim so a person can judge whether the source supports it. Today it reads citations written as pandoc `@citekey`s in R Markdown, including bookdown, and finds sources through Zotero.
 
-`cred` addresses this systematically. For every `@citekey` in a bookdown report it locates the source document, finds the best-matching passage, and surfaces it alongside the original claim so a human can make the call.
+The failure it catches is one LLM-assisted drafting introduces: the citation is real and the prose sounds authoritative, but the cited source does not support the specific claim made. A percentage gets transposed, a finding from one paper gets attributed to another, or a result gets quietly generalised.
 
 ## Workflow at a glance
 
@@ -326,15 +326,7 @@ crd_aud_score("qa/citation_audit.csv")
 
 ### When to commit
 
-The CSV is current state; git history is the audit trail.
-
-| After... | Commit? | Why |
-|----------|---------|-----|
-| Full pipeline run | Yes | Captures auto/no_match/abstract_match state |
-| Shiny review session (Save to CSV) | Yes | Preserves human judgments |
-| Quick `crd_aud_upd()` after Rmd edits | Yes | Records paraphrase changes + fuzzy matches |
-
-A good commit message: `qa: update citation audit after intro rewrite` or `qa: review 12 auto rows, 3 corrected`.
+The CSV is the current state of the audit and git history is its record: commit after each pipeline run, each review session and each `crd_aud_upd()`, so each step is a small diff of its own. `vignette("audit-trail")` shows the loop, how to read what changed and when, and a pre-commit hook that stops a newly unmatched claim from being committed.
 
 ### How `crd_aud_upd()` preserves your work
 

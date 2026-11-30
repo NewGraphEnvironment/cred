@@ -73,7 +73,9 @@ crd_aud_write <- function(
 # warning, when no Rmd file matches.
 .aud_scan <- function(rmd_dir, pattern, exclude) {
   rmd_files <- list.files(rmd_dir, pattern = pattern, full.names = TRUE)
-  rmd_files <- rmd_files[!grepl(exclude, rmd_files)]
+  # The file name only: a folder above the chapters named like an excluded
+  # chapter (a `references/` parent, say) would otherwise drop them all
+  rmd_files <- rmd_files[!grepl(exclude, basename(rmd_files))]
   rmd_files <- rmd_files[order(.chapter_order(rmd_files))]
 
   if (length(rmd_files) == 0L) {
