@@ -9,6 +9,7 @@ crd_hook_install(
   audit_csv = "qa/citation_audit.csv",
   rmd_dir = ".",
   pattern = .crd_hook_pattern,
+  exclude = .crd_hook_exclude,
   overwrite = FALSE
 )
 }
@@ -25,6 +26,11 @@ relative to the top level. Default \code{"."}.}
 \item{pattern}{\code{character(1)} regex selecting chapter files, as for
 \code{\link[=crd_aud_upd]{crd_aud_upd()}}. Default bookdown's numbered chapters.}
 
+\item{exclude}{\code{character(1)} regex for chapter files to leave out, as for
+\code{\link[=crd_aud_upd]{crd_aud_upd()}}, whose default it takes. Give the hook the value your own
+\code{\link[=crd_aud_upd]{crd_aud_upd()}} calls use, or its update drops the rows of the chapters
+they keep.}
+
 \item{overwrite}{\code{logical(1)} replace an existing \code{pre-commit} hook.
 Default \code{FALSE}.}
 }
@@ -39,8 +45,8 @@ and reports how many staged rows are still unverified. See
 \code{\link[=crd_hook_check]{crd_hook_check()}} for exactly what it checks.
 }
 \details{
-The audit CSV path, the chapter directory and pattern are written into the
-hook, as is the path of this R's \code{Rscript}, which the hook uses when
+The audit CSV path, the chapter directory, \code{pattern} and \code{exclude} are
+written into the hook, as is the path of this R's \code{Rscript}, which the hook uses when
 \code{Rscript} is not on the \code{PATH} a git client gives it.
 
 \strong{Limitations.}

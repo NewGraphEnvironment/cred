@@ -8,7 +8,8 @@ crd_hook_check(
   audit_csv = "qa/citation_audit.csv",
   repo_dir = ".",
   rmd_dir = ".",
-  pattern = .crd_hook_pattern
+  pattern = .crd_hook_pattern,
+  exclude = .crd_hook_exclude
 )
 }
 \arguments{
@@ -23,6 +24,11 @@ relative to the top level. Default \code{"."}.}
 
 \item{pattern}{\code{character(1)} regex selecting chapter files, as for
 \code{\link[=crd_aud_upd]{crd_aud_upd()}}. Default bookdown's numbered chapters.}
+
+\item{exclude}{\code{character(1)} regex for chapter files to leave out, as for
+\code{\link[=crd_aud_upd]{crd_aud_upd()}}, whose default it takes. Give the hook the value your own
+\code{\link[=crd_aud_upd]{crd_aud_upd()}} calls use, or its update drops the rows of the chapters
+they keep.}
 }
 \value{
 Invisibly, a \link[tibble:tibble]{tibble} of the staged rows that block
@@ -38,8 +44,9 @@ source scoring above the threshold. A \code{no_match} already committed, and a
 person's \code{no}, do not block, so an audit's existing debt never stops a
 repository from committing. With no audit in \code{HEAD}, every staged
 \code{no_match} row is new. Rewording a committed \code{no_match} sentence makes it a
-new row that carries the verdict (\code{\link[=crd_aud_upd]{crd_aud_upd()}} carries it to the
-reworded sentence), so it blocks again until it is reviewed.
+new row: where \code{\link[=crd_aud_upd]{crd_aud_upd()}} carries the verdict to the reworded
+sentence, it blocks again until it is reviewed; where it cannot (see its
+\code{min_similarity}), the new row is unverified and does not block.
 }
 \details{
 When a chapter file is staged (added, changed or deleted), it first runs

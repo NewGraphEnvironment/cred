@@ -350,6 +350,33 @@ test_that("install refuses a path the hook could not quote", {
   expect_false(file.exists(file.path(repo, ".git", "hooks", "pre-commit")))
 })
 
+test_that("install refuses an invalid regex, and writes exclude", {
+  skip_if_no_git()
+  repo <- local_hook_repo()
+  expect_error(crd_hook_install(repo, pattern = "["), "regular expression")
+  expect_error(crd_hook_install(repo, exclude = "("), "regular expression")
+  expect_false(file.exists(file.path(repo, ".git", "hooks", "pre-commit")))
+  dest <- suppressMessages(crd_hook_install(repo, exclude = "appendix"))
+  expect_equal(grep("^EXCLUDE=", readLines(dest), value = TRUE), "EXCLUDE='appendix'")
+})
+
+test_that("the check's update uses the exclude it is given", {
+  skip_if_no_git()
+  repo <- local_hook_repo(c("yes", NA))
+  file.rename(file.path(repo, "0100-habitat.Rmd"), file.path(repo, "0100-references-habitat.Rmd"))
+  csv <- file.path(repo, "qa", "citation_audit.csv")
+  suppressMessages(crd_aud_write(rmd_dir = repo, out_file = csv, exclude = "^$"))
+  set_verified(repo, c("yes", NA))
+  commit_all(repo)
+  cat("\nRoad density is a common metric of watershed disturbance [@jones2019BeaverEcology].\n",
+      file = file.path(repo, "0100-references-habitat.Rmd"), append = TRUE)
+  git_in(repo, "add", "-A")
+  suppressMessages(crd_hook_check("qa/citation_audit.csv", repo_dir = repo, exclude = "^$"))
+  d <- readr::read_csv(csv, show_col_types = FALSE)
+  expect_equal(nrow(d), 3L)
+  expect_true("yes" %in% d$verified)
+})
+
 test_that("install refuses a directory that is not a git repository", {
   skip_if_no_git()
   d <- withr::local_tempdir()

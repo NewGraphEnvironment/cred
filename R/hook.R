@@ -12,8 +12,8 @@
 #' and reports how many staged rows are still unverified. See
 #' [crd_hook_check()] for exactly what it checks.
 #'
-#' The audit CSV path, the chapter directory and pattern are written into the
-#' hook, as is the path of this R's `Rscript`, which the hook uses when
+#' The audit CSV path, the chapter directory, `pattern` and `exclude` are
+#' written into the hook, as is the path of this R's `Rscript`, which the hook uses when
 #' `Rscript` is not on the `PATH` a git client gives it.
 #'
 #' **Limitations.**
@@ -45,6 +45,10 @@
 #'   relative to the top level. Default `"."`.
 #' @param pattern `character(1)` regex selecting chapter files, as for
 #'   [crd_aud_upd()]. Default bookdown's numbered chapters.
+#' @param exclude `character(1)` regex for chapter files to leave out, as for
+#'   [crd_aud_upd()], whose default it takes. Give the hook the value your own
+#'   [crd_aud_upd()] calls use, or its update drops the rows of the chapters
+#'   they keep.
 #' @param overwrite `logical(1)` replace an existing `pre-commit` hook.
 #'   Default `FALSE`.
 #' @return Invisibly, the path of the installed hook.
@@ -67,13 +71,16 @@ crd_hook_install <- function(repo_dir = ".",
                              audit_csv = "qa/citation_audit.csv",
                              rmd_dir = ".",
                              pattern = .crd_hook_pattern,
+                             exclude = .crd_hook_exclude,
                              overwrite = FALSE) {
   chk::chk_string(repo_dir)
   chk::chk_string(audit_csv)
   chk::chk_string(rmd_dir)
   chk::chk_string(pattern)
+  chk::chk_string(exclude)
   chk::chk_flag(overwrite)
-  settings <- c(audit_csv = audit_csv, rmd_dir = rmd_dir, pattern = pattern)
+  settings <- c(audit_csv = audit_csv, rmd_dir = rmd_dir, pattern = pattern,
+                exclude = exclude)
   for (nm in names(settings)) {
     if (grepl("[\r\n]", settings[[nm]])) {
       stop("`", nm, "` holds a newline, which the hook cannot hold.", call. = FALSE)
@@ -84,6 +91,14 @@ crd_hook_install <- function(repo_dir = ".",
   }
   audit_csv <- .crd_hook_rel(audit_csv, "audit_csv")
   rmd_dir <- .crd_hook_rel(rmd_dir, "rmd_dir")
+  # An invalid regex would make the check error, and so stop, every commit
+  for (nm in c("pattern", "exclude")) {
+    ok <- tryCatch({
+      suppressWarnings(grepl(settings[[nm]], ""))
+      TRUE
+    }, error = function(e) FALSE)
+    if (!ok) stop("`", nm, "` is not a valid regular expression.", call. = FALSE)
+  }
 
   root <- .crd_git_root(repo_dir)
   hooks <- .crd_git(root, c("rev-parse", "--path-format=absolute", "--git-path", "hooks"))
@@ -110,6 +125,7 @@ crd_hook_install <- function(repo_dir = ".",
   lines <- set(lines, "AUDIT_CSV", audit_csv)
   lines <- set(lines, "RMD_DIR", if (nzchar(rmd_dir)) rmd_dir else ".")
   lines <- set(lines, "PATTERN", pattern)
+  lines <- set(lines, "EXCLUDE", exclude)
   lines <- set(lines, "RSCRIPT_FALLBACK", rscript)
 
   dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
@@ -134,8 +150,9 @@ crd_hook_install <- function(repo_dir = ".",
 #' person's `no`, do not block, so an audit's existing debt never stops a
 #' repository from committing. With no audit in `HEAD`, every staged
 #' `no_match` row is new. Rewording a committed `no_match` sentence makes it a
-#' new row that carries the verdict ([crd_aud_upd()] carries it to the
-#' reworded sentence), so it blocks again until it is reviewed.
+#' new row: where [crd_aud_upd()] carries the verdict to the reworded
+#' sentence, it blocks again until it is reviewed; where it cannot (see its
+#' `min_similarity`), the new row is unverified and does not block.
 #'
 #' When a chapter file is staged (added, changed or deleted), it first runs
 #' [crd_aud_upd()] on the working copy of the CSV, so new citations get rows,
@@ -176,11 +193,13 @@ crd_hook_install <- function(repo_dir = ".",
 crd_hook_check <- function(audit_csv = "qa/citation_audit.csv",
                            repo_dir = ".",
                            rmd_dir = ".",
-                           pattern = .crd_hook_pattern) {
+                           pattern = .crd_hook_pattern,
+                           exclude = .crd_hook_exclude) {
   chk::chk_string(audit_csv)
   chk::chk_string(repo_dir)
   chk::chk_string(rmd_dir)
   chk::chk_string(pattern)
+  chk::chk_string(exclude)
   rel <- .crd_hook_rel(audit_csv, "audit_csv")
   rmd_rel <- .crd_hook_rel(rmd_dir, "rmd_dir")
   root <- .crd_git_root(repo_dir)
@@ -192,7 +211,7 @@ crd_hook_check <- function(audit_csv = "qa/citation_audit.csv",
   dirs <- dirname(staged)
   dirs[dirs == "."] <- ""
   chapter <- dirs == rmd_rel & grepl(pattern, basename(staged)) &
-    !grepl(.crd_hook_exclude, basename(staged))
+    !grepl(exclude, basename(staged))
   if (any(chapter) && in_index && file.exists(csv_path)) {
     if (.crd_git_ok(root, c("diff", "--quiet", "--", rel))) {
       before <- tools::md5sum(csv_path)
@@ -202,7 +221,7 @@ crd_hook_check <- function(audit_csv = "qa/citation_audit.csv",
       # recorded here and reported after tryCatch() returns.
       failed <- tryCatch({
         crd_aud_upd(csv_path, rmd_dir = file.path(root, if (nzchar(rmd_rel)) rmd_rel else "."),
-                    pattern = pattern, exclude = .crd_hook_exclude)
+                    pattern = pattern, exclude = exclude)
         NULL
       }, error = function(e) conditionMessage(e))
       if (!is.null(failed)) {
