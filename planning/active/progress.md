@@ -26,3 +26,16 @@
   dropping the clean-copy check each turn a named test red.
 - Docs: vignette hook section, README, NEWS, CLAUDE.md.
 - Next: Validation (tests, end to end against an installed branch, check, lint, site).
+
+## Validation, 2026-11-30
+
+- `/code-check branch`: six rounds, ended on an enumeration (`review-verdict.md`, reviewed at
+  `c40eeb2`). Round 1's first reviewer never delivered within its 60-minute deadline; its
+  replacement (`review-round1b.md`) did. Findings fixed per round: 1 (unquoted git args), 4
+  (exclude by full path in `.aud_scan()`, `~` repo_dir, renames, test HOME), 1 inside round 2's
+  fix (a moved chapter blocked the commit), 3 (regex validation, configurable `exclude`, a
+  roxygen overclaim), 1 doc line; round 6 clean. Each code fix proved by mutation.
+- `devtools::test()`: 0 failures, 2455 passes; the hook's end-to-end test skips there and passes
+  against the branch installed to a scratch library (33 tests, 61 expectations). `R CMD check`:
+  0 errors, 0 warnings, 4 notes, none from this branch. 0 lints.
+- Next: `/planning-archive`, then `/gh-pr-push`.

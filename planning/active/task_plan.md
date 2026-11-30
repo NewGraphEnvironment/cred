@@ -120,11 +120,11 @@ batch 10 (hook) go in one PR, branch `61-backlog-move-4-readme-audit-trail-vigne
 
 ## Validation
 
-- [ ] Re-build the site after Phase 2 and read the new reference pages (O2)
+- [x] Re-build the site after Phase 2 and read the new reference pages (O2)
 
-- [ ] Tests pass (`devtools::test()`), `devtools::check()` clean, `lintr::lint_package()` 0 lints
-- [ ] `/code-check branch` clean (three-round floor)
-- [ ] PWF checkboxes match landed work
+- [x] Tests pass (`devtools::test()`), `devtools::check()` clean, `lintr::lint_package()` 0 lints
+- [x] `/code-check branch` clean (three-round floor)
+- [x] PWF checkboxes match landed work
 - [ ] `/planning-archive` on completion, then `/gh-pr-push` with `Bump: minor` (new exports), closing
       #34, #71, #17, #3 and #61
 
