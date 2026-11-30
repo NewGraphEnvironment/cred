@@ -275,6 +275,8 @@ crd_hook_check <- function(audit_csv = "qa/citation_audit.csv",
 .crd_git_root <- function(dir) {
   if (!nzchar(Sys.which("git"))) stop("git is not installed.", call. = FALSE)
   chk::chk_dir(dir)
+  # Quoted for the shell, a `~` would reach git unexpanded
+  dir <- path.expand(dir)
   r <- .crd_git(dir, c("rev-parse", "--show-toplevel"))
   if (!identical(r$status, 0L) || length(r$out) != 1L) {
     stop(dir, " is not inside a git repository.", call. = FALSE)
@@ -282,12 +284,14 @@ crd_hook_check <- function(audit_csv = "qa/citation_audit.csv",
   r$out
 }
 
-# Paths staged for this commit, NUL-separated so git quotes none of them.
+# Paths staged for this commit, NUL-separated so git quotes none of them;
+# a rename is listed as its deletion and its addition, so a chapter moved out
+# of the chapter directory still counts.
 .crd_git_staged <- function(root) {
   tmp <- tempfile()
   on.exit(unlink(tmp))
   st <- suppressWarnings(system2(
-    "git", .crd_git_args(root, c("diff", "--cached", "--name-only", "-z", "--diff-filter=ACMRD")),
+    "git", .crd_git_args(root, c("diff", "--cached", "--name-only", "-z", "--no-renames", "--diff-filter=ACMRD")),
     stdout = tmp, stderr = FALSE
   ))
   if (!identical(as.integer(st), 0L)) stop("git could not list the staged files.", call. = FALSE)

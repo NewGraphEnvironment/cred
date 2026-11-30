@@ -11,6 +11,9 @@ skip_if_no_git <- function() {
 local_git_env <- function(env = parent.frame()) {
   withr::local_envvar(c(
     GIT_CONFIG_GLOBAL = nullfile(), GIT_CONFIG_NOSYSTEM = "1",
+    # git before 2.32 ignores GIT_CONFIG_GLOBAL and reads ~/.gitconfig
+    HOME = withr::local_tempdir(.local_envir = env),
+    XDG_CONFIG_HOME = withr::local_tempdir(.local_envir = env),
     GIT_AUTHOR_NAME = "Tester", GIT_AUTHOR_EMAIL = "tester@example.org",
     GIT_COMMITTER_NAME = "Tester", GIT_COMMITTER_EMAIL = "tester@example.org",
     GIT_DIR = NA, GIT_INDEX_FILE = NA, GIT_WORK_TREE = NA
@@ -221,6 +224,38 @@ test_that("unstaged review edits stop the update rather than risk them", {
   msgs <- capture_messages(crd_hook_check("qa/citation_audit.csv", repo_dir = repo))
   expect_true(any(grepl("unstaged changes", msgs)))
   expect_equal(tools::md5sum(file.path(repo, "qa", "citation_audit.csv")), before)
+})
+
+test_that("a staged chapter in a repository under a folder named like an excluded chapter updates", {
+  skip_if_no_git()
+  local_git_env()
+  parent <- file.path(withr::local_tempdir(), "references")
+  dir.create(parent)
+  repo <- local_hook_repo(c("yes", NA))
+  file.rename(repo, file.path(parent, "report"))
+  repo <- file.path(parent, "report")
+  commit_all(repo)
+  cat("\nRoad density is a common metric of watershed disturbance [@jones2019BeaverEcology].\n",
+      file = file.path(repo, "0100-habitat.Rmd"), append = TRUE)
+  git_in(repo, "add", "0100-habitat.Rmd")
+  expect_no_error(suppressMessages(check(repo)))
+  d <- readr::read_csv(file.path(repo, "qa", "citation_audit.csv"), show_col_types = FALSE)
+  expect_equal(nrow(d), 3L)
+})
+
+test_that("a chapter moved out of the chapter directory runs the update", {
+  skip_if_no_git()
+  repo <- local_hook_repo(c("yes", NA))
+  commit_all(repo)
+  dir.create(file.path(repo, "archive"))
+  git_in(repo, "mv", "0100-habitat.Rmd", "archive/0100-habitat.Rmd")
+  writeLines(c("# Intro", "", "Beaver ponds hold juvenile salmonids [@jones2019BeaverEcology]."),
+             file.path(repo, "0050-intro.Rmd"))
+  # The moved chapter's reviewed row goes, with crd_aud_upd()'s warning
+  msgs <- suppressWarnings(capture_messages(
+    crd_hook_check("qa/citation_audit.csv", repo_dir = repo)
+  ))
+  expect_true(any(grepl("git add", msgs)))
 })
 
 test_that("an unstaged chapter edit does not run the update", {
