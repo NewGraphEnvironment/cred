@@ -33,7 +33,8 @@
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/citation-audit.html">Citation Audit Workflow</a></li>
+<li><a class="dropdown-item" href="../articles/audit-trail.html">Keeping the Audit Trail in Git</a></li>
+    <li><a class="dropdown-item" href="../articles/citation-audit.html">Citation Audit Workflow</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -77,15 +78,17 @@ pre { font-size: 11px; }
 <div class="section level2">
 <h2 id="the-problem">The problem<a class="anchor" aria-label="anchor" href="#the-problem"></a>
 </h2>
-<p>When a report is drafted with LLM assistance, a specific failure mode
-arises: the citation key is real, the prose sounds authoritative, but
-the cited source does not actually support the specific claim made. A
-percentage gets transposed, a finding from one paper gets attributed to
-another, or a result gets quietly generalised.</p>
-<p><code>cred</code> addresses this systematically. For every
-<code>@citekey</code> in a bookdown report it locates the source
-document, finds the best-matching passage, and surfaces it alongside the
-original claim so a human can make the call.</p>
+<p>For every citation in a document you are writing (a report, paper,
+memo or chapter), <code>cred</code> finds the cited source, locates the
+passage that best matches the claim, and puts it beside the claim so a
+person can judge whether the source supports it. Today it reads
+citations written as pandoc <code>@citekey</code>s in R Markdown,
+including bookdown, and finds sources through Zotero.</p>
+<p>The failure it catches is one LLM-assisted drafting introduces: the
+citation is real and the prose sounds authoritative, but the cited
+source does not support the specific claim made. A percentage gets
+transposed, a finding from one paper gets attributed to another, or a
+result gets quietly generalised.</p>
 </div>
 <div class="section level2">
 <h2 id="workflow-at-a-glance">Workflow at a glance<a class="anchor" aria-label="anchor" href="#workflow-at-a-glance"></a>
@@ -365,39 +368,12 @@ text:</p>
 <div class="section level3">
 <h3 id="when-to-commit">When to commit<a class="anchor" aria-label="anchor" href="#when-to-commit"></a>
 </h3>
-<p>The CSV is current state; git history is the audit trail.</p>
-<table class="table">
-<colgroup>
-<col width="41%">
-<col width="37%">
-<col width="20%">
-</colgroup>
-<thead><tr class="header">
-<th>After…</th>
-<th>Commit?</th>
-<th>Why</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td>Full pipeline run</td>
-<td>Yes</td>
-<td>Captures auto/no_match/abstract_match state</td>
-</tr>
-<tr class="even">
-<td>Shiny review session (Save to CSV)</td>
-<td>Yes</td>
-<td>Preserves human judgments</td>
-</tr>
-<tr class="odd">
-<td>Quick <code><a href="../reference/crd_aud_upd.html">crd_aud_upd()</a></code> after Rmd edits</td>
-<td>Yes</td>
-<td>Records paraphrase changes + fuzzy matches</td>
-</tr>
-</tbody>
-</table>
-<p>A good commit message:
-<code>qa: update citation audit after intro rewrite</code> or
-<code>qa: review 12 auto rows, 3 corrected</code>.</p>
+<p>The CSV is the current state of the audit and git history is its
+record: commit after each pipeline run, each review session and each
+<code><a href="../reference/crd_aud_upd.html">crd_aud_upd()</a></code>, so each step is a small diff of its own.
+<code><a href="../articles/audit-trail.html">vignette("audit-trail")</a></code> shows the loop, how to read what
+changed and when, and a pre-commit hook that stops a newly unmatched
+claim from being committed.</p>
 </div>
 <div class="section level3">
 <h3 id="how-crd_aud_upd-preserves-your-work">How <code>crd_aud_upd()</code> preserves your work<a class="anchor" aria-label="anchor" href="#how-crd_aud_upd-preserves-your-work"></a>

@@ -18,7 +18,8 @@
       <ul class="navbar-nav me-auto"><li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/citation-audit.html">Citation Audit Workflow</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/audit-trail.html">Keeping the Audit Trail in Git</a></li>
+    <li><a class="dropdown-item" href="../articles/citation-audit.html">Citation Audit Workflow</a></li>
   </ul></li>
 <li class="active nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -35,6 +36,14 @@
       <small>Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="cred-development-version">cred (development version)<a class="anchor" aria-label="anchor" href="#cred-development-version"></a></h2>
+<ul><li>cred is described by what it checks: whether the sources cited in a document you are writing support its claims (<a href="https://github.com/NewGraphEnvironment/cred/issues/71" class="external-link">#71</a>). The README now covers the evidence store beside the audit, with a worked example on the toy data, and drops a roadmap of shipped work (<a href="https://github.com/NewGraphEnvironment/cred/issues/34" class="external-link">#34</a>).</li>
+<li>New <a href="https://newgraphenvironment.github.io/cred/reference/crd_hook_install.html"><code>crd_hook_install()</code></a> adds a git pre-commit hook to a report repository: it stops a commit whose staged audit CSV holds a claim that turned <code>no_match</code> in that commit (one already committed, or a person’s <code>no</code>, does not block), and runs <code><a href="../reference/crd_aud_upd.html">crd_aud_upd()</a></code> when a chapter is staged, leaving the result unstaged. The check itself is <code><a href="../reference/crd_hook_check.html">crd_hook_check()</a></code> (<a href="https://github.com/NewGraphEnvironment/cred/issues/3" class="external-link">#3</a>).</li>
+<li>
+<code><a href="../reference/crd_aud_write.html">crd_aud_write()</a></code> and <code><a href="../reference/crd_aud_upd.html">crd_aud_upd()</a></code> match <code>exclude</code> against each chapter’s file name, not its whole path, so a report under a folder named like an excluded chapter (<code>references/</code>, say) no longer has every chapter skipped.</li>
+<li>New <code><a href="../articles/audit-trail.html">vignette("audit-trail")</a></code>: the commit loop, reading what changed between two commits, tracing when a claim’s verdict changed, and keeping diffs readable (<a href="https://github.com/NewGraphEnvironment/cred/issues/17" class="external-link">#17</a>).</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.14.0" id="cred-0140">cred 0.14.0<a class="anchor" aria-label="anchor" href="#cred-0140"></a></h2>
 <ul><li>The audit has one row per sentence and key: a key cited in two sentences of a paragraph gets a row for each, so each claim is checked against its source on its own, where before the pair shared one row, one passage and one verdict (<a href="https://github.com/NewGraphEnvironment/cred/issues/65" class="external-link">#65</a>).</li>

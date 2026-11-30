@@ -1,5 +1,36 @@
 # Changelog
 
+## cred (development version)
+
+- cred is described by what it checks: whether the sources cited in a
+  document you are writing support its claims
+  ([\#71](https://github.com/NewGraphEnvironment/cred/issues/71)). The
+  README now covers the evidence store beside the audit, with a worked
+  example on the toy data, and drops a roadmap of shipped work
+  ([\#34](https://github.com/NewGraphEnvironment/cred/issues/34)).
+- New
+  [`crd_hook_install()`](https://newgraphenvironment.github.io/cred/reference/crd_hook_install.html)
+  adds a git pre-commit hook to a report repository: it stops a commit
+  whose staged audit CSV holds a claim that turned `no_match` in that
+  commit (one already committed, or a person’s `no`, does not block),
+  and runs
+  [`crd_aud_upd()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_upd.md)
+  when a chapter is staged, leaving the result unstaged. The check
+  itself is
+  [`crd_hook_check()`](https://newgraphenvironment.github.io/cred/reference/crd_hook_check.md)
+  ([\#3](https://github.com/NewGraphEnvironment/cred/issues/3)).
+- [`crd_aud_write()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_write.md)
+  and
+  [`crd_aud_upd()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_upd.md)
+  match `exclude` against each chapter’s file name, not its whole path,
+  so a report under a folder named like an excluded chapter
+  (`references/`, say) no longer has every chapter skipped.
+- New
+  [`vignette("audit-trail")`](https://newgraphenvironment.github.io/cred/articles/audit-trail.md):
+  the commit loop, reading what changed between two commits, tracing
+  when a claim’s verdict changed, and keeping diffs readable
+  ([\#17](https://github.com/NewGraphEnvironment/cred/issues/17)).
+
 ## cred 0.14.0
 
 - The audit has one row per sentence and key: a key cited in two

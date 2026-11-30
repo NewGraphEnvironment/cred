@@ -33,6 +33,10 @@
   : Extract text from a Word document as a tidy tibble
 - [`crd_docx_srch_clm()`](https://newgraphenvironment.github.io/cred/reference/crd_docx_srch_clm.md)
   : Search a Word document for the best-matching passage to a paraphrase
+- [`crd_hook_check()`](https://newgraphenvironment.github.io/cred/reference/crd_hook_check.md)
+  : Check the staged citation audit before a commit
+- [`crd_hook_install()`](https://newgraphenvironment.github.io/cred/reference/crd_hook_install.md)
+  : Install the cred pre-commit hook in a report's git repository
 - [`crd_inl_rend()`](https://newgraphenvironment.github.io/cred/reference/crd_inl_rend.md)
   : Replace scalar inline R expressions in a string
 - [`crd_pdf_ext_txt()`](https://newgraphenvironment.github.io/cred/reference/crd_pdf_ext_txt.md)
