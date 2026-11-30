@@ -15,7 +15,8 @@ audit correctly yet: cross-references are read as citation keys, and chapter ord
 pre-existing bug outside the hook: `.aud_scan()` matched `exclude` against the whole path.
 
 Learned:
-- `git log -S` finds only the commit that added a row; `-G` finds every commit that changed it.
+- `git log -S` finds only the commits that add or remove a row; `-G` with the citation key, which
+  sits on a row's first line beside its verdict, finds every commit that changed the verdict.
 - Under `R CMD check`, a bare `Rscript` on `PATH` is a stub that refuses to run, and callr sets
   library paths in a profile that child processes do not read.
 - A hook's best-effort step must not share an exit status with its guard (round 3).
