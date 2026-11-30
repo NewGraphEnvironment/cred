@@ -38,7 +38,7 @@ counts them): run `/backlog-sweep` again, the backlog is not finished.
 | - [x] 2 | #59 | 5, 6: audit match accuracy, review app grouping (4 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/66 | B | 1 | opus |
 | - [x] 3 | #60 | 7, 8: store document identity and page, WAL-safe Zotero read (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/69 | A | 1 | fable then opus |
 | - [ ] 4 | #61 | 9, 10: docs, pre-commit hook (4 issues) | open | B | 2, 3, 5 | sonnet |
-| - [ ] 5 | #67 | 11, 12: sentence rows, grouped review (3 issues) | open | C | — | fable then opus |
+| - [x] 5 | #67 | 11, 12: sentence rows, grouped review (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/70 | C | — | fable then opus |
 
 Tracks are separate efforts, not moves: none in this repo.
 
@@ -164,7 +164,7 @@ when newly staged rows are `no_match`.
 
 ### 11. Sentence rows
 
-- [ ] Carried by move 5, #67
+- [x] Carried by move 5, #67 (merged in https://github.com/NewGraphEnvironment/cred/pull/70)
 
 **Touches:** `R/rmd.R`, `R/sentence.R`, `R/audit.R`, `tests/testthat/test-rmd.R`, `tests/testthat/test-sentence.R`, `tests/testthat/test-audit.R`
 
