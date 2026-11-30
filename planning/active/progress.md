@@ -15,3 +15,14 @@
   `vignettes/audit-trail.Rmd` (real git in a temp repo); GitHub About text; NEWS; CLAUDE.md.
   pkgdown site built locally, home page and both articles read.
 - Next: Phase 2, the pre-commit hook; then the audit-trail vignette's hook section.
+
+## Phase 2, 2026-11-30
+
+- Plan review returned (spawned 17:40Z); written to `review-plan.md`, 3 blockers and the gaps folded
+  in (each verdict there).
+- Completed: `inst/hooks/pre-commit`, `R/hook.R` (`crd_hook_install()`, `crd_hook_check()`),
+  `tests/testthat/test-hook.R` (29 expectations pass; end to end skips until installed). Guards
+  proved by mutation: reading the working copy, dropping the HEAD filter, dropping MERGE_HEAD and
+  dropping the clean-copy check each turn a named test red.
+- Docs: vignette hook section, README, NEWS, CLAUDE.md.
+- Next: Validation (tests, end to end against an installed branch, check, lint, site).

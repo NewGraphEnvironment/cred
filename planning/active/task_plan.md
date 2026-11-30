@@ -87,29 +87,40 @@ batch 10 (hook) go in one PR, branch `61-backlog-move-4-readme-audit-trail-vigne
 
 ## Phase 2: Batch 10, pre-commit hook (#3)
 
-- [ ] Failing tests first, `tests/testthat/test-hook.R`, in temp git repos (`skip_if(!nzchar(Sys.which("git")))`):
+- [x] Failing tests first, `tests/testthat/test-hook.R`, in temp git repos (`skip_if(!nzchar(Sys.which("git")))`):
       install copies the template, sets the executable bit, patches the path, refuses an existing
       hook, honours `core.hooksPath`, refuses a quote in the path; `crd_hook_check()` passes with no
       new `no_match`, blocks on a staged row new to `no_match` (including `auto` turned `no_match`),
       passes a `no_match` already in HEAD, passes one only in the unstaged working copy, treats every
       `no_match` as new when HEAD has no CSV, and passes when no CSV exists
-- [ ] `inst/hooks/pre-commit`: POSIX sh; repo root from `git rev-parse --show-toplevel`; skip with a
+- [x] `inst/hooks/pre-commit`: POSIX sh; repo root from `git rev-parse --show-toplevel`; skip with a
       line when Rscript or cred is missing; else `Rscript -e 'cred::crd_hook_check(...)'`, exit status
       passed through
-- [ ] `R/hook.R`: `crd_hook_install(repo_dir = ".", audit_csv = "qa/citation_audit.csv", overwrite = FALSE)`
+- [x] `R/hook.R`: `crd_hook_install(repo_dir = ".", audit_csv = "qa/citation_audit.csv", overwrite = FALSE)`
       and `crd_hook_check(audit_csv, repo_dir, rmd_dir, pattern)`: staged chapter files → `crd_aud_upd()`
       on the working CSV (unstaged); read `git show :<csv>` and `git show HEAD:<csv>`; print
       `cred audit: <n> unverified | <n> new no_match`; return the blocking rows invisibly and signal the
       exit status to the hook. Runnable `@examples` on a temp git repo
-- [ ] A test running the shell hook end to end with a fake `Rscript` on `PATH` (missing-Rscript skip,
+- [x] A test running the shell hook end to end with a fake `Rscript` on `PATH` (missing-Rscript skip,
       exit status passed through); the real-cred path only under `R CMD check`, where the installed
       cred is the code under test
-- [ ] Docs: limitations in `?crd_hook_install` (`--no-verify` bypasses; no `crd_aud_verify_all()` in
+- [x] Docs: limitations in `?crd_hook_install` (`--no-verify` bypasses; no `crd_aud_verify_all()` in
       the hook; Rscript needed); the audit-trail vignette's hook section and the README line;
       `devtools::document()`; CLAUDE.md Architecture gains `R/hook.R` and `test-hook.R`, Open Issues
       drops #3
 
+## Folded in from the plan review (review-plan.md)
+
+- [x] Update only when the working CSV equals the index (B1); isolated git env in tests and the
+      vignette, examples without commits (B2); `getNamespaceExports()` probe (B3)
+- [x] Root-relative paths, absolute refused, `cat-file -e` probes; `MERGE_HEAD` counts as old;
+      install writes `rmd_dir`, `pattern` and an `Rscript` fallback, LF only (G1, G2, G4, G6)
+- [x] Tests: never added, staged deletion, merge, absolute path, unstaged reviews kept, `commit -a`
+      end to end (AC2); README model-width and committer wording (A1); vignette hook section (G10)
+
 ## Validation
+
+- [ ] Re-build the site after Phase 2 and read the new reference pages (O2)
 
 - [ ] Tests pass (`devtools::test()`), `devtools::check()` clean, `lintr::lint_package()` 0 lints
 - [ ] `/code-check branch` clean (three-round floor)

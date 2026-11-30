@@ -131,7 +131,7 @@ After editing Rmd files:
 crd_aud_upd("qa/citation_audit.csv")
 ```
 
-A row whose `(section, citation_key, paraphrase)` is unchanged keeps everything. A reworded sentence takes its old review by token similarity (default threshold 0.4) when the old row and the new sentence are each a single claim; a review it cannot place is named in a warning, for you to redo. The CSV is the current state and git history is the audit trail: `vignette("audit-trail")` shows how to read it.
+A row whose `(section, citation_key, paraphrase)` is unchanged keeps everything. A reworded sentence takes its old review by token similarity (default threshold 0.4) when the old row and the new sentence are each a single claim; a review it cannot place is named in a warning, for you to redo. The CSV is the current state and git history is the audit trail: `vignette("audit-trail")` shows how to read it. `crd_hook_install()` adds a pre-commit hook that runs this update when a chapter is staged and stops a commit that adds a claim no passage in its source matches (`no_match`).
 
 ## Searching a reference collection
 
@@ -147,7 +147,7 @@ res <- crd_search(store, "culvert outlet drop as a barrier to juvenile coho")
 res[, c("citation_key", "page", "page_end", "text")]
 ```
 
-`crd_store_update()` brings a store up to date, reading only the files that are new or changed, and `crd_store_check()` says which documents' Zotero items have been trashed, removed or edited since they were read. A team can share a built store: `crd_store_push()` uploads it, and `crd_store_connect()` downloads it by name from the location set in `options(cred.store_source = ...)`, checking its md5 against the shared record and that its embedding model still answers as it did.
+`crd_store_update()` brings a store up to date, reading only the files that are new or changed, and `crd_store_check()` says which documents' Zotero items have been trashed, removed or edited since they were read. A team can share a built store: `crd_store_push()` uploads it, and `crd_store_connect()` downloads it by name from the location set in `options(cred.store_source = ...)`, checking its md5 against the shared record and that its embedding model still returns vectors of the width the store holds.
 
 ## What cred reads
 
@@ -184,7 +184,7 @@ After adjusting, re-run with `overwrite_verified = TRUE` to reprocess machine-as
 ## Learn more
 
 - `vignette("citation-audit")` walks through the whole audit on the toy data, and how to set it up for a report.
-- `vignette("audit-trail")` shows how git keeps the history of a review: what changed, when, and who decided.
+- `vignette("audit-trail")` shows how git keeps the history of a review: what changed, when, and in which commit.
 - The [reference](https://newgraphenvironment.github.io/cred/reference/index.html) documents every function.
 
 ## Citation

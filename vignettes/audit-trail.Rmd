@@ -43,6 +43,17 @@ A step that is its own commit can be read, and undone, on its own. A commit that
 
 The example below builds a report repository in a temporary directory, runs the audit on the toy sources that ship with `cred`, and commits each step.
 
+```{r git-env, include = FALSE}
+# git here sees none of this machine's configuration (a global hooks path or
+# commit signing would change what the example does) and runs outside any
+# repository the build itself is in; restored in the last chunk.
+git_env <- c(GIT_CONFIG_GLOBAL = nullfile(), GIT_CONFIG_NOSYSTEM = "1",
+             GIT_DIR = NA, GIT_INDEX_FILE = NA, GIT_WORK_TREE = NA)
+old_env <- Sys.getenv(names(git_env), unset = NA)
+do.call(Sys.setenv, as.list(git_env[!is.na(git_env)]))
+Sys.unsetenv(names(git_env)[is.na(git_env)])
+```
+
 ```{r repo}
 library(cred)
 
@@ -155,6 +166,26 @@ readr::read_csv(I(system2("git", c("show", "HEAD:qa/citation_audit.csv"), stdout
 
 This is why the update gets a commit of its own: the warning says which reviews to redo, and the commit before it says what they were.
 
+## Stopping an unmatched claim at commit
+
+`crd_hook_install()` adds a git pre-commit hook to a report repository, so the check runs on every commit without anyone remembering it:
+
+```r
+crd_hook_install()   # in the report repository; the audit is qa/citation_audit.csv
+```
+
+On each commit the hook does two things:
+
+- **When a chapter file is staged**, it runs `crd_aud_upd()` on the audit, so new citations get rows, and leaves the updated CSV unstaged, to read with `git diff` and stage. If the CSV already has changes you have not staged (a review saved from the app, say), it does not touch it and says so, since an update that could not place one of those reviews would lose it.
+- **It stops the commit** if the staged CSV holds a row that is `no_match` now and was not `no_match` in the last commit: a claim no passage in its source matched. It prints each one, and how to clear it: review it in `crd_aud_review()`, fix the claim if it is wrong, and set `yes`, `no`, `corrected` or `context`. A `no_match` row already committed does not block, so an audit with old unreviewed rows can still be committed.
+
+Each commit prints a line such as `cred audit: 4 unverified | 0 new no_match`, counting the staged CSV.
+
+Two steps in this vignette interact with it. Re-verifying with `overwrite_verified = TRUE` can turn an `auto` row into `no_match`, which the hook then stops until it is reviewed. And when the hook updates the CSV while the review app has it open, the app says the file changed on disk: **Reload CSV** before saving. `?crd_hook_install` lists what the hook does not do, and the one line to add to a hook you already have.
+
 ```{r cleanup, include = FALSE}
 unlink(repo, recursive = TRUE)
+for (nm in names(old_env)) {
+  if (is.na(old_env[[nm]])) Sys.unsetenv(nm) else do.call(Sys.setenv, as.list(old_env[nm]))
+}
 ```

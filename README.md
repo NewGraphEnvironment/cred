@@ -167,7 +167,10 @@ everything. A reworded sentence takes its old review by token similarity
 (default threshold 0.4) when the old row and the new sentence are each a
 single claim; a review it cannot place is named in a warning, for you to
 redo. The CSV is the current state and git history is the audit trail:
-`vignette("audit-trail")` shows how to read it.
+`vignette("audit-trail")` shows how to read it. `crd_hook_install()`
+adds a pre-commit hook that runs this update when a chapter is staged
+and stops a commit that adds a claim no passage in its source matches
+(`no_match`).
 
 ## Searching a reference collection
 
@@ -193,7 +196,8 @@ Zotero items have been trashed, removed or edited since they were read.
 A team can share a built store: `crd_store_push()` uploads it, and
 `crd_store_connect()` downloads it by name from the location set in
 `options(cred.store_source = ...)`, checking its md5 against the shared
-record and that its embedding model still answers as it did.
+record and that its embedding model still returns vectors of the width
+the store holds.
 
 ## What cred reads
 
@@ -248,7 +252,7 @@ machine-assigned rows without touching human-reviewed ones (`yes`, `no`,
 - `vignette("citation-audit")` walks through the whole audit on the toy
   data, and how to set it up for a report.
 - `vignette("audit-trail")` shows how git keeps the history of a review:
-  what changed, when, and who decided.
+  what changed, when, and in which commit.
 - The
   [reference](https://newgraphenvironment.github.io/cred/reference/index.html)
   documents every function.
