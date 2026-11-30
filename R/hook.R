@@ -142,7 +142,8 @@ crd_hook_install <- function(repo_dir = ".",
 #' and leaves the result unstaged, to be checked with `git diff` and staged.
 #' It does so only when the working copy matches the staged one: a review
 #' saved but not yet staged lives only in the working copy, and an update that
-#' could not place it would lose it.
+#' could not place it would lose it. An update that cannot run (the chapters
+#' moved out of `rmd_dir`, say) is reported and does not stop the commit.
 #'
 #' It prints one line, counting the staged copy:
 #' `cred audit: <n> unverified | <n> new no_match`.
@@ -195,9 +196,19 @@ crd_hook_check <- function(audit_csv = "qa/citation_audit.csv",
   if (any(chapter) && in_index && file.exists(csv_path)) {
     if (.crd_git_ok(root, c("diff", "--quiet", "--", rel))) {
       before <- tools::md5sum(csv_path)
-      crd_aud_upd(csv_path, rmd_dir = file.path(root, if (nzchar(rmd_rel)) rmd_rel else "."),
-                  pattern = pattern)
-      if (!identical(unname(tools::md5sum(csv_path)), unname(before))) {
+      # The update is a convenience: when it cannot run (the staged change
+      # moved every chapter out of rmd_dir, or rmd_dir itself), say so and go
+      # on, so only a new no_match row decides the commit. The failure is
+      # recorded here and reported after tryCatch() returns.
+      failed <- tryCatch({
+        crd_aud_upd(csv_path, rmd_dir = file.path(root, if (nzchar(rmd_rel)) rmd_rel else "."),
+                    pattern = pattern, exclude = .crd_hook_exclude)
+        NULL
+      }, error = function(e) conditionMessage(e))
+      if (!is.null(failed)) {
+        message("cred hook: crd_aud_upd() could not run (", failed, "); the audit was not ",
+                "updated. If the chapters moved, reinstall the hook with the new `rmd_dir`.")
+      } else if (!identical(unname(tools::md5sum(csv_path)), unname(before))) {
         message("cred hook: crd_aud_upd() updated ", rel, ", which is not staged: ",
                 "check it with git diff, then git add it.")
       }

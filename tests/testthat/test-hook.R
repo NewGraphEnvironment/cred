@@ -258,6 +258,20 @@ test_that("a chapter moved out of the chapter directory runs the update", {
   expect_true(any(grepl("git add", msgs)))
 })
 
+test_that("moving every chapter out of the chapter directory does not block", {
+  skip_if_no_git()
+  repo <- local_hook_repo(c("yes", NA))
+  commit_all(repo)
+  dir.create(file.path(repo, "chapters"))
+  git_in(repo, "mv", "0100-habitat.Rmd", "chapters/0100-habitat.Rmd")
+  # crd_aud_upd() warns that no chapter matched, then stops
+  msgs <- suppressWarnings(capture_messages(
+    out <- crd_hook_check("qa/citation_audit.csv", repo_dir = repo)
+  ))
+  expect_equal(nrow(out), 0L)
+  expect_true(any(grepl("could not run", msgs)))
+})
+
 test_that("an unstaged chapter edit does not run the update", {
   skip_if_no_git()
   repo <- local_hook_repo(c("yes", NA))

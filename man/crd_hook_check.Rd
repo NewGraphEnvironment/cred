@@ -47,7 +47,8 @@ When a chapter file is staged (added, changed or deleted), it first runs
 and leaves the result unstaged, to be checked with \verb{git diff} and staged.
 It does so only when the working copy matches the staged one: a review
 saved but not yet staged lives only in the working copy, and an update that
-could not place it would lose it.
+could not place it would lose it. An update that cannot run (the chapters
+moved out of \code{rmd_dir}, say) is reported and does not stop the commit.
 
 It prints one line, counting the staged copy:
 \verb{cred audit: <n> unverified | <n> new no_match}.
