@@ -1,6 +1,6 @@
 # Changelog
 
-## cred (development version)
+## cred 0.15.0
 
 - cred is described by what it checks: whether the sources cited in a
   document you are writing support its claims

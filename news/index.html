@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">cred</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.14.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.15.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -37,7 +37,7 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="development version" id="cred-development-version">cred (development version)<a class="anchor" aria-label="anchor" href="#cred-development-version"></a></h2>
+<h2 class="pkg-version" data-toc-text="0.15.0" id="cred-0150">cred 0.15.0<a class="anchor" aria-label="anchor" href="#cred-0150"></a></h2>
 <ul><li>cred is described by what it checks: whether the sources cited in a document you are writing support its claims (<a href="https://github.com/NewGraphEnvironment/cred/issues/71" class="external-link">#71</a>). The README now covers the evidence store beside the audit, with a worked example on the toy data, and drops a roadmap of shipped work (<a href="https://github.com/NewGraphEnvironment/cred/issues/34" class="external-link">#34</a>).</li>
 <li>New <a href="https://newgraphenvironment.github.io/cred/reference/crd_hook_install.html"><code>crd_hook_install()</code></a> adds a git pre-commit hook to a report repository: it stops a commit whose staged audit CSV holds a claim that turned <code>no_match</code> in that commit (one already committed, or a person’s <code>no</code>, does not block), and runs <code><a href="../reference/crd_aud_upd.html">crd_aud_upd()</a></code> when a chapter is staged, leaving the result unstaged. The check itself is <code><a href="../reference/crd_hook_check.html">crd_hook_check()</a></code> (<a href="https://github.com/NewGraphEnvironment/cred/issues/3" class="external-link">#3</a>).</li>
 <li>
