@@ -22,7 +22,7 @@ Learned:
 
 ## Measurement
 
-`/code-check branch` ran six rounds and ended on an enumeration: the 11 places where the hook and
+`/code-check branch` ran nine rounds and ended on an enumeration: the 11 places where the hook and
 `crd_aud_upd()` each decide something, all agreeing after round 4 (`review-verdict.md`).
 Findings fixed per round:
 
@@ -34,9 +34,14 @@ Findings fixed per round:
 | 4 | 3 | regex validation, configurable `exclude`, a roxygen overclaim |
 | 5 | 1 | a CLAUDE.md line |
 | 6 | 0 | clean |
+| 1 (late) | 2 | two prose claims, after the PR opened: unplaced reviews and `git log -G` by claim phrase |
+| 7 | 1 | the reworded README and vignette sentence still short of `crd_aud_upd()`'s rule: cut to a pointer to `?crd_aud_upd` |
+| 8 | 1 | one clause of the cut sentence (a deleted sentence leaves no row): cut |
+| 9 | 0 | clean |
 
-Round 1's first reviewer missed its 60-minute deadline; its replacement delivered. Each code
-fix was proved by mutation.
+Round 1's first reviewer missed its 60-minute deadline; its replacement delivered, and the
+original delivered after the PR opened, with two prose findings still live. Each code fix was
+proved by mutation.
 
 The final suite had 0 failures in 2455 passes. The hook's end-to-end path passed against the
 branch installed to a scratch library: 33 tests, 61 expectations, none skipped. `R CMD check`
