@@ -1,4 +1,4 @@
-# cred (development version)
+# cred 0.16.0
 
 - The review app has a **By claim** view: one row per claim, with a card per source beside it and **Mark all** to set one verdict on every source, plus a **Claim** filter in both views (#63).
 - `crd_aud_score()` writes `group_flag` on each row of a sentence citing several sources: `all_matched`, `mixed` (the claim may be credited to the wrong source) or `none_matched`. It is written afresh on every run, and the review app's Save keeps a stored one in step with the verdicts (#63).
