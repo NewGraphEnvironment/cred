@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">cred</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -36,6 +36,13 @@
       <small>Source: <a href="https://github.com/NewGraphEnvironment/cred/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.16.0" id="cred-0160">cred 0.16.0<a class="anchor" aria-label="anchor" href="#cred-0160"></a></h2>
+<ul><li>The review app has a <strong>By claim</strong> view: one row per claim, with a card per source beside it and <strong>Mark all</strong> to set one verdict on every source, plus a <strong>Claim</strong> filter in both views (<a href="https://github.com/NewGraphEnvironment/cred/issues/63" class="external-link">#63</a>).</li>
+<li>
+<code><a href="../reference/crd_aud_score.html">crd_aud_score()</a></code> writes <code>group_flag</code> on each row of a sentence citing several sources: <code>all_matched</code>, <code>mixed</code> (the claim may be credited to the wrong source) or <code>none_matched</code>. It is written afresh on every run, and the review app’s Save keeps a stored one in step with the verdicts (<a href="https://github.com/NewGraphEnvironment/cred/issues/63" class="external-link">#63</a>).</li>
+<li>When the audit CSV changed on disk, the review app’s Reload and Save offer <strong>Reload and re-apply my edits</strong>: another session’s run is kept and each unsaved verdict or note goes back on its row, and any edit the file now contradicts is listed (<a href="https://github.com/NewGraphEnvironment/cred/issues/64" class="external-link">#64</a>).</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.15.0" id="cred-0150">cred 0.15.0<a class="anchor" aria-label="anchor" href="#cred-0150"></a></h2>
 <ul><li>cred is described by what it checks: whether the sources cited in a document you are writing support its claims (<a href="https://github.com/NewGraphEnvironment/cred/issues/71" class="external-link">#71</a>). The README now covers the evidence store beside the audit, with a worked example on the toy data, and drops a roadmap of shipped work (<a href="https://github.com/NewGraphEnvironment/cred/issues/34" class="external-link">#34</a>).</li>

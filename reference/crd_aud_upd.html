@@ -13,7 +13,7 @@ columns; rows no longer present in the Rmd are dropped."><meta property="og:imag
 
     <a class="navbar-brand me-2" href="../index.html">cred</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -120,6 +120,8 @@ before, so inserting a sentence does not renumber the rest. When two claims
 would take one number (a claim split in two), the first in document order
 keeps it. An audit written before <code>claim_group</code> existed is numbered in
 document order.</p>
+<p>Scores are not carried: <code>review_score</code>, <code>review_flag</code> and <code>group_flag</code> are
+dropped, so run <code><a href="crd_aud_score.html">crd_aud_score()</a></code> after an update.</p>
 <p>An audit written by cred before 0.14.0 holds one row for a key cited in
 several sentences of a paragraph, where each sentence now has its own row.
 On its first update each sentence takes over that row by its exact text

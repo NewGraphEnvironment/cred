@@ -77,6 +77,11 @@ two claims would take one number (a claim split in two), the first in
 document order keeps it. An audit written before `claim_group` existed
 is numbered in document order.
 
+Scores are not carried: `review_score`, `review_flag` and `group_flag`
+are dropped, so run
+[`crd_aud_score()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_score.md)
+after an update.
+
 An audit written by cred before 0.14.0 holds one row for a key cited in
 several sentences of a paragraph, where each sentence now has its own
 row. On its first update each sentence takes over that row by its exact

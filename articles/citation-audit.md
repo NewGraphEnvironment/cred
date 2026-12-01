@@ -25,7 +25,7 @@ result gets quietly generalised.
 | 2 | [`crd_aud_eval_inline()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_eval_inline.md) | Resolve inline R expressions so matching has real numbers |
 | 3 | [`crd_aud_verify_all()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_verify_all.md) | Look up Zotero attachments, search each source, fill `quote` and `verified` |
 | 4 | [`crd_aud_verify_abstract()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_verify_abstract.md) | For remaining NA rows, score against Zotero abstract text; check `no_match` rows against it too |
-| 5 | [`crd_aud_score()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_score.md) | Add `review_score` (1–6) and `review_flag` |
+| 5 | [`crd_aud_score()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_score.md) | Add `review_score` (1–6), `review_flag`, and `group_flag` for a sentence citing several sources |
 | 6 | [`crd_aud_review()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_review.md) | Launch interactive Shiny app for human review |
 
 ------------------------------------------------------------------------
@@ -64,6 +64,11 @@ assigned review priority.
   strong as `auto`.
 - **Score 1** = most suspect (no_match, or numbers don’t appear in
   quote). **Score 4–5** = strong match. Review low scores first.
+- **`group_flag`** is blank here, because each toy sentence cites one
+  source. On a sentence citing several, every row says whether its
+  sources `all_matched`, were `mixed` or `none_matched`. `mixed` is the
+  one to read first: the claim may be credited to the wrong source among
+  them. A `context` row is left out of the count.
 
 ------------------------------------------------------------------------
 
@@ -129,11 +134,26 @@ candidates** to expand alternative passages with their scores. Set
 
 A sentence citing several sources is one claim: its rows share a
 `claim_group`, sit together in the table, and the detail panel lists
-every source the claim cites with its verdict and quote. If another
-session rewrites the CSV while the app is open (a
+every source the claim cites with its verdict and quote. The **Claim**
+filter shows one claim alone.
+
+The **By claim** switch in the top bar lists one row per claim instead,
+with how many sources it cites and its group flag as the verdicts stand
+now. Click a claim to see a card per source beside it: verdict, score,
+page, top quote, the other candidates folded away, and its own
+`verified` and `notes`. **Mark all** sets one verdict on every source at
+once; **Update claim** applies each card’s own. Save rewrites a stored
+`group_flag` from the saved verdicts.
+
+If another session rewrites the CSV while the app is open (a
 [`crd_aud_verify_all()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_verify_all.md)
 run, say), the top bar says so; **Reload CSV** reads it again, and
-**Save to CSV** asks before overwriting it.
+**Save to CSV** asks before overwriting it. Both offer **Reload and
+re-apply my edits**: the file is read again and each verdict or note you
+changed goes back on its row, found by section, key and sentence. An
+edit the file contradicts (the row is gone, someone else changed it, or,
+for a verdict, the row now quotes another passage) is kept off and
+listed.
 
 ------------------------------------------------------------------------
 
@@ -266,7 +286,7 @@ handles this in four passes:
     row holding more (a paragraph that a short sentence fell back to, or
     a pair of sentences an earlier cred joined) is named for you to redo
 
-Review scores are not carried: run
+Review scores and group flags are not carried: run
 [`crd_aud_score()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_score.md)
 after an update. Each claim keeps its `claim_group` number.
 

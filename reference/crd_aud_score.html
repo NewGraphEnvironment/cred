@@ -11,7 +11,7 @@ unsupported). Rows already scored are skipped unless overwrite = TRUE."><meta pr
 
     <a class="navbar-brand me-2" href="../index.html">cred</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -79,7 +79,8 @@ passed to <code><a href="crd_aud_eval_inline.html">crd_aud_eval_inline()</a></co
 
 <dt id="arg-overwrite">overwrite<a class="anchor" aria-label="anchor" href="#arg-overwrite"></a></dt>
 <dd><p><code>logical(1)</code> if <code>TRUE</code>, rescore rows that already have
-<code>review_score</code>. Default <code>FALSE</code>.</p></dd>
+<code>review_score</code>. Default <code>FALSE</code>. <code>group_flag</code> is written afresh on every
+run either way.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -118,6 +119,30 @@ with numeric claim, auto with no quote, or very weak prose overlap</p></dd>
 
 
 </dl></div>
+    <div class="section level2">
+    <h2 id="group-flag">Group flag<a class="anchor" aria-label="anchor" href="#group-flag"></a></h2>
+
+
+<p>A sentence citing several sources is one claim (its rows share a
+<code>claim_group</code>, see <code><a href="crd_aud_write.html">crd_aud_write()</a></code>). <code>group_flag</code> says whether its
+sources all support it, and is written on every row of a claim citing two
+or more sources:</p><dl><dt><code>all_matched</code></dt>
+<dd><p>every source matched</p></dd>
+
+<dt><code>mixed</code></dt>
+<dd><p>some sources matched and some did not: the claim may be
+attributed to the wrong source</p></dd>
+
+<dt><code>none_matched</code></dt>
+<dd><p>no source matched</p></dd>
+
+
+</dl><p>A row counts as matched when <code>verified</code> is <code>auto</code>, <code>abstract_match</code>, <code>yes</code>
+or <code>corrected</code>, and as not matched when it is <code>no_match</code>, <code>no</code> or <code>NA</code>. A
+<code>context</code> row is left out of the count. A single-source claim, or one with
+no row left to count, is blank. The flag follows the claim's verdicts, so
+it is written afresh on every run, including one with no rows to score.</p>
+    </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>

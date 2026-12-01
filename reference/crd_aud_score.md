@@ -38,7 +38,8 @@ crd_aud_score(
 - overwrite:
 
   `logical(1)` if `TRUE`, rescore rows that already have `review_score`.
-  Default `FALSE`.
+  Default `FALSE`. `group_flag` is written afresh on every run either
+  way.
 
 ## Value
 
@@ -81,6 +82,34 @@ is called automatically with `env`.
 - 6:
 
   Human-reviewed (`yes`, `no`, `corrected`, `context`)
+
+## Group flag
+
+A sentence citing several sources is one claim (its rows share a
+`claim_group`, see
+[`crd_aud_write()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_write.md)).
+`group_flag` says whether its sources all support it, and is written on
+every row of a claim citing two or more sources:
+
+- `all_matched`:
+
+  every source matched
+
+- `mixed`:
+
+  some sources matched and some did not: the claim may be attributed to
+  the wrong source
+
+- `none_matched`:
+
+  no source matched
+
+A row counts as matched when `verified` is `auto`, `abstract_match`,
+`yes` or `corrected`, and as not matched when it is `no_match`, `no` or
+`NA`. A `context` row is left out of the count. A single-source claim,
+or one with no row left to count, is blank. The flag follows the claim's
+verdicts, so it is written afresh on every run, including one with no
+rows to score.
 
 ## Examples
 

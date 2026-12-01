@@ -13,7 +13,7 @@ of truth — git history is preserved."><meta property="og:image" content="https
 
     <a class="navbar-brand me-2" href="../index.html">cred</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -85,11 +85,39 @@ verdict and quote, whatever the filter hides.</p></li>
 <li><p>Read both, set <code>verified</code> to <code>yes</code> / <code>no</code> / <code>corrected</code> / <code>context</code>.</p></li>
 <li><p>Add a <code>notes</code> entry if the claim needs correction or explanation.</p></li>
 <li><p>Click <strong>Update row</strong> to apply, then <strong>Save to CSV</strong> when done.</p></li>
-</ol><p>The app notices when another session rewrites the CSV (for example
+</ol></div>
+    <div class="section level2">
+    <h2 id="by-claim">By claim<a class="anchor" aria-label="anchor" href="#by-claim"></a></h2>
+
+
+<p>The <strong>By claim</strong> switch in the top bar lists one row per claim instead: its
+<code>claim_group</code>, how many sources it cites, its group flag (see
+<code><a href="crd_aud_score.html">crd_aud_score()</a></code>, read from the verdicts as they stand now) and its text.
+A claim is listed when any of its rows passes the filters. Click one to see
+a card per source beside it: verdict, score, page, top quote, the other
+candidate passages folded away, and its own <code>verified</code> and <code>notes</code>.
+<strong>Mark all</strong> sets one verdict on every source of the claim, those the
+filters hide included, and applies the notes typed on the cards;
+<strong>Update claim</strong> applies each card's own values. Apply what you type
+before switching views: an edit in one view redraws the other from the
+data, and text typed there and not applied is lost.
+The <strong>Claim</strong> filter shows one claim alone in either view. When the CSV has
+a <code>group_flag</code> column, Save writes it afresh from the saved verdicts.</p>
+<p>The app notices when another session rewrites the CSV (for example
 <code><a href="crd_aud_verify_all.html">crd_aud_verify_all()</a></code> or <code><a href="crd_aud_score.html">crd_aud_score()</a></code> run in a terminal) and says so
 in the top bar. <strong>Reload CSV</strong> reads it again, asking first if you have
 unsaved edits, and <strong>Save to CSV</strong> asks before overwriting a file that
 changed since it was loaded.</p>
+<p>Both questions offer <strong>Reload and re-apply my edits</strong>: the file is read
+again and each unsaved edit (a <code>verified</code> or <code>notes</code> you changed) is put
+back on its row, found by section, citation key and sentence, since
+<code><a href="crd_aud_upd.html">crd_aud_upd()</a></code> renumbers <code>row_id</code>. An edit goes back where the cell still
+holds what you changed, and a human verdict also goes over a machine one
+(<code>auto</code>, <code>abstract_match</code>, <code>no_match</code>, <code>NA</code>) that another run wrote. The
+file's value is kept, and the edit listed, when the row is gone or appears
+twice, when someone else changed the cell since, or, for a verdict, when
+the row now quotes another passage than the one you read. The edits that went back are
+still unsaved: Save writes them with the other session's changes.</p>
     </div>
 
     <div class="section level2">

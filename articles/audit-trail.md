@@ -152,8 +152,8 @@ that changed a verdict of a row citing it:
 
 git("log", shQuote("--format=%h %ad %s"), "--date=short", "-G", "smith2020SalmonHabitat",
     "--", "qa/citation_audit.csv")
-#> [1] "40eb7f1 2026-11-30 qa: review habitat chapter, 1 unsupported"
-#> [2] "7740ecd 2026-11-30 qa: first citation audit"
+#> [1] "72dc8a8 2026-12-01 qa: review habitat chapter, 1 unsupported"
+#> [2] "be95ec9 2026-12-01 qa: first citation audit"
 ```
 
 A change to only a quote or the candidate passages can sit on a later

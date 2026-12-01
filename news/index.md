@@ -1,5 +1,23 @@
 # Changelog
 
+## cred 0.16.0
+
+- The review app has a **By claim** view: one row per claim, with a card
+  per source beside it and **Mark all** to set one verdict on every
+  source, plus a **Claim** filter in both views
+  ([\#63](https://github.com/NewGraphEnvironment/cred/issues/63)).
+- [`crd_aud_score()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_score.md)
+  writes `group_flag` on each row of a sentence citing several sources:
+  `all_matched`, `mixed` (the claim may be credited to the wrong source)
+  or `none_matched`. It is written afresh on every run, and the review
+  app’s Save keeps a stored one in step with the verdicts
+  ([\#63](https://github.com/NewGraphEnvironment/cred/issues/63)).
+- When the audit CSV changed on disk, the review app’s Reload and Save
+  offer **Reload and re-apply my edits**: another session’s run is kept
+  and each unsaved verdict or note goes back on its row, and any edit
+  the file now contradicts is listed
+  ([\#64](https://github.com/NewGraphEnvironment/cred/issues/64)).
+
 ## cred 0.15.0
 
 - cred is described by what it checks: whether the sources cited in a
