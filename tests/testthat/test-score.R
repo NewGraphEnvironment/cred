@@ -307,3 +307,86 @@ test_that("crd_aud_score passes abstract_check through", {
                c("no_match_abstract_ok", "no_match_abstract_fail", "no_match_found"))
   expect_equal(result$review_score, c(2L, 1L, 1L))
 })
+
+# ---------------------------------------------------------------------------
+# group_flag: does every source of a multi-citation claim match? (#63)
+# ---------------------------------------------------------------------------
+group_audit <- function(verified, claim_group) {
+  tibble::tibble(
+    section = "intro", claim_group = claim_group,
+    citation_key = sprintf("k%02d2020xxxxx", seq_along(verified)),
+    paraphrase = paste("claim", claim_group), quote = NA_character_,
+    claim_type = NA_character_, page_or_section = NA_character_,
+    verified = verified, notes = NA_character_, row_id = seq_along(verified)
+  )
+}
+
+test_that(".group_flag reads each claim's matched and unmatched rows", {
+  f <- function(v, g) cred:::.group_flag(g, v)
+  expect_equal(f(c("auto", "abstract_match"), c(1L, 1L)), rep("all_matched", 2))
+  expect_equal(f(c("yes", "corrected"), c(1L, 1L)), rep("all_matched", 2))
+  expect_equal(f(c("auto", "no_match"), c(1L, 1L)), rep("mixed", 2))
+  expect_equal(f(c("yes", "no"), c(1L, 1L)), rep("mixed", 2))
+  expect_equal(f(c("no_match", NA, "no"), c(1L, 1L, 1L)), rep("none_matched", 3))
+  # A single-source claim is blank
+  expect_equal(f("auto", 1L), NA_character_)
+  # context is left out of the count, but the claim still cites two sources
+  expect_equal(f(c("context", "auto"), c(1L, 1L)), rep("all_matched", 2))
+  expect_equal(f(c("context", "no_match"), c(1L, 1L)), rep("none_matched", 2))
+  # nothing left to count
+  expect_equal(f(c("context", "context"), c(1L, 1L)), rep(NA_character_, 2))
+  # a value outside the taxonomy counts as neither
+  expect_equal(f(c("maybe", "auto"), c(1L, 1L)), rep("all_matched", 2))
+  # claims are read apart
+  expect_equal(f(c("auto", "no_match", "auto", "auto", "no"), c(1L, 1L, 2L, 2L, 3L)),
+               c("mixed", "mixed", "all_matched", "all_matched", NA))
+})
+
+test_that("crd_aud_score writes group_flag on every row of a multi-source claim", {
+  tmp <- write_tmp_audit(group_audit(
+    c("auto", "no_match", "auto", "auto", "no_match"), c(1L, 1L, 2L, 2L, 3L)
+  ))
+  on.exit(unlink(tmp))
+  result <- suppressMessages(crd_aud_score(tmp))
+  expect_equal(result$group_flag, c("mixed", "mixed", "all_matched", "all_matched", NA))
+  reread <- readr::read_csv(tmp, show_col_types = FALSE)
+  expect_equal(reread$group_flag, c("mixed", "mixed", "all_matched", "all_matched", NA))
+  expect_equal(which(names(reread) == "group_flag"), which(names(reread) == "review_flag") + 1L)
+})
+
+test_that("crd_aud_score counts claims by section and paraphrase without claim_group", {
+  a <- group_audit(c("auto", "no_match", "auto"), c(1L, 1L, 2L))
+  a$claim_group <- NULL
+  tmp <- write_tmp_audit(a)
+  on.exit(unlink(tmp))
+  result <- suppressMessages(crd_aud_score(tmp))
+  expect_equal(result$group_flag, c("mixed", "mixed", NA))
+  expect_false("claim_group" %in% names(readr::read_csv(tmp, show_col_types = FALSE)))
+})
+
+test_that("crd_aud_score refreshes group_flag when every row is already scored", {
+  tmp <- write_tmp_audit(group_audit(c("auto", "no_match"), c(1L, 1L)))
+  on.exit(unlink(tmp))
+  suppressMessages(crd_aud_score(tmp))
+  # A reviewer confirms the unmatched source; scores stay, the flag must move
+  d <- readr::read_csv(tmp, show_col_types = FALSE)
+  d$verified[2] <- "yes"
+  readr::write_csv(d, tmp, na = "")
+  result <- suppressMessages(crd_aud_score(tmp, overwrite = FALSE))
+  expect_equal(result$group_flag, rep("all_matched", 2))
+  expect_equal(readr::read_csv(tmp, show_col_types = FALSE)$group_flag, rep("all_matched", 2))
+  # the scores already there were not touched
+  expect_equal(result$review_score, d$review_score)
+})
+
+test_that("crd_aud_score leaves the file alone when nothing changed", {
+  tmp <- write_tmp_audit(group_audit(c("auto", "no_match"), c(1L, 1L)))
+  on.exit(unlink(tmp))
+  suppressMessages(crd_aud_score(tmp))
+  before <- tools::md5sum(tmp)
+  Sys.setFileTime(tmp, Sys.time() - 100)
+  mtime <- file.mtime(tmp)
+  expect_message(crd_aud_score(tmp), "No rows to score")
+  expect_equal(tools::md5sum(tmp), before)
+  expect_equal(file.mtime(tmp), mtime)
+})

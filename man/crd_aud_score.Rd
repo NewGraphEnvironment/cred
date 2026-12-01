@@ -23,7 +23,8 @@ passed to \code{\link[=crd_aud_eval_inline]{crd_aud_eval_inline()}} when needed.
 "since 2020" are date references, not statistics.}
 
 \item{overwrite}{\code{logical(1)} if \code{TRUE}, rescore rows that already have
-\code{review_score}. Default \code{FALSE}.}
+\code{review_score}. Default \code{FALSE}. \code{group_flag} is written afresh on every
+run either way.}
 }
 \value{
 The updated audit data frame, invisibly. Writes to \code{audit_file}.
@@ -50,6 +51,25 @@ with numeric claim, auto with no quote, or very weak prose overlap}
 \item{5}{\code{auto} strong numeric + prose match}
 \item{6}{Human-reviewed (\code{yes}, \code{no}, \code{corrected}, \code{context})}
 }
+}
+
+\section{Group flag}{
+
+A sentence citing several sources is one claim (its rows share a
+\code{claim_group}, see \code{\link[=crd_aud_write]{crd_aud_write()}}). \code{group_flag} says whether its
+sources all support it, and is written on every row of a claim citing two
+or more sources:
+\describe{
+\item{\code{all_matched}}{every source matched}
+\item{\code{mixed}}{some sources matched and some did not: the claim may be
+attributed to the wrong source}
+\item{\code{none_matched}}{no source matched}
+}
+A row counts as matched when \code{verified} is \code{auto}, \code{abstract_match}, \code{yes}
+or \code{corrected}, and as not matched when it is \code{no_match}, \code{no} or \code{NA}. A
+\code{context} row is left out of the count. A single-source claim, or one with
+no row left to count, is blank. The flag follows the claim's verdicts, so
+it is written afresh on every run, including one with no rows to score.
 }
 
 \examples{

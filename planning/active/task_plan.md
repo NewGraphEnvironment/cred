@@ -35,18 +35,18 @@ This move does both in one PR on branch `76-backlog-move-6-grouped-review-63-64`
 
 ## Phase 1: Group risk flag in `crd_aud_score()` (#63)
 
-- [ ] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 76 76-backlog-move-6-grouped-review-63-64 --batch 12` (T from `soul_published_tree`). On a non-zero exit, or any line but `FREE`, build nothing and write the line under `## Open decisions`.
-- [ ] Tests first in `tests/testthat/test-score.R`:
+- [x] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 76 76-backlog-move-6-grouped-review-63-64 --batch 12` (T from `soul_published_tree`). On a non-zero exit, or any line but `FREE`, build nothing and write the line under `## Open decisions`.
+- [x] Tests first in `tests/testthat/test-score.R`:
   - every value: all matched, mixed, none matched, blank on a single-source claim;
   - `context` left out (a claim of two whose other row is `context`);
   - `yes` and `corrected` count as matched, `no` as not;
   - an audit with no `claim_group` column;
   - the flag refreshed when `overwrite = FALSE` and every row is already scored (the file is rewritten);
   - the file left untouched when nothing changed (compare md5).
-- [ ] `.group_flag()` added in `R/audit.R`, beside `.claim_group_ids()`.
-- [ ] `crd_aud_score()` writes `group_flag`; the early return is restructured as described above.
-- [ ] `group_flag` added to `.audit_col_order`.
-- [ ] `crd_aud_score()`'s documentation explains the column and its values; `crd_aud_upd()`'s documentation says scores *and* the group flag are not carried.
+- [x] `.group_flag()` added in `R/audit.R`, beside `.claim_group_ids()`.
+- [x] `crd_aud_score()` writes `group_flag`; the early return is restructured as described above.
+- [x] `group_flag` added to `.audit_col_order`.
+- [x] `crd_aud_score()`'s documentation explains the column and its values; `crd_aud_upd()`'s documentation says scores *and* the group flag are not carried.
 
 ## Phase 2: Grouped view, batch actions, claim filter (#63)
 
