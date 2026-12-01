@@ -30,6 +30,8 @@ counts them): run `/backlog-sweep` again, the backlog is not finished.
 
 **Verified:** 2026-11-29 against 11 open issues · **Produced by:** a read of the two open issues the file placed nowhere (#71, #72) and their comments, and `backlog_moves.sh lanes` over a draft · batch 12 is left in move 5 here: its PR, still open, sets that batch to not yet in a move, and the pass after that merge places it
 
+**Verified:** 2026-12-01 against 6 open issues · **Produced by:** a read of the two open issues the file placed nowhere (#73, #74, both filed during move 4) and the singles' bodies, `backlog_moves.sh lanes` over a draft, and a search of the org's open work on the audit (a downstream report repo has an open issue running cred's citation audit, which a change to citation extraction reaches) · batch 12, deferred by move 5, gets move 6 · #72 leaves the singles for batch 13, since #73's cross-reference keys are one of the shapes its measurement covers
+
 ## Moves
 
 | move | umbrella | batches | state | lane | waits on | model |
@@ -39,6 +41,8 @@ counts them): run `/backlog-sweep` again, the backlog is not finished.
 | - [x] 3 | #60 | 7, 8: store document identity and page, WAL-safe Zotero read (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/69 | A | 1 | fable then opus |
 | - [x] 4 | #61 | 9, 10: docs, pre-commit hook (4 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/75 | B | 2, 3, 5 | sonnet |
 | - [x] 5 | #67 | 11, 12: sentence rows, grouped review (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/70 | C | — | fable then opus |
+| - [ ] 6 | #76 | 12: grouped review (2 issues) | open: start here | A | — | fable then opus |
+| - [ ] 7 | #77 | 13, 14: citation extraction, store connect doc (3 issues) | open | B | 6 | opus |
 
 Tracks are separate efforts, not moves: none in this repo.
 
@@ -57,7 +61,9 @@ Tracks are separate efforts, not moves: none in this repo.
 | 9 | #61 | Docs: #34, #17, #71 | 3 | none | likely | one pkgdown build and one review copy; the vignette describes the app as batch 6 leaves it, and #71 rewrites the README opening #34 also rewrites |
 | 10 | #61 | Pre-commit hook: #3 | 1 | the default audit CSV path; block only on newly staged `no_match` rows | — | blocks on the statuses batch 5 may redefine |
 | 11 | #67 | Sentence rows: #65 | 1 | one row per (sentence, key), which rewrites every multi-sentence paraphrase stored in an audit; how `crd_aud_upd()` carries reviews from the joined rows, and whether `claim_group` keys on the sentence | — | changes the row shape batch 12 groups, and a downstream report's audit with it |
-| 12 | #67 | Grouped review: #63, #64 | 2 | the group risk flag's column and values (stored data); the grouped view's layout; what keys an unsaved edit for re-apply | — | one review-app module and one test file, built on the claim groups batch 11 settles |
+| 12 | #76 | Grouped review: #63, #64 | 2 | the group risk flag's column and values (stored data); the grouped view's layout; what keys an unsaved edit for re-apply | — | one review-app module and one test file, built on the claim groups batch 11 settles |
+| 13 | #77 | Citation extraction: #72, #73 | 2 | whether extraction moves to pandoc's AST or the regex narrows, decided from #72's measurement; which Quarto cross-reference prefixes are skipped | — | one measurement on real chapters is the oracle for both, and both change which keys `.cit_ext_rmd()` and `.sent_cites()` read |
+| 14 | #77 | Store connect doc: #74 | 1 | — | likely | a one-sentence roxygen fix riding with batch 13's PR |
 
 ### 1. Check clean
 
@@ -176,7 +182,7 @@ every such stored paraphrase, so the gate decides how an update carries the join
 
 ### 12. Grouped review
 
-- [ ] Not yet in a move
+- [ ] Carried by move 6, #76
 
 **Touches:** `R/review.R`, `R/audit.R`, `tests/testthat/test-review.R`, `tests/testthat/test-score.R`, `vignettes/citation-audit.Rmd`
 
@@ -185,15 +191,25 @@ every such stored paraphrase, so the gate decides how an update carries the join
 and a filter by group. #64: Save over a CSV changed on disk keeps both the other session's
 results and the reviewer's unsaved edits, re-applied by row identity rather than `row_id`.
 
+### 13. Citation extraction
+
+- [ ] Carried by move 7, #77
+
+**Touches:** `R/rmd.R`, `R/sentence.R`, `R/audit.R`, `tests/testthat/test-rmd.R`, `tests/testthat/test-sentence.R`, `README.Rmd`, `vignettes/citation-audit.Rmd`, a new `research/citation-extraction.md`
+
+#72: run the audit's citation regex and pandoc's `Cite` elements (`pandoc --to json`) over the chapters of two real reports, diff them, and decide from the diff whether extraction narrows its regex or moves to pandoc's AST. #73: Quarto cross-references (`@sec-x`, `@fig-x`) read as citation keys, and `.chapter_order()` assuming `.Rmd`; its fix is one of the shapes that decision covers, after which Quarto is documented as supported. A change here changes which rows a downstream report's audit holds.
+
+### 14. Store connect doc
+
+- [ ] Carried by move 7, #77
+
+**Touches:** `R/store.R`, `man/crd_store_connect.Rd`
+
+#74: `?crd_store_connect` still says pushing a store is out of scope, which `crd_store_push()` contradicts; replace the sentence with a pointer to it and grep the docs for other copies.
+
 ## Singles
 
-- #72: measure the audit's citation regex against pandoc's citation parser over real chapters
-  before deciding anything; the result decides whether any code changes, so it stands alone
-  until then, and joins a move touching `R/rmd.R` if the decision is to change extraction
-  (model: sonnet).
-- #2: pre-draft passage retrieval, mostly covered by `crd_search()` now. Its open asks are a
-  page for each passage (batch 7), docx sources and a formatter for drafting prompts. Re-scope
-  it after move 3 lands, or close it on the owner's word.
+- #2: pre-draft passage retrieval. Move 3 gave `crd_search()` a page range for each passage, one of its open asks; docx sources in the store and a formatter for drafting prompts are still open. Re-scope it or close it on the owner's word (model: opus).
 
 ## Closed and transferred
 
