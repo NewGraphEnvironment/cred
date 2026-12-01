@@ -336,19 +336,19 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     # Populate filter dropdowns from data
     shiny::observe({
       d <- dat()
-      # Each keeps its selection: an edit changes dat() and runs this again
-      shiny::updateSelectInput(session, "f_key",
-        choices = c("all", sort(unique(d$citation_key[!is.na(d$citation_key)]))),
-        selected = shiny::isolate(input$f_key))
-      shiny::updateSelectInput(session, "f_section",
-        choices = c("all", sort(unique(d$section[!is.na(d$section)]))),
-        selected = shiny::isolate(input$f_section))
-      groups <- if ("claim_group" %in% names(d)) {
-        sort(unique(as.integer(d$claim_group[!is.na(d$claim_group)])))
-      }
-      shiny::updateSelectInput(session, "f_group",
-        choices = c("all", as.character(groups)),
-        selected = shiny::isolate(input$f_group))
+      # Each keeps its selection while it is still a choice, since an edit
+      # changes dat() and runs this again; one a reload removed goes to "all"
+      keys <- c("all", sort(unique(d$citation_key[!is.na(d$citation_key)])))
+      shiny::updateSelectInput(session, "f_key", choices = keys,
+        selected = .review_keep_choice(shiny::isolate(input$f_key), keys))
+      secs <- c("all", sort(unique(d$section[!is.na(d$section)])))
+      shiny::updateSelectInput(session, "f_section", choices = secs,
+        selected = .review_keep_choice(shiny::isolate(input$f_section), secs))
+      groups <- c("all", if ("claim_group" %in% names(d)) {
+        as.character(sort(unique(as.integer(d$claim_group[!is.na(d$claim_group)]))))
+      })
+      shiny::updateSelectInput(session, "f_group", choices = groups,
+        selected = .review_keep_choice(shiny::isolate(input$f_group), groups))
     })
 
     # Clear text filters
@@ -367,13 +367,15 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
           d <- d[!is.na(d$verified) & d$verified == input$f_status, ]
         }
       }
-      if (input$f_key != "all")
+      # A blank filter (a selectize box cleared) means no filter
+      on <- function(x) !is.null(x) && nzchar(x) && x != "all"
+      if (on(input$f_key))
         d <- d[!is.na(d$citation_key) & d$citation_key == input$f_key, ]
-      if (input$f_section != "all")
+      if (on(input$f_section))
         d <- d[!is.na(d$section) & d$section == input$f_section, ]
-      f_group <- input$f_group
-      if (!is.null(f_group) && f_group != "all" && "claim_group" %in% names(d))
-        d <- d[!is.na(d$claim_group) & d$claim_group == as.integer(f_group), ]
+      f_group <- suppressWarnings(as.integer(input$f_group))
+      if (on(input$f_group) && !is.na(f_group) && "claim_group" %in% names(d))
+        d <- d[!is.na(d$claim_group) & d$claim_group == f_group, ]
       if (input$hide_done)
         d <- d[is.na(d$verified) | !d$verified %in% c("yes", "corrected"), ]
 
@@ -428,10 +430,10 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         paraphrase = "270px", quote = "270px", verified = "75px",
         page_or_section = "50px", notes = "150px"
       )
-      # The group flag as the verdicts stand now, not as last scored
-      if ("claim_group" %in% names(d)) {
-        live <- .group_flag(dat()$claim_group, dat()$verified)
-        d$group_flag <- live[match(d$row_id, dat()$row_id)]
+      # The group flag as the verdicts stand now, not as last scored, with
+      # each row's claim found as crd_aud_score() and Save find it
+      if ("claim_group" %in% names(d) || "group_flag" %in% names(d)) {
+        d$group_flag <- .review_live_flag(d, dat())
       }
       show_cols <- intersect(names(col_widths), names(d))
       d_show <- d[, show_cols, drop = FALSE]
@@ -950,4 +952,15 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     if (!is.null(why)) skipped <- rbind(skipped, cbind(e, reason = why))
   }
   list(data = disk, applied = applied, skipped = skipped)
+}
+
+# `current` when it is still one of `choices`, else "all".
+.review_keep_choice <- function(current, choices) {
+  if (length(current) == 1L && !is.na(current) && current %in% choices) current else "all"
+}
+
+# The group flag of each row of `d` as the verdicts of the full audit `full`
+# stand now, each row's claim found as crd_aud_score() finds it.
+.review_live_flag <- function(d, full) {
+  .group_flag(.audit_claims(full), full$verified)[match(d$row_id, full$row_id)]
 }

@@ -517,3 +517,31 @@ test_that("Mark all keeps a note typed on a card and not yet applied", {
     expect_equal(dat()$verified[dat()$row_id %in% c(1L, 3L)], c("yes", "yes"))
   })
 })
+
+test_that(".review_keep_choice keeps a selection only while it is a choice", {
+  expect_equal(cred:::.review_keep_choice("7", c("all", "3", "7")), "7")
+  expect_equal(cred:::.review_keep_choice("8", c("all", "3", "7")), "all")
+  expect_equal(cred:::.review_keep_choice("", c("all", "3")), "all")
+  expect_equal(cred:::.review_keep_choice(NULL, c("all", "3")), "all")
+})
+
+test_that("a blank filter shows every row, never NA rows", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, f_group = "", f_key = "", f_section = "")
+    expect_equal(sort(filtered()$row_id), 1:5)
+    expect_false(anyNA(filtered()$row_id))
+  })
+})
+
+test_that(".review_live_flag reads the verdicts now, with or without claim_group", {
+  d <- review_rows()
+  d$verified <- c("yes", "no", "yes", "auto", "no")
+  d$group_flag <- "mixed"                       # stale
+  expect_equal(cred:::.review_live_flag(d[c(3L, 2L), ], d), c("all_matched", "none_matched"))
+  d$claim_group <- NULL                         # counted by section and paraphrase
+  expect_equal(cred:::.review_live_flag(d, d),
+               c("all_matched", "none_matched", "all_matched", NA, "none_matched"))
+})
