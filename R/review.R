@@ -17,6 +17,18 @@
 #' 4. Add a `notes` entry if the claim needs correction or explanation.
 #' 5. Click **Update row** to apply, then **Save to CSV** when done.
 #'
+#' @section By claim:
+#' The **By claim** switch in the top bar lists one row per claim instead: its
+#' `claim_group`, how many sources it cites, its group flag (see
+#' [crd_aud_score()], read from the verdicts as they stand now) and its text.
+#' A claim is listed when any of its rows passes the filters. Click one to see
+#' a card per source beside it: verdict, score, page, top quote, the other
+#' candidate passages folded away, and its own `verified` and `notes`.
+#' **Mark all** sets one verdict on every source of the claim, those the
+#' filters hide included; **Update claim** applies each card's own values.
+#' The **Claim** filter shows one claim alone in either view. When the CSV has
+#' a `group_flag` column, Save writes it afresh from the saved verdicts.
+#'
 #' The app notices when another session rewrites the CSV (for example
 #' [crd_aud_verify_all()] or [crd_aud_score()] run in a terminal) and says so
 #' in the top bar. **Reload CSV** reads it again, asking first if you have
@@ -69,6 +81,14 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
                                      text-align:left; vertical-align:top; }
       .group-tbl th { color:#777; font-size:10px; text-transform:uppercase; }
       .group-sel { background:#fff8e1; }
+      .topbar .view-switch { margin:0; }
+      .topbar .view-switch label { color:white; font-weight:normal; }
+      .topbar .view-switch .form-group { margin-bottom:0; }
+      .src-card { border:1px solid #ddd; border-radius:4px; padding:8px 10px;
+                  margin-bottom:10px; background:#fff; }
+      .src-card-head { font-weight:700; font-size:12px; margin-bottom:4px; }
+      .claim-actions { display:flex; align-items:flex-end; gap:8px; margin:8px 0; }
+      .claim-actions .form-group { margin-bottom:0; }
     "))),
 
     # Top bar
@@ -79,23 +99,32 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         class = "btn-default btn-sm"),
       shiny::uiOutput("save_msg"),
       shiny::uiOutput("disk_msg"),
+      shiny::div(class = "view-switch",
+        shiny::radioButtons("view", NULL,
+          choices = c("By row" = "row", "By claim" = "claim"),
+          selected = "row", inline = TRUE)
+      ),
       shiny::div(class = "prog", shiny::textOutput("progress", inline = TRUE))
     ),
 
     # Filters — row 1: dropdowns
     shiny::fluidRow(
-      shiny::column(3,
+      shiny::column(2,
         shiny::selectInput("f_status", "Status:",
           choices  = c("auto", "abstract_match", "no_match", "corrected", "no",
                        "context", "yes", "(NA)" = "NA_", "All" = "all"),
           selected = "auto", width = "100%")
       ),
-      shiny::column(4,
+      shiny::column(3,
         shiny::selectInput("f_key", "Citation key:",
           choices = "all", selected = "all", width = "100%")
       ),
       shiny::column(3,
         shiny::selectInput("f_section", "Section:",
+          choices = "all", selected = "all", width = "100%")
+      ),
+      shiny::column(2,
+        shiny::selectInput("f_group", "Claim:",
           choices = "all", selected = "all", width = "100%")
       ),
       shiny::column(2,
@@ -120,13 +149,20 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       )
     ),
 
-    # Table
-    DT::DTOutput("tbl"),
+    # By row: the table, with the selected row's detail below it
+    shiny::conditionalPanel("input.view != 'claim'",
+      DT::DTOutput("tbl"),
+      shiny::hr(),
+      shiny::uiOutput("detail")
+    ),
 
-    shiny::hr(),
-
-    # Detail panel
-    shiny::uiOutput("detail")
+    # By claim: one row per claim, with a card per source beside it
+    shiny::conditionalPanel("input.view == 'claim'",
+      shiny::fluidRow(
+        shiny::column(5, DT::DTOutput("claims_tbl")),
+        shiny::column(7, shiny::uiOutput("claim_detail"))
+      )
+    )
   )
 
   shiny::runApp(shiny::shinyApp(ui, .crd_aud_review_server(audit_file)), launch.browser = launch_browser)
@@ -141,6 +177,9 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
   no_match       = "#E2EFDA",
   context        = "#CFE2F3"
   )
+
+.review_verified_choices <- c("auto", "abstract_match", "yes", "no", "corrected",
+                              "no_match", "context", "(NA)" = "")
 
 .review_score_colours <- c(
   "1" = "#F4CCCC",
@@ -183,7 +222,13 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       unsaved(FALSE)
     }
     do_save <- function() {
-      readr::write_csv(dat(), audit_file, na = "")
+      d <- dat()
+      # A stored group flag follows the verdicts saved with it
+      if ("group_flag" %in% names(d)) {
+        d$group_flag <- .group_flag(.audit_claims(d), d$verified)
+        dat(d)
+      }
+      readr::write_csv(d, audit_file, na = "")
       loaded(.review_file_stamp(audit_file))
       unsaved(FALSE)
       last_save(Sys.time())
@@ -233,6 +278,12 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         choices = c("all", sort(unique(d$citation_key[!is.na(d$citation_key)]))))
       shiny::updateSelectInput(session, "f_section",
         choices = c("all", sort(unique(d$section[!is.na(d$section)]))))
+      groups <- if ("claim_group" %in% names(d)) {
+        sort(unique(as.integer(d$claim_group[!is.na(d$claim_group)])))
+      }
+      shiny::updateSelectInput(session, "f_group",
+        choices = c("all", as.character(groups)),
+        selected = shiny::isolate(input$f_group))
     })
 
     # Clear text filters
@@ -255,6 +306,9 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         d <- d[!is.na(d$citation_key) & d$citation_key == input$f_key, ]
       if (input$f_section != "all")
         d <- d[!is.na(d$section) & d$section == input$f_section, ]
+      f_group <- input$f_group
+      if (!is.null(f_group) && f_group != "all" && "claim_group" %in% names(d))
+        d <- d[!is.na(d$claim_group) & d$claim_group == as.integer(f_group), ]
       if (input$hide_done)
         d <- d[is.na(d$verified) | !d$verified %in% c("yes", "corrected"), ]
 
@@ -305,9 +359,15 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       col_widths <- c(
         row_id = "40px", claim_group = "40px", section = "80px",
         citation_key = "150px", review_score = "45px", review_flag = "140px",
+        group_flag = "90px",
         paraphrase = "270px", quote = "270px", verified = "75px",
         page_or_section = "50px", notes = "150px"
       )
+      # The group flag as the verdicts stand now, not as last scored
+      if ("claim_group" %in% names(d)) {
+        live <- .group_flag(dat()$claim_group, dat()$verified)
+        d$group_flag <- live[match(d$row_id, dat()$row_id)]
+      }
       show_cols <- intersect(names(col_widths), names(d))
       d_show <- d[, show_cols, drop = FALSE]
       d_show$paraphrase  <- trunc_chr(d_show$paraphrase)
@@ -375,49 +435,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       loc <- if (!is.na(row$page_or_section))
         paste0(" \u00b7 p/\u00a7\u00a0", row$page_or_section) else ""
 
-      # Build candidates panel if available
-      cand_panel <- NULL
-      if ("candidate_quotes" %in% names(row) &&
-          !is.na(row$candidate_quotes) &&
-          nzchar(row$candidate_quotes)) {
-        cands <- tryCatch(
-          jsonlite::fromJSON(row$candidate_quotes),
-          error = function(e) NULL
-        )
-        if (!is.null(cands) && nrow(cands) > 1L) {
-          # Show rank 2+ (rank 1 is already in the quote panel)
-          alt <- cands[cands$rank > 1L, , drop = FALSE]
-          if (nrow(alt) > 0L) {
-            cand_items <- lapply(seq_len(nrow(alt)), function(j) {
-              shiny::div(class = "cand-item",
-                shiny::div(class = "cand-meta",
-                  paste0("Rank ", alt$rank[j],
-                         " \u00b7 score ", alt$score[j],
-                         " \u00b7 p/\u00a7\u00a0", alt$location[j])),
-                shiny::div(class = "cand-text", alt$text[j])
-              )
-            })
-            toggle_id <- paste0("cand_toggle_", sample.int(1e6, 1))
-            cand_panel <- shiny::tagList(
-              shiny::tags$div(
-                class = "cand-toggle",
-                onclick = paste0(
-                  "var el=document.getElementById('", toggle_id, "');",
-                  "el.style.display=el.style.display==='none'?'block':'none';",
-                  "this.textContent=el.style.display==='none'?",
-                  "'\u25b6 Other candidates (",  nrow(alt), ")':'\u25bc Other candidates (", nrow(alt), ")';"
-                ),
-                paste0("\u25b6 Other candidates (", nrow(alt), ")")
-              ),
-              shiny::tags$div(
-                id = toggle_id,
-                style = "display:none; margin-top:6px;",
-                cand_items
-              )
-            )
-          }
-        }
-      }
+      cand_panel <- .review_cand_panel(row)
 
       group_label <- .review_group_label(row, dat())
       group_rows  <- .review_group_rows(row, dat())
@@ -469,8 +487,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         shiny::fluidRow(
           shiny::column(3,
             shiny::selectInput("edit_verified", "Set verified:",
-              choices  = c("auto", "abstract_match", "yes", "no", "corrected",
-                           "no_match", "context", "(NA)" = ""),
+              choices  = .review_verified_choices,
               selected = ifelse(is.na(row$verified), "", row$verified),
               width    = "100%")
           ),
@@ -489,6 +506,153 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       )
     })
 
+    # --- by claim -------------------------------------------------------------
+
+    claims <- shiny::reactive(.review_claims(filtered(), dat()))
+    # The selected claim by its number, so an edit that redraws the claim list
+    # keeps it selected, and its cards stay open when a filter then hides it
+    sel_claim <- shiny::reactiveVal(NULL)
+    shiny::observeEvent(input$claims_tbl_rows_selected, {
+      s <- input$claims_tbl_rows_selected[1L]
+      cl <- claims()
+      if (!is.na(s) && s <= nrow(cl)) sel_claim(cl$claim_group[s])
+    })
+
+    output$claims_tbl <- DT::renderDT({
+      cl <- claims()
+      cl$claim <- trunc_chr(cl$claim, n = 120)
+      DT::datatable(
+        cl[, c("claim_group", "n", "flag", "claim"), drop = FALSE],
+        colnames  = c("Claim", "Sources", "Flag", "Claim text"),
+        selection = list(mode = "single",
+                         selected = match(shiny::isolate(sel_claim()), cl$claim_group)),
+        rownames  = FALSE,
+        options   = list(pageLength = 15, dom = "tip", scrollX = TRUE)
+      ) |>
+        DT::formatStyle("flag",
+          backgroundColor = DT::styleEqual(
+            c("all_matched", "mixed", "none_matched"),
+            c("#D9EAD3", "#FCE5CD", "#F4CCCC")
+          )
+        )
+    }, server = TRUE)
+
+    # Every row of the selected claim, whatever the filters hide
+    claim_rows <- shiny::reactive({
+      g <- sel_claim()
+      d <- dat()
+      if (is.null(g) || !"claim_group" %in% names(d)) return(NULL)
+      d <- d[!is.na(d$claim_group) & d$claim_group == g, , drop = FALSE]
+      d[order(d$row_id), , drop = FALSE]
+    })
+
+    output$claim_detail <- shiny::renderUI({
+      if (!"claim_group" %in% names(dat())) {
+        return(shiny::p(style = "color:#999; font-size:12px;",
+          "This audit has no claim_group column; run crd_aud_upd() to add one."))
+      }
+      rows <- claim_rows()
+      if (is.null(rows) || nrow(rows) == 0L) {
+        return(shiny::p(style = "color:#999; font-size:12px; padding:4px 0;",
+          "Click a claim to review its sources."))
+      }
+      first <- rows[1L, , drop = FALSE]
+      flag <- .group_flag(rows$claim_group, rows$verified)[1L]
+      head <- sprintf("Claim %d, %d citation%s%s", as.integer(first$claim_group),
+                      nrow(rows), if (nrow(rows) == 1L) "" else "s",
+                      if (is.na(flag)) "" else paste0(" \u00b7 ", flag))
+      cards <- lapply(seq_len(nrow(rows)), function(j) {
+        r <- rows[j, , drop = FALSE]
+        id <- r$row_id
+        meta <- c(
+          if ("review_score" %in% names(r) && !is.na(r$review_score))
+            paste("score", r$review_score),
+          if (!is.na(r$page_or_section))
+            paste0("p/\u00a7\u00a0", r$page_or_section)
+        )
+        shiny::div(class = "src-card",
+          shiny::div(class = "src-card-head",
+            paste0(r$citation_key, " \u2014 ", .review_verdict_label(r))),
+          if (length(meta) > 0L)
+            shiny::div(class = "cand-meta", paste(meta, collapse = " \u00b7 ")),
+          if (is.na(r$quote) || r$quote == "")
+            shiny::div(class = "no-quote", "(no quote \u2014 no_match or NA)")
+          else
+            shiny::div(class = "detail-box", r$quote),
+          .review_cand_panel(r),
+          shiny::fluidRow(
+            shiny::column(4,
+              shiny::selectInput(paste0("card_verified_", id), "Verified:",
+                choices  = .review_verified_choices,
+                selected = ifelse(is.na(r$verified), "", r$verified),
+                width    = "100%")
+            ),
+            shiny::column(8,
+              shiny::textAreaInput(paste0("card_notes_", id), "Notes:",
+                value = ifelse(is.na(r$notes), "", r$notes),
+                rows = 1, width = "100%")
+            )
+          )
+        )
+      })
+      shiny::tagList(
+        shiny::div(class = "group-lbl", head),
+        shiny::div(class = "col-lbl", "Paraphrase \u2014 what the report claims"),
+        shiny::div(class = "detail-box",
+          if ("paraphrase_eval" %in% names(first) && !is.na(first$paraphrase_eval) &&
+                first$paraphrase_eval != "")
+            first$paraphrase_eval
+          else
+            first$paraphrase
+        ),
+        shiny::div(class = "claim-actions",
+          shiny::selectInput("mark_all_status", "Mark all:",
+            choices = c("yes", "no", "corrected", "context"), width = "140px"),
+          shiny::actionButton("mark_all", "Apply to every source",
+            class = "btn-default btn-sm")
+        ),
+        cards,
+        shiny::actionButton("update_claim", "Update claim",
+          class = "btn-primary btn-sm")
+      )
+    })
+
+    # Set one column of rows `idx` in `d`, returning `d`. Every edit the app
+    # makes goes through here.
+    set_cells <- function(d, idx, col, value) {
+      value <- if (is.null(value) || identical(value, "")) NA_character_ else value
+      d[[col]][idx] <- value
+      d
+    }
+
+    shiny::observeEvent(input$mark_all, {
+      rows <- claim_rows()
+      if (is.null(rows) || nrow(rows) == 0L) return()
+      d <- dat()
+      d <- set_cells(d, which(d$row_id %in% rows$row_id), "verified",
+                     input$mark_all_status)
+      dat(d)
+      unsaved(TRUE)
+    })
+
+    shiny::observeEvent(input$update_claim, {
+      rows <- claim_rows()
+      if (is.null(rows) || nrow(rows) == 0L) return()
+      d <- dat()
+      for (id in rows$row_id) {
+        idx <- which(d$row_id == id)
+        if (length(idx) != 1L) next
+        v <- input[[paste0("card_verified_", id)]]
+        n <- input[[paste0("card_notes_", id)]]
+        if (!is.null(v)) d <- set_cells(d, idx, "verified", v)
+        if (!is.null(n)) d <- set_cells(d, idx, "notes", n)
+      }
+      dat(d)
+      unsaved(TRUE)
+    })
+
+    # --- by row ---------------------------------------------------------------
+
     # Apply edit to reactive data
     shiny::observeEvent(input$update_row, {
       row <- sel_row()
@@ -503,11 +667,8 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       }
       if (length(idx) != 1L) return()
 
-      new_v <- input$edit_verified
-      new_n <- input$edit_notes
-
-      d$verified[idx] <- if (is.null(new_v) || new_v == "") NA_character_ else new_v
-      d$notes[idx]    <- if (is.null(new_n) || new_n == "") NA_character_ else new_n
+      d <- set_cells(d, idx, "verified", input$edit_verified)
+      d <- set_cells(d, idx, "notes", input$edit_notes)
 
       dat(d)
       unsaved(TRUE)
@@ -581,4 +742,66 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
   k <- sum(full$claim_group == row$claim_group[1L], na.rm = TRUE)
   if (k < 2L) return(NULL)
   sprintf("Group %d, %d citations", as.integer(row$claim_group[1L]), k)
+}
+
+# One row per claim that has a row in `d`, in document order: its
+# claim_group, number of citations and group flag (from the full audit
+# `full`, so a filter hides no source from the count), and its claim text.
+.review_claims <- function(d, full) {
+  empty <- data.frame(claim_group = integer(), n = integer(),
+                      flag = character(), claim = character())
+  if (nrow(d) == 0L || !"claim_group" %in% names(full)) return(empty)
+  g <- unique(d$claim_group[!is.na(d$claim_group)])
+  if (length(g) == 0L) return(empty)
+  full <- full[order(full$row_id), , drop = FALSE]
+  flag <- .group_flag(full$claim_group, full$verified)
+  text <- if ("paraphrase_eval" %in% names(full)) {
+    dplyr::coalesce(full$paraphrase_eval, full$paraphrase)
+  } else {
+    full$paraphrase
+  }
+  first <- match(g, full$claim_group)
+  out <- data.frame(
+    claim_group = as.integer(g),
+    n           = vapply(g, function(x) sum(full$claim_group == x, na.rm = TRUE), integer(1)),
+    flag        = flag[first],
+    claim       = text[first]
+  )
+  out[order(first), , drop = FALSE]
+}
+
+# A row's other candidate passages (rank 2 and after, from candidate_quotes),
+# folded behind a toggle; NULL when it has none.
+.review_cand_panel <- function(row) {
+  if (!"candidate_quotes" %in% names(row) || is.na(row$candidate_quotes) ||
+        !nzchar(row$candidate_quotes)) {
+    return(NULL)
+  }
+  cands <- tryCatch(jsonlite::fromJSON(row$candidate_quotes), error = function(e) NULL)
+  if (is.null(cands) || !is.data.frame(cands) || nrow(cands) <= 1L) return(NULL)
+  alt <- cands[cands$rank > 1L, , drop = FALSE]
+  if (nrow(alt) == 0L) return(NULL)
+  items <- lapply(seq_len(nrow(alt)), function(j) {
+    shiny::div(class = "cand-item",
+      shiny::div(class = "cand-meta",
+        paste0("Rank ", alt$rank[j],
+               " \u00b7 score ", alt$score[j],
+               " \u00b7 p/\u00a7\u00a0", alt$location[j])),
+      shiny::div(class = "cand-text", alt$text[j])
+    )
+  })
+  toggle_id <- paste0("cand_toggle_", sample.int(1e6, 1))
+  shiny::tagList(
+    shiny::tags$div(
+      class = "cand-toggle",
+      onclick = paste0(
+        "var el=document.getElementById('", toggle_id, "');",
+        "el.style.display=el.style.display==='none'?'block':'none';",
+        "this.textContent=el.style.display==='none'?",
+        "'\u25b6 Other candidates (", nrow(alt), ")':'\u25bc Other candidates (", nrow(alt), ")';"
+      ),
+      paste0("\u25b6 Other candidates (", nrow(alt), ")")
+    ),
+    shiny::tags$div(id = toggle_id, style = "display:none; margin-top:6px;", items)
+  )
 }

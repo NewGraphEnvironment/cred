@@ -200,3 +200,151 @@ test_that("an abstract_match row keeps its status in the edit dropdown", {
     expect_match(html, '<option value="abstract_match" selected>')
   })
 })
+
+# --- the claim view, batch actions, claim filter (#63) -----------------------
+
+test_that(".review_claims gives one row per claim, in document order", {
+  d <- review_rows()
+  d$verified <- c("auto", "no_match", "auto", "auto", "auto")
+  cl <- cred:::.review_claims(d, d)
+  expect_equal(cl$claim_group, c(7L, 3L, 9L))
+  expect_equal(cl$n, c(2L, 2L, 1L))
+  expect_equal(cl$flag, c("all_matched", "mixed", NA))
+  expect_equal(cl$claim, c("claim A", "claim B", "claim C"))
+})
+
+test_that(".review_claims lists a claim when any of its rows passes the filter", {
+  d <- review_rows()
+  d$verified <- c("auto", "no_match", "auto", "auto", "auto")
+  # row 2 (claim 3) filtered out, row 5 (claim 3) kept: claim 3 still listed,
+  # and counted by the full audit
+  cl <- cred:::.review_claims(d[c(1L, 5L), ], d)
+  expect_equal(cl$claim_group, c(7L, 3L))
+  expect_equal(cl$n, c(2L, 2L))
+  expect_equal(cl$flag, c("all_matched", "mixed"))
+  expect_equal(nrow(cred:::.review_claims(d[0L, ], d)), 0L)
+})
+
+set_filters <- function(session, ...) {
+  session$setInputs(f_status = "all", f_key = "all", f_section = "all",
+                    f_group = "all", hide_done = FALSE, f_paraphrase = "",
+                    f_quote = "", view = "row")
+  session$setInputs(...)
+}
+
+test_that("the claim filter shows one claim alone in both views", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, f_group = "3")
+    expect_equal(filtered()$row_id, c(2L, 5L))
+    session$setInputs(view = "claim")
+    expect_equal(claims()$claim_group, 3L)
+  })
+})
+
+test_that("Mark all sets every row of the claim, a row the filter hides included", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  d <- review_rows()
+  d$verified[3] <- "no_match"
+  readr::write_csv(d, f, na = "")
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, f_status = "auto", view = "claim")
+    expect_equal(claims()$claim_group, c(7L, 3L, 9L))
+    session$setInputs(claims_tbl_rows_selected = 1L)
+    expect_equal(claim_rows()$row_id, c(1L, 3L))
+    html <- as.character(output$claim_detail$html)
+    expect_match(html, "Claim 7, 2 citations")
+    expect_match(html, "c2020xxxxx")       # the no_match card, hidden by the filter
+    session$setInputs(mark_all_status = "yes", mark_all = 1)
+    expect_equal(dat()$verified[dat()$row_id %in% c(1L, 3L)], c("yes", "yes"))
+    expect_equal(dat()$verified[dat()$row_id == 2L], "auto")
+    expect_true(unsaved())
+  })
+})
+
+test_that("Update claim applies each card's own verdict and notes", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, view = "claim")
+    session$setInputs(claims_tbl_rows_selected = 1L)
+    invisible(output$claim_detail)
+    session$setInputs(card_verified_1 = "auto", card_notes_1 = "",
+                      card_verified_3 = "no", card_notes_3 = "wrong source")
+    session$setInputs(update_claim = 1)
+    expect_equal(dat()$verified[dat()$row_id == 1L], "auto")
+    expect_true(is.na(dat()$notes[dat()$row_id == 1L]))
+    expect_equal(dat()$verified[dat()$row_id == 3L], "no")
+    expect_equal(dat()$notes[dat()$row_id == 3L], "wrong source")
+    expect_true(unsaved())
+  })
+})
+
+test_that("Save refreshes a stored group_flag", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  d <- review_rows()
+  d$group_flag <- c("all_matched", "all_matched", "all_matched", NA, "all_matched")
+  readr::write_csv(d, f, na = "")
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, view = "claim")
+    session$setInputs(claims_tbl_rows_selected = 2L)   # claim 3: rows 2 and 5
+    session$setInputs(mark_all_status = "no", mark_all = 1)
+    session$setInputs(save_btn = 1)
+    out <- readr::read_csv(f, show_col_types = FALSE)
+    expect_equal(out$group_flag[out$row_id %in% c(2L, 5L)], rep("none_matched", 2))
+    expect_equal(out$group_flag[out$row_id %in% c(1L, 3L)], rep("all_matched", 2))
+  })
+})
+
+test_that("Save does not add a group_flag the CSV did not have", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, view = "claim")
+    session$setInputs(claims_tbl_rows_selected = 1L)
+    session$setInputs(mark_all_status = "yes", mark_all = 1)
+    session$setInputs(save_btn = 1)
+    expect_false("group_flag" %in% names(readr::read_csv(f, show_col_types = FALSE)))
+  })
+})
+
+test_that("the cards stay on their claim when Mark all moves it out of the filter", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, f_status = "auto", view = "claim")
+    session$setInputs(claims_tbl_rows_selected = 2L)          # claim 3
+    session$setInputs(mark_all_status = "yes", mark_all = 1)
+    # claim 3 is no longer "auto", so it left the list; its cards stay
+    expect_equal(claims()$claim_group, c(7L, 9L))
+    expect_equal(claim_rows()$row_id, c(2L, 5L))
+    expect_match(as.character(output$claim_detail$html), "Claim 3, 2 citations")
+    # and the next action still reaches claim 3, not what sits at index 2 now
+    session$setInputs(mark_all_status = "no", mark_all = 2)
+    expect_equal(dat()$verified[dat()$row_id %in% c(2L, 5L)], c("no", "no"))
+    expect_equal(dat()$verified[dat()$row_id == 4L], "auto")
+  })
+})
+
+test_that("the claim view on an audit with no claim_group says what to run", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  d <- review_rows()
+  d$claim_group <- NULL
+  readr::write_csv(d, f, na = "")
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, view = "claim")
+    expect_equal(nrow(claims()), 0L)
+    expect_match(as.character(output$claim_detail$html), "crd_aud_upd")
+  })
+})

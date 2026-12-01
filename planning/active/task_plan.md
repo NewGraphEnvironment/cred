@@ -50,22 +50,22 @@ This move does both in one PR on branch `76-backlog-move-6-grouped-review-63-64`
 
 ## Phase 2: Grouped view, batch actions, claim filter (#63)
 
-- [ ] Tests first in `tests/testthat/test-review.R`:
+- [x] Tests first in `tests/testthat/test-review.R`:
   - pure helpers: `.review_claims(d, full)` gives one row per claim, with id, number of citations, preview and live flag, listing a claim when any of its rows passes the filter;
   - through `shiny::testServer()`:
     - the claim filter (`f_group`) shows one claim alone in both views;
     - "Mark all: yes" sets every row of the claim, including one the filter hides;
     - a per-card override followed by **Update claim** changes only that row;
     - Save recomputes `group_flag` when the column exists and does not add it when absent.
-- [ ] UI in `R/review.R`:
+- [x] UI in `R/review.R`:
   - a `view` radio switch ("By row" / "By claim");
   - `f_group` added to the filter row;
   - in claim view, a left column holding a `DT` claim list (`claims_tbl`) and a right column holding the cards (`claim_detail`);
   - row view keeps `tbl` and `detail` as they are.
-- [ ] Cards: header with key and verdict label (`.review_verdict_label()`); score and page; top quote; other candidates folded (the existing toggle markup, pulled out into a helper that both the row detail and the cards use); a verdict dropdown and notes field per card.
-- [ ] Batch actions: a "Mark all" status dropdown with an Apply button, and **Update claim**. Both set `unsaved`.
-- [ ] `do_save()` recomputes `group_flag` through `.group_flag()` when the column is present.
-- [ ] The roxygen Workflow section of `crd_aud_review()` describes the claim view.
+- [x] Cards: header with key and verdict label (`.review_verdict_label()`); score and page; top quote; other candidates folded (the existing toggle markup, pulled out into a helper that both the row detail and the cards use); a verdict dropdown and notes field per card.
+- [x] Batch actions: a "Mark all" status dropdown with an Apply button, and **Update claim**. Both set `unsaved`.
+- [x] `do_save()` recomputes `group_flag` through `.group_flag()` when the column is present.
+- [x] The roxygen Workflow section of `crd_aud_review()` describes the claim view.
 
 ## Phase 3: Reload and re-apply unsaved edits (#64)
 
@@ -76,7 +76,9 @@ This move does both in one PR on branch `76-backlog-move-6-grouped-review-63-64`
   - a key matching two rows is named;
   - after a re-apply the edit is still unsaved, and Save writes both the disk changes and the edit;
   - both entry points: the Reload modal and the Save modal.
-- [ ] An edit log in the server: a `reactiveVal` of `(section, citation_key, paraphrase, column, base, new)`, written by **Update row**, **Update claim** and "Mark all", and cleared on save and on reload. A row edited twice keeps its first base value.
+- [ ] An edit log in the server: a `reactiveVal` of `(section, citation_key, paraphrase, column, base, new, base_quote)`, written only through `set_cells` (Update row, Update claim, Mark all), and cleared on save and on reload. A cell is logged only when its value changes; a row edited twice keeps its first base, and an entry whose value returns to its base is dropped (plan review B1).
+- [ ] Re-apply rules after the plan review (B1, G2, G3): a verdict edit is applied over a machine verdict only when the edit is a human verdict; disk already equal to the edit is a silent no-op; a verdict edit whose row's `quote` changed on disk is a conflict ("the quote changed"); after a re-apply the log holds the applied edits, each base reset to the disk value it was applied over.
+- [ ] Tests set every card input of a claim and assert the log holds exactly the changed cells; "Update claim with nothing changed logs nothing" (B2). The rewrite tests are split (A1): machine-verdict branch, `crd_aud_upd`-style `row_id` renumbering, disk equal to the edit, quote changed.
 - [ ] A pure helper, `.review_reapply(disk, edits)`, returns the updated data and a frame of what was not applied, with the reason for each.
 - [ ] A third button, "Reload and re-apply my edits", in both modals. What was not applied is shown in a modal listing each one.
 - [ ] The roxygen text explains it.
@@ -106,5 +108,6 @@ How each change is proved:
 - The views and batch actions by `testServer()` driving the real server.
 - Re-apply by `testServer()` with an external rewrite that renumbers `row_id`.
 - A guard restored to its bug must turn each new test red (code-check's mutation step).
-- Before the PR, a manual launch of `crd_aud_review()` on the vignette's toy audit, to check the layout by eye.
+- Before the PR, a scripted manual launch of `crd_aud_review()` on a toy audit (plan review AC2): Mark all under the `auto` filter, confirm the cards stay on the claim; override one card and Update claim; rewrite the CSV from a terminal; Reload and re-apply, and read the conflict modal.
+- Mutation checks (AC3): turning off the change guard in the edit log, and the human-verdict guard on the machine branch, must each turn a test red.
 

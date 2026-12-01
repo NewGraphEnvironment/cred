@@ -34,6 +34,20 @@ verdict and quote, whatever the filter hides.
 \item Add a \code{notes} entry if the claim needs correction or explanation.
 \item Click \strong{Update row} to apply, then \strong{Save to CSV} when done.
 }
+}
+
+\section{By claim}{
+
+The \strong{By claim} switch in the top bar lists one row per claim instead: its
+\code{claim_group}, how many sources it cites, its group flag (see
+\code{\link[=crd_aud_score]{crd_aud_score()}}, read from the verdicts as they stand now) and its text.
+A claim is listed when any of its rows passes the filters. Click one to see
+a card per source beside it: verdict, score, page, top quote, the other
+candidate passages folded away, and its own \code{verified} and \code{notes}.
+\strong{Mark all} sets one verdict on every source of the claim, those the
+filters hide included; \strong{Update claim} applies each card's own values.
+The \strong{Claim} filter shows one claim alone in either view. When the CSV has
+a \code{group_flag} column, Save writes it afresh from the saved verdicts.
 
 The app notices when another session rewrites the CSV (for example
 \code{\link[=crd_aud_verify_all]{crd_aud_verify_all()}} or \code{\link[=crd_aud_score]{crd_aud_score()}} run in a terminal) and says so
