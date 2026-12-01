@@ -45,7 +45,8 @@ A claim is listed when any of its rows passes the filters. Click one to see
 a card per source beside it: verdict, score, page, top quote, the other
 candidate passages folded away, and its own \code{verified} and \code{notes}.
 \strong{Mark all} sets one verdict on every source of the claim, those the
-filters hide included; \strong{Update claim} applies each card's own values.
+filters hide included, and applies the notes typed on the cards;
+\strong{Update claim} applies each card's own values.
 The \strong{Claim} filter shows one claim alone in either view. When the CSV has
 a \code{group_flag} column, Save writes it afresh from the saved verdicts.
 
@@ -62,8 +63,8 @@ back on its row, found by section, citation key and sentence, since
 holds what you changed, and a human verdict also goes over a machine one
 (\code{auto}, \code{abstract_match}, \code{no_match}, \code{NA}) that another run wrote. The
 file's value is kept, and the edit listed, when the row is gone or appears
-twice, when someone else reviewed the cell since, or when the row now
-quotes another passage than the one you read. The edits that went back are
+twice, when someone else changed the cell since, or, for a verdict, when
+the row now quotes another passage than the one you read. The edits that went back are
 still unsaved: Save writes them with the other session's changes.
 }
 

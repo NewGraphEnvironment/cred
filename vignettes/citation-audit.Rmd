@@ -247,7 +247,7 @@ A sentence citing several sources is one claim: its rows share a `claim_group`, 
 
 The **By claim** switch in the top bar lists one row per claim instead, with how many sources it cites and its group flag as the verdicts stand now. Click a claim to see a card per source beside it: verdict, score, page, top quote, the other candidates folded away, and its own `verified` and `notes`. **Mark all** sets one verdict on every source at once; **Update claim** applies each card's own. Save rewrites a stored `group_flag` from the saved verdicts.
 
-If another session rewrites the CSV while the app is open (a `crd_aud_verify_all()` run, say), the top bar says so; **Reload CSV** reads it again, and **Save to CSV** asks before overwriting it. Both offer **Reload and re-apply my edits**: the file is read again and each verdict or note you changed goes back on its row, found by section, key and sentence. An edit the file contradicts (the row is gone, someone else reviewed it, or it now quotes another passage) is kept off and listed.
+If another session rewrites the CSV while the app is open (a `crd_aud_verify_all()` run, say), the top bar says so; **Reload CSV** reads it again, and **Save to CSV** asks before overwriting it. Both offer **Reload and re-apply my edits**: the file is read again and each verdict or note you changed goes back on its row, found by section, key and sentence. An edit the file contradicts (the row is gone, someone else changed it, or, for a verdict, the row now quotes another passage) is kept off and listed.
 
 ---
 

@@ -502,3 +502,18 @@ test_that("Save onto a changed CSV offers Reload and re-apply", {
     expect_equal(nrow(edits()), 0L)
   })
 })
+
+test_that("Mark all keeps a note typed on a card and not yet applied", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, view = "claim")
+    session$setInputs(claims_tbl_rows_selected = 1L)   # claim 7: rows 1 and 3
+    session$setInputs(card_verified_1 = "auto", card_notes_1 = "",
+                      card_verified_3 = "auto", card_notes_3 = "typed, not applied")
+    session$setInputs(mark_all_status = "yes", mark_all = 1)
+    expect_equal(dat()$notes[dat()$row_id == 3L], "typed, not applied")
+    expect_equal(dat()$verified[dat()$row_id %in% c(1L, 3L)], c("yes", "yes"))
+  })
+})

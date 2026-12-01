@@ -25,7 +25,8 @@
 #' a card per source beside it: verdict, score, page, top quote, the other
 #' candidate passages folded away, and its own `verified` and `notes`.
 #' **Mark all** sets one verdict on every source of the claim, those the
-#' filters hide included; **Update claim** applies each card's own values.
+#' filters hide included, and applies the notes typed on the cards;
+#' **Update claim** applies each card's own values.
 #' The **Claim** filter shows one claim alone in either view. When the CSV has
 #' a `group_flag` column, Save writes it afresh from the saved verdicts.
 #'
@@ -42,8 +43,8 @@
 #' holds what you changed, and a human verdict also goes over a machine one
 #' (`auto`, `abstract_match`, `no_match`, `NA`) that another run wrote. The
 #' file's value is kept, and the edit listed, when the row is gone or appears
-#' twice, when someone else reviewed the cell since, or when the row now
-#' quotes another passage than the one you read. The edits that went back are
+#' twice, when someone else changed the cell since, or, for a verdict, when
+#' the row now quotes another passage than the one you read. The edits that went back are
 #' still unsaved: Save writes them with the other session's changes.
 #'
 #' @param audit_file `character(1)` path to the audit CSV produced by
@@ -272,10 +273,11 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     }
     do_save <- function() {
       d <- dat()
-      # A stored group flag follows the verdicts saved with it
+      # A stored group flag follows the verdicts saved with it. Written to the
+      # file only: setting dat() would redraw the cards and drop what the
+      # reviewer has typed there and not yet applied
       if ("group_flag" %in% names(d)) {
         d$group_flag <- .group_flag(.audit_claims(d), d$verified)
-        dat(d)
       }
       readr::write_csv(d, audit_file, na = "")
       loaded(.review_file_stamp(audit_file))
@@ -334,10 +336,13 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     # Populate filter dropdowns from data
     shiny::observe({
       d <- dat()
+      # Each keeps its selection: an edit changes dat() and runs this again
       shiny::updateSelectInput(session, "f_key",
-        choices = c("all", sort(unique(d$citation_key[!is.na(d$citation_key)]))))
+        choices = c("all", sort(unique(d$citation_key[!is.na(d$citation_key)]))),
+        selected = shiny::isolate(input$f_key))
       shiny::updateSelectInput(session, "f_section",
-        choices = c("all", sort(unique(d$section[!is.na(d$section)]))))
+        choices = c("all", sort(unique(d$section[!is.na(d$section)]))),
+        selected = shiny::isolate(input$f_section))
       groups <- if ("claim_group" %in% names(d)) {
         sort(unique(as.integer(d$claim_group[!is.na(d$claim_group)])))
       }
@@ -711,6 +716,12 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       rows <- claim_rows()
       if (is.null(rows) || nrow(rows) == 0L) return()
       d <- dat()
+      # Notes typed on a card and not yet applied go in first: the verdicts
+      # below redraw every card from dat()
+      for (id in rows$row_id) {
+        n <- input[[paste0("card_notes_", id)]]
+        if (!is.null(n)) d <- set_cells(d, which(d$row_id == id), "notes", n)
+      }
       d <- set_cells(d, which(d$row_id %in% rows$row_id), "verified",
                      input$mark_all_status)
       dat(d)

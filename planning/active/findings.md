@@ -24,7 +24,21 @@ Why here: one review-app module and one test file, built on the claim groups bat
 - Review app: server is `.crd_aud_review_server()`; group helpers `.review_sort`, `.review_group_rows`, `.review_group_label`; candidate toggle markup inline in `output$detail`.
 - Vignette screenshots (`vignettes/review-app-*.png`) date from 2026-02-26, before `claim_group`.
 
+## Plan review (2026-12-01)
+
+Findings and verdicts are in `review-plan.md`. G2 was confirmed in code: `crd_aud_fill_src()` gives an `auto` row a new `quote` and keeps `auto`, so a verdict edit records the quote the reviewer read.
+
+## Browser run (2026-12-01, headless Chrome through chromote, toy audit with claims of 3, 1 and 2 sources)
+
+- Layout: the switch sits in the top bar; the claim list (claim, sources, flag, text) is on the left and the cards on the right.
+- Mark all `yes` on claim 1: its header moved from `mixed` to `all_matched`, its row stayed selected (`tr.selected` = 1) and all three cards read `yes`.
+- Status filter `auto`: claim 1 left the list (2, 3 listed) and its cards stayed open.
+- Another process rewrote the CSV (a `no_match` on another claim, a new quote on a claim 1 source). The top bar said so, and Save offered Cancel / Reload and re-apply my edits / Overwrite.
+- Re-apply put back two `yes` verdicts and listed the source whose quote changed ("the quote changed since you reviewed it"), keeping it `no_match`.
+- A jQuery `.click()` on a DT row does not select it; the driver needed real mouse events (`Input.dispatchMouseEvent`).
+
 ## Errors Encountered
 
 | Error | Resolution |
 |-------|------------|
+| headless driver: jQuery `.click()` on a DT row selected nothing | real mouse events through chromote `Input.dispatchMouseEvent` |
