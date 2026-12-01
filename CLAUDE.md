@@ -30,8 +30,11 @@ R/
 │                  and does not use it
 ├── review.R     — Shiny review app: crd_aud_review (launch_browser param, not launch.browser)
 │                  text filters for paraphrase/quote search, collapsible candidate passages panel,
-│                  claim groups kept together and listed in the detail panel, Reload and a
-│                  changed-on-disk guard; the server is .crd_aud_review_server() for testServer
+│                  claim groups kept together and listed in the detail panel, a By claim view
+│                  (.review_claims, a card per source, Mark all, the selected claim held by
+│                  number), Reload, a changed-on-disk guard and Reload and re-apply (an edit log
+│                  keyed by section, key and sentence; .review_reapply); the server is
+│                  .crd_aud_review_server() for testServer
 ├── rmd.R        — crd_aud_write internals: join each paragraph's lines, split it into
 │                  sentences, one row per (sentence, @citekey); .cit_ext_rmd also returns the
 │                  texts older creds wrote for each row (per line, and joined per paragraph)
@@ -111,7 +114,7 @@ This is the core data model. Every function respects it.
 **Protected statuses** — never overwritten by any automated function:
 `yes`, `no`, `corrected`, `context`
 
-Two columns sit beside `verified`:
+Three columns sit beside `verified`:
 
 - **`abstract_check`** (`ok` / `fail` / `no_abstract`, `NA` = not checked), written by
   `crd_aud_verify_abstract()` on `no_match` rows only, never changing `verified`. It means
@@ -121,6 +124,11 @@ Two columns sit beside `verified`:
   several sources share it. `crd_aud_write()` numbers in document order. `crd_aud_upd()` keeps a
   claim's number and gives a new claim the next unused one, so inserting a sentence renumbers
   nothing.
+- **`group_flag`** (`all_matched` / `mixed` / `none_matched`, blank on a single-source claim),
+  written by `crd_aud_score()` on every run whatever `overwrite` says, through `.group_flag()`:
+  matched is `auto`, `abstract_match`, `yes`, `corrected`; not matched is `no_match`, `no`, `NA`;
+  `context` and unknown values are left out. The review app's Save rewrites it when the column
+  exists; `crd_aud_upd()` drops it with the scores.
 
 ## Matching Algorithm
 
@@ -215,8 +223,6 @@ Function prefixes follow the package domain:
 ## Open Issues
 
 - [#2](https://github.com/NewGraphEnvironment/cred/issues/2) — `crd_zot_pull_quotes()`: pre-draft passage retrieval (RAG pattern)
-- [#63](https://github.com/NewGraphEnvironment/cred/issues/63) — Grouped review view, batch actions, group risk flag
-- [#64](https://github.com/NewGraphEnvironment/cred/issues/64) — Reload and re-apply unsaved edits in the review app
 
 Shipped: [#22](https://github.com/NewGraphEnvironment/cred/issues/22) ragnar retrieval (v0.2.0) and
 [#24](https://github.com/NewGraphEnvironment/cred/issues/24) merge-on-write push (v0.3.0).

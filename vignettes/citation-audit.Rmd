@@ -48,7 +48,7 @@ Rmd files  -->  audit CSV  -->  Zotero lookup  -->  auto-fill quotes  -->  score
 | 2 | `crd_aud_eval_inline()` | Resolve inline R expressions so matching has real numbers |
 | 3 | `crd_aud_verify_all()` | Look up Zotero attachments, search each source, fill `quote` and `verified` |
 | 4 | `crd_aud_verify_abstract()` | For remaining NA rows, score against Zotero abstract text; check `no_match` rows against it too |
-| 5 | `crd_aud_score()` | Add `review_score` (1--6) and `review_flag` |
+| 5 | `crd_aud_score()` | Add `review_score` (1--6), `review_flag`, and `group_flag` for a sentence citing several sources |
 | 6 | `crd_aud_review()` | Launch interactive Shiny app for human review |
 
 ---
@@ -188,6 +188,7 @@ DT::datatable(
 - **`no_match`** (green) — the Pacific Salmon Treaty row cites `smith2020SalmonHabitat`, a freshwater habitat paper with nothing about harvest allocation. This is the core failure mode `cred` surfaces: real key, plausible prose, wrong source. Its `abstract_check` is `` `r d_final$abstract_check[grepl("Treaty", d_final$paraphrase)]` ``: the abstract does not fit the claim either. A `no_match` row whose abstract does fit scores 2, not 1, because the source at least covers the topic.
 - **`abstract_match`** (blue) — `doe2021NoFile` has no PDF, but the Zotero abstract confirms the citation is in the right domain. Not as strong as `auto`.
 - **Score 1** = most suspect (no_match, or numbers don't appear in quote). **Score 4--5** = strong match. Review low scores first.
+- **`group_flag`** is blank here, because each toy sentence cites one source. On a sentence citing several, every row says whether its sources `all_matched`, were `mixed` or `none_matched`. `mixed` is the one to read first: the claim may be credited to the wrong source among them. A `context` row is left out of the count.
 
 ---
 
@@ -242,7 +243,11 @@ knitr::include_graphics("review-app-detail.png")
 
 The detail panel shows paraphrase and quote side by side. Click **Other candidates** to expand alternative passages with their scores. Set `verified` to `yes`, `no`, `corrected`, or `context`, add notes, click **Update row**, then **Save to CSV**.
 
-A sentence citing several sources is one claim: its rows share a `claim_group`, sit together in the table, and the detail panel lists every source the claim cites with its verdict and quote. If another session rewrites the CSV while the app is open (a `crd_aud_verify_all()` run, say), the top bar says so; **Reload CSV** reads it again, and **Save to CSV** asks before overwriting it.
+A sentence citing several sources is one claim: its rows share a `claim_group`, sit together in the table, and the detail panel lists every source the claim cites with its verdict and quote. The **Claim** filter shows one claim alone.
+
+The **By claim** switch in the top bar lists one row per claim instead, with how many sources it cites and its group flag as the verdicts stand now. Click a claim to see a card per source beside it: verdict, score, page, top quote, the other candidates folded away, and its own `verified` and `notes`. **Mark all** sets one verdict on every source at once; **Update claim** applies each card's own. Save rewrites a stored `group_flag` from the saved verdicts.
+
+If another session rewrites the CSV while the app is open (a `crd_aud_verify_all()` run, say), the top bar says so; **Reload CSV** reads it again, and **Save to CSV** asks before overwriting it. Both offer **Reload and re-apply my edits**: the file is read again and each verdict or note you changed goes back on its row, found by section, key and sentence. An edit the file contradicts (the row is gone, someone else reviewed it, or it now quotes another passage) is kept off and listed.
 
 ---
 
@@ -337,7 +342,7 @@ When you reword a sentence in the Rmd, the paraphrase text changes. `crd_aud_upd
 3. **Hard-wrapped lines** -- cred reads a paragraph's lines as one before splitting sentences, so an Rmd wrapped at a fixed width gives whole sentences. An audit written by an earlier cred holds a row for each line a key sat on; on its first update each line is matched to the old row holding exactly its text, a human verdict carries forward only when every line matched and agrees (otherwise the row is left for review, with a warning naming the reviews it could not carry), notes carry forward, and a machine verdict is cleared so `crd_aud_verify_all()` matches the whole sentence
 4. **Fuzzy fallback** -- rows still unmatched are compared by token similarity to existing rows with the same `(section, citation_key)`. If overlap >= 0.4, manual columns (verified, quote, notes) carry forward to the new text. Each existing row is used once. Only single claims are matched this way: a row holding one sentence that cites the key once, and a new sentence that stands alone. A review on a row holding more (a paragraph that a short sentence fell back to, or a pair of sentences an earlier cred joined) is named for you to redo
 
-Review scores are not carried: run `crd_aud_score()` after an update. Each claim keeps its `claim_group` number.
+Review scores and group flags are not carried: run `crd_aud_score()` after an update. Each claim keeps its `claim_group` number.
 
 The console reports what happened: `94 rows (13 new/unverified, 1 fuzzy-matched)`.
 

@@ -1,3 +1,9 @@
+# cred (development version)
+
+- The review app has a **By claim** view: one row per claim, with a card per source beside it and **Mark all** to set one verdict on every source, plus a **Claim** filter in both views (#63).
+- `crd_aud_score()` writes `group_flag` on each row of a sentence citing several sources: `all_matched`, `mixed` (the claim may be credited to the wrong source) or `none_matched`. It is written afresh on every run, and the review app's Save keeps a stored one in step with the verdicts (#63).
+- When the audit CSV changed on disk, the review app's Reload and Save offer **Reload and re-apply my edits**: another session's run is kept and each unsaved verdict or note goes back on its row, and any edit the file now contradicts is listed (#64).
+
 # cred 0.15.0
 
 - cred is described by what it checks: whether the sources cited in a document you are writing support its claims (#71). The README now covers the evidence store beside the audit, with a worked example on the toy data, and drops a roadmap of shipped work (#34).

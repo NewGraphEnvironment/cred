@@ -85,13 +85,13 @@ This move does both in one PR on branch `76-backlog-move-6-grouped-review-63-64`
 
 ## Phase 4: Docs and release notes
 
-- [ ] `vignettes/citation-audit.Rmd`:
+- [x] `vignettes/citation-audit.Rmd`:
   - the claim view, "Mark all", the claim filter and re-apply, in the Interactive review section;
   - `group_flag` in the pipeline table and the score paragraph;
   - the "Review scores are not carried" line also covers `group_flag`.
-- [ ] `NEWS.md` bullet under the development heading. `Bump: minor` goes in the PR body.
-- [ ] `CLAUDE.md` above the marker: `group_flag` beside `abstract_check` and `claim_group` in the taxonomy notes, `review.R`'s line in the architecture block, and #63 and #64 removed from Open Issues.
-- [ ] File the screenshots follow-up issue.
+- [x] `NEWS.md` bullet under the development heading. `Bump: minor` goes in the PR body.
+- [x] `CLAUDE.md` above the marker: `group_flag` beside `abstract_check` and `claim_group` in the taxonomy notes, `review.R`'s line in the architecture block, and #63 and #64 removed from Open Issues.
+- [x] File the screenshots follow-up issue: #78.
 
 ## Validation
 
