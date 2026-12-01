@@ -99,7 +99,7 @@ This move does both in one PR on branch `76-backlog-move-6-grouped-review-63-64`
 - [x] `lintr::lint_package()` clean, compared per file against `origin/main`
 - [x] `devtools::document()`; `pkgdown::check_pkgdown()`
 - [x] `devtools::check()` (vignette builds)
-- [ ] `/code-check` clean (once over the branch with `/code-check branch`, three-round floor)
+- [x] `/code-check` clean (once over the branch with `/code-check branch`, three-round floor) — four rounds, ended on an enumeration (review-verdict.md)
 - [ ] PWF checkboxes match landed work
 - [ ] `/planning-archive` on completion, then `/gh-pr-push` (body: `Closes #63`, `Closes #64`, `Closes #76`, `Bump: minor`)
 
