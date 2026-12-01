@@ -4,7 +4,7 @@
 # readable git diffs; long text and JSON columns last.
 .audit_col_order <- c(
   "section", "claim_group", "citation_key", "verified", "notes",
-  "review_score", "review_flag", "abstract_check", "claim_type",
+  "review_score", "review_flag", "group_flag", "abstract_check", "claim_type",
   "paraphrase", "paraphrase_eval", "quote",
   "page_or_section", "candidate_quotes", "row_id"
 )
@@ -132,6 +132,9 @@ crd_aud_write <- function(
 #' would take one number (a claim split in two), the first in document order
 #' keeps it. An audit written before `claim_group` existed is numbered in
 #' document order.
+#'
+#' Scores are not carried: `review_score`, `review_flag` and `group_flag` are
+#' dropped, so run [crd_aud_score()] after an update.
 #'
 #' An audit written by cred before 0.14.0 holds one row for a key cited in
 #' several sentences of a paragraph, where each sentence now has its own row.
@@ -1014,6 +1017,23 @@ crd_aud_eval_inline <- function(audit_file,
 #'   \item{6}{Human-reviewed (`yes`, `no`, `corrected`, `context`)}
 #' }
 #'
+#' @section Group flag:
+#' A sentence citing several sources is one claim (its rows share a
+#' `claim_group`, see [crd_aud_write()]). `group_flag` says whether its
+#' sources all support it, and is written on every row of a claim citing two
+#' or more sources:
+#' \describe{
+#'   \item{`all_matched`}{every source matched}
+#'   \item{`mixed`}{some sources matched and some did not: the claim may be
+#'     attributed to the wrong source}
+#'   \item{`none_matched`}{no source matched}
+#' }
+#' A row counts as matched when `verified` is `auto`, `abstract_match`, `yes`
+#' or `corrected`, and as not matched when it is `no_match`, `no` or `NA`. A
+#' `context` row is left out of the count. A single-source claim, or one with
+#' no row left to count, is blank. The flag follows the claim's verdicts, so
+#' it is written afresh on every run, including one with no rows to score.
+#'
 #' @param audit_file `character(1)` path to the audit CSV.
 #' @param env `environment` in which to evaluate inline R expressions,
 #'   passed to [crd_aud_eval_inline()] when needed. Default
@@ -1022,7 +1042,8 @@ crd_aud_eval_inline <- function(audit_file,
 #'   4-digit years (1900--2099) from numeric claim detection. Years like
 #'   "since 2020" are date references, not statistics.
 #' @param overwrite `logical(1)` if `TRUE`, rescore rows that already have
-#'   `review_score`. Default `FALSE`.
+#'   `review_score`. Default `FALSE`. `group_flag` is written afresh on every
+#'   run either way.
 #' @return The updated audit data frame, invisibly. Writes to `audit_file`.
 #' @export
 #' @examples
@@ -1069,12 +1090,23 @@ crd_aud_score <- function(audit_file,
     d$review_flag  <- NA_character_
   }
 
+  # The group flag follows the verdicts of a claim's rows, so it is read
+  # again on every run, whatever `overwrite` says
+  old_flag <- if ("group_flag" %in% names(d)) as.character(d$group_flag) else NULL
+  d$group_flag <- .group_flag(.audit_claims(d), d$verified)
+  flag_moved <- is.null(old_flag) || !all(.same_value(old_flag, d$group_flag))
+
   needs_score <- is.na(d$review_score) | overwrite
   n_target <- sum(needs_score, na.rm = TRUE)
 
   if (n_target == 0L) {
-    message("No rows to score.")
-    return(invisible(d))
+    if (flag_moved) {
+      readr::write_csv(.reorder_cols(d), audit_file, na = "")
+      message("No rows to score; group_flag updated.")
+    } else {
+      message("No rows to score.")
+    }
+    return(invisible(.reorder_cols(d)))
   }
 
   abstract_check <- if ("abstract_check" %in% names(d)) {
@@ -1516,6 +1548,34 @@ crd_aud_fmt_xlsx <- function(audit_file, out_file = NULL) {
 .claim_group_ids <- function(section, paraphrase) {
   key <- paste(section, paraphrase, sep = "\r")
   match(key, unique(key))
+}
+
+# Whether every source of a claim matched, one value per row: "all_matched",
+# "mixed" or "none_matched" on each row of a claim citing two or more sources,
+# NA on a single-source claim. `group` names each row's claim. A row counts as
+# matched when `verified` is auto, abstract_match, yes or corrected, and as not
+# matched when it is no_match, no or NA; context, and any value outside the
+# taxonomy, is left out of the count. A claim with nothing left to count is NA.
+.group_flag <- function(group, verified) {
+  verified <- as.character(verified)
+  hit  <- verified %in% c("auto", "abstract_match", "yes", "corrected")
+  miss <- is.na(verified) | verified %in% c("no_match", "no")
+  out <- rep(NA_character_, length(group))
+  for (g in unique(group[!is.na(group)])) {
+    rows <- !is.na(group) & group == g
+    if (sum(rows) < 2L) next
+    n_hit  <- sum(hit[rows])
+    n_miss <- sum(miss[rows])
+    if (n_hit + n_miss == 0L) next
+    out[rows] <- if (n_miss == 0L) "all_matched" else if (n_hit == 0L) "none_matched" else "mixed"
+  }
+  out
+}
+
+# The claim each row belongs to: its claim_group, or, on an audit written
+# before claim_group existed, its (section, paraphrase).
+.audit_claims <- function(d) {
+  if ("claim_group" %in% names(d)) d$claim_group else .claim_group_ids(d$section, d$paraphrase)
 }
 
 # Stable claim numbers for crd_aud_upd(). `old` is the number each row's

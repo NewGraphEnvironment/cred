@@ -64,6 +64,9 @@ would take one number (a claim split in two), the first in document order
 keeps it. An audit written before \code{claim_group} existed is numbered in
 document order.
 
+Scores are not carried: \code{review_score}, \code{review_flag} and \code{group_flag} are
+dropped, so run \code{\link[=crd_aud_score]{crd_aud_score()}} after an update.
+
 An audit written by cred before 0.14.0 holds one row for a key cited in
 several sentences of a paragraph, where each sentence now has its own row.
 On its first update each sentence takes over that row by its exact text

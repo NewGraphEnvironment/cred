@@ -34,12 +34,40 @@ verdict and quote, whatever the filter hides.
 \item Add a \code{notes} entry if the claim needs correction or explanation.
 \item Click \strong{Update row} to apply, then \strong{Save to CSV} when done.
 }
+}
+
+\section{By claim}{
+
+The \strong{By claim} switch in the top bar lists one row per claim instead: its
+\code{claim_group}, how many sources it cites, its group flag (see
+\code{\link[=crd_aud_score]{crd_aud_score()}}, read from the verdicts as they stand now) and its text.
+A claim is listed when any of its rows passes the filters. Click one to see
+a card per source beside it: verdict, score, page, top quote, the other
+candidate passages folded away, and its own \code{verified} and \code{notes}.
+\strong{Mark all} sets one verdict on every source of the claim, those the
+filters hide included, and applies the notes typed on the cards;
+\strong{Update claim} applies each card's own values. Apply what you type
+before switching views: an edit in one view redraws the other from the
+data, and text typed there and not applied is lost.
+The \strong{Claim} filter shows one claim alone in either view. When the CSV has
+a \code{group_flag} column, Save writes it afresh from the saved verdicts.
 
 The app notices when another session rewrites the CSV (for example
 \code{\link[=crd_aud_verify_all]{crd_aud_verify_all()}} or \code{\link[=crd_aud_score]{crd_aud_score()}} run in a terminal) and says so
 in the top bar. \strong{Reload CSV} reads it again, asking first if you have
 unsaved edits, and \strong{Save to CSV} asks before overwriting a file that
 changed since it was loaded.
+
+Both questions offer \strong{Reload and re-apply my edits}: the file is read
+again and each unsaved edit (a \code{verified} or \code{notes} you changed) is put
+back on its row, found by section, citation key and sentence, since
+\code{\link[=crd_aud_upd]{crd_aud_upd()}} renumbers \code{row_id}. An edit goes back where the cell still
+holds what you changed, and a human verdict also goes over a machine one
+(\code{auto}, \code{abstract_match}, \code{no_match}, \code{NA}) that another run wrote. The
+file's value is kept, and the edit listed, when the row is gone or appears
+twice, when someone else changed the cell since, or, for a verdict, when
+the row now quotes another passage than the one you read. The edits that went back are
+still unsaved: Save writes them with the other session's changes.
 }
 
 \examples{
