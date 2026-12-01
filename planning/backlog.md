@@ -41,7 +41,7 @@ counts them): run `/backlog-sweep` again, the backlog is not finished.
 | - [x] 3 | #60 | 7, 8: store document identity and page, WAL-safe Zotero read (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/69 | A | 1 | fable then opus |
 | - [x] 4 | #61 | 9, 10: docs, pre-commit hook (4 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/75 | B | 2, 3, 5 | sonnet |
 | - [x] 5 | #67 | 11, 12: sentence rows, grouped review (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/70 | C | — | fable then opus |
-| - [ ] 6 | #76 | 12: grouped review (2 issues) | open: start here | A | — | fable then opus |
+| - [x] 6 | #76 | 12: grouped review (2 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/79 | A | — | fable then opus |
 | - [ ] 7 | #77 | 13, 14: citation extraction, store connect doc (3 issues) | open | B | 6 | opus |
 
 Tracks are separate efforts, not moves: none in this repo.
@@ -182,7 +182,7 @@ every such stored paraphrase, so the gate decides how an update carries the join
 
 ### 12. Grouped review
 
-- [ ] Carried by move 6, #76
+- [x] Carried by move 6, #76 (merged in https://github.com/NewGraphEnvironment/cred/pull/79)
 
 **Touches:** `R/review.R`, `R/audit.R`, `tests/testthat/test-review.R`, `tests/testthat/test-score.R`, `vignettes/citation-audit.Rmd`
 
