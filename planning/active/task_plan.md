@@ -69,19 +69,19 @@ This move does both in one PR on branch `76-backlog-move-6-grouped-review-63-64`
 
 ## Phase 3: Reload and re-apply unsaved edits (#64)
 
-- [ ] Tests first, through `testServer()`:
+- [x] Tests first, through `testServer()`:
   - an edit re-applied after another session's `verify_all`-style rewrite that also renumbered `row_id`;
   - an edit whose sentence is gone is named, not applied;
   - a conflicting human verdict on disk is kept and named;
   - a key matching two rows is named;
   - after a re-apply the edit is still unsaved, and Save writes both the disk changes and the edit;
   - both entry points: the Reload modal and the Save modal.
-- [ ] An edit log in the server: a `reactiveVal` of `(section, citation_key, paraphrase, column, base, new, base_quote)`, written only through `set_cells` (Update row, Update claim, Mark all), and cleared on save and on reload. A cell is logged only when its value changes; a row edited twice keeps its first base, and an entry whose value returns to its base is dropped (plan review B1).
-- [ ] Re-apply rules after the plan review (B1, G2, G3): a verdict edit is applied over a machine verdict only when the edit is a human verdict; disk already equal to the edit is a silent no-op; a verdict edit whose row's `quote` changed on disk is a conflict ("the quote changed"); after a re-apply the log holds the applied edits, each base reset to the disk value it was applied over.
-- [ ] Tests set every card input of a claim and assert the log holds exactly the changed cells; "Update claim with nothing changed logs nothing" (B2). The rewrite tests are split (A1): machine-verdict branch, `crd_aud_upd`-style `row_id` renumbering, disk equal to the edit, quote changed.
-- [ ] A pure helper, `.review_reapply(disk, edits)`, returns the updated data and a frame of what was not applied, with the reason for each.
-- [ ] A third button, "Reload and re-apply my edits", in both modals. What was not applied is shown in a modal listing each one.
-- [ ] The roxygen text explains it.
+- [x] An edit log in the server: a `reactiveVal` of `(section, citation_key, paraphrase, column, base, new, base_quote)`, written only through `set_cells` (Update row, Update claim, Mark all), and cleared on save and on reload. A cell is logged only when its value changes; a row edited twice keeps its first base, and an entry whose value returns to its base is dropped (plan review B1).
+- [x] Re-apply rules after the plan review (B1, G2, G3): a verdict edit is applied over a machine verdict only when the edit is a human verdict; disk already equal to the edit is a silent no-op; a verdict edit whose row's `quote` changed on disk is a conflict ("the quote changed"); after a re-apply the log holds the applied edits, each base reset to the disk value it was applied over.
+- [x] Tests set every card input of a claim and assert the log holds exactly the changed cells; "Update claim with nothing changed logs nothing" (B2). The rewrite tests are split (A1): machine-verdict branch, `crd_aud_upd`-style `row_id` renumbering, disk equal to the edit, quote changed.
+- [x] A pure helper, `.review_reapply(disk, edits)`, returns the updated data and a frame of what was not applied, with the reason for each.
+- [x] A third button, "Reload and re-apply my edits", in both modals. What was not applied is shown in a modal listing each one.
+- [x] The roxygen text explains it.
 
 ## Phase 4: Docs and release notes
 

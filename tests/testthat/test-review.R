@@ -348,3 +348,157 @@ test_that("the claim view on an audit with no claim_group says what to run", {
     expect_match(as.character(output$claim_detail$html), "crd_aud_upd")
   })
 })
+
+# --- reload and re-apply unsaved edits (#64) ---------------------------------
+
+edit_log <- function(row, col, base, new, base_quote = "a passage") {
+  d <- review_rows()
+  data.frame(section = d$section[row], citation_key = d$citation_key[row],
+             paraphrase = d$paraphrase[row], col = col, base = base, new = new,
+             base_quote = base_quote)
+}
+
+test_that(".review_reapply puts a human verdict over a machine run's verdict", {
+  disk <- review_rows()
+  disk$verified[1] <- "no_match"                 # a verify_all run since load
+  res <- cred:::.review_reapply(disk, edit_log(1L, "verified", "auto", "yes"))
+  expect_equal(res$data$verified[1], "yes")
+  expect_equal(nrow(res$skipped), 0L)
+  # the log now starts from what the edit was applied over
+  expect_equal(res$applied$base, "no_match")
+})
+
+test_that(".review_reapply leaves a machine verdict alone when the edit is not a human one", {
+  disk <- review_rows()
+  disk$verified[1] <- "abstract_match"
+  res <- cred:::.review_reapply(disk, edit_log(1L, "verified", "auto", "no_match"))
+  expect_equal(res$data$verified[1], "abstract_match")
+  expect_match(res$skipped$reason, "changed on disk")
+})
+
+test_that(".review_reapply finds a row by its key after row_id is renumbered", {
+  disk <- review_rows()
+  disk <- rbind(disk[1L, ], disk)               # a new sentence inserted first
+  disk$citation_key[1] <- "z2020xxxxx"
+  disk$paraphrase[1] <- "a new claim"
+  disk$row_id <- seq_len(nrow(disk))
+  res <- cred:::.review_reapply(disk, edit_log(3L, "verified", "auto", "no"))
+  expect_equal(res$data$verified[res$data$citation_key == "c2020xxxxx"], "no")
+  expect_equal(sum(res$data$verified == "no"), 1L)
+})
+
+test_that(".review_reapply names an edit whose row is gone, or held twice", {
+  disk <- review_rows()[-1L, ]
+  res <- cred:::.review_reapply(disk, edit_log(1L, "verified", "auto", "yes"))
+  expect_equal(nrow(res$applied), 0L)
+  expect_match(res$skipped$reason, "no longer in the audit")
+
+  disk <- review_rows()
+  disk <- rbind(disk, disk[1L, ])
+  res <- cred:::.review_reapply(disk, edit_log(1L, "verified", "auto", "yes"))
+  expect_false(any(res$data$verified == "yes"))
+  expect_match(res$skipped$reason, "more than one row")
+})
+
+test_that(".review_reapply keeps another review on disk and names it", {
+  disk <- review_rows()
+  disk$verified[1] <- "no"
+  disk$notes[2] <- "theirs"
+  edits <- rbind(edit_log(1L, "verified", "auto", "yes"),
+                 edit_log(2L, "notes", NA, "mine"))
+  res <- cred:::.review_reapply(disk, edits)
+  expect_equal(res$data$verified[1], "no")
+  expect_equal(res$data$notes[2], "theirs")
+  expect_equal(nrow(res$skipped), 2L)
+})
+
+test_that(".review_reapply does not put a verdict on a passage the reviewer never read", {
+  disk <- review_rows()
+  disk$quote[1] <- "a different passage"        # refilled, still auto
+  res <- cred:::.review_reapply(disk, edit_log(1L, "verified", "auto", "yes"))
+  expect_equal(res$data$verified[1], "auto")
+  expect_match(res$skipped$reason, "quote changed")
+})
+
+test_that(".review_reapply passes over an edit disk already holds", {
+  disk <- review_rows()
+  disk$verified[1] <- "yes"
+  res <- cred:::.review_reapply(disk, edit_log(1L, "verified", "auto", "yes"))
+  expect_equal(nrow(res$skipped), 0L)
+  expect_equal(nrow(res$applied), 0L)
+})
+
+test_that("the edit log holds only cells that changed, and forgets one set back", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, view = "claim")
+    session$setInputs(claims_tbl_rows_selected = 1L)   # claim 7: rows 1 and 3
+    session$setInputs(card_verified_1 = "auto", card_notes_1 = "",
+                      card_verified_3 = "auto", card_notes_3 = "")
+    session$setInputs(update_claim = 1)
+    expect_equal(nrow(edits()), 0L)
+    session$setInputs(card_verified_3 = "no")
+    session$setInputs(update_claim = 2)
+    expect_equal(nrow(edits()), 1L)
+    expect_equal(edits()$citation_key, "c2020xxxxx")
+    session$setInputs(card_verified_3 = "auto")
+    session$setInputs(update_claim = 3)
+    expect_equal(nrow(edits()), 0L)
+  })
+})
+
+test_that("Reload and re-apply keeps another session's run and the reviewer's edits", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session)
+    session$setInputs(tbl_rows_selected = 1L)
+    session$setInputs(edit_verified = "yes", edit_notes = "checked")
+    session$setInputs(update_row = 1)
+    d <- review_rows()
+    d$verified[c(1L, 2L)] <- "no_match"
+    external_write(f, d)
+    session$elapse(1500)
+
+    session$setInputs(reload_btn = 1)
+    expect_equal(pending(), "reload")
+    session$setInputs(reload_reapply = 1)
+    expect_equal(dat()$verified[dat()$row_id == 1L], "yes")
+    expect_equal(dat()$notes[dat()$row_id == 1L], "checked")
+    expect_equal(dat()$verified[dat()$row_id == 2L], "no_match")
+    expect_true(unsaved())
+    expect_false(disk_changed())
+
+    session$setInputs(save_btn = 1)
+    out <- readr::read_csv(f, show_col_types = FALSE)
+    expect_equal(out$verified[out$row_id %in% 1:2], c("yes", "no_match"))
+    expect_equal(nrow(edits()), 0L)
+  })
+})
+
+test_that("Save onto a changed CSV offers Reload and re-apply", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session)
+    session$setInputs(tbl_rows_selected = 1L)
+    session$setInputs(edit_verified = "yes", edit_notes = "")
+    session$setInputs(update_row = 1)
+    d <- review_rows()[-1L, ]                   # the edited sentence is gone
+    d$verified[1] <- "no_match"
+    external_write(f, d)
+    session$elapse(1500)
+
+    session$setInputs(save_btn = 1)
+    expect_equal(pending(), "save")
+    session$setInputs(reload_reapply = 1)
+    expect_equal(nrow(dat()), 4L)
+    expect_equal(dat()$verified[dat()$row_id == 2L], "no_match")
+    expect_equal(nrow(skipped()), 1L)
+    expect_equal(nrow(edits()), 0L)
+  })
+})

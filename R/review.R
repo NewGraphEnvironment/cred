@@ -35,6 +35,17 @@
 #' unsaved edits, and **Save to CSV** asks before overwriting a file that
 #' changed since it was loaded.
 #'
+#' Both questions offer **Reload and re-apply my edits**: the file is read
+#' again and each unsaved edit (a `verified` or `notes` you changed) is put
+#' back on its row, found by section, citation key and sentence, since
+#' [crd_aud_upd()] renumbers `row_id`. An edit goes back where the cell still
+#' holds what you changed, and a human verdict also goes over a machine one
+#' (`auto`, `abstract_match`, `no_match`, `NA`) that another run wrote. The
+#' file's value is kept, and the edit listed, when the row is gone or appears
+#' twice, when someone else reviewed the cell since, or when the row now
+#' quotes another passage than the one you read. The edits that went back are
+#' still unsaved: Save writes them with the other session's changes.
+#'
 #' @param audit_file `character(1)` path to the audit CSV produced by
 #'   [crd_aud_write()].
 #' @param launch_browser `logical(1)` open the app in the system browser.
@@ -210,16 +221,54 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     disk_changed <- shiny::reactive(!identical(on_disk(), loaded()))
     # The action a modal is waiting to confirm: "reload", "save" or NULL
     pending   <- shiny::reactiveVal(NULL)
+    # The reviewer's unsaved edits, one per changed cell, keyed by the row's
+    # (section, citation_key, paraphrase): `base` is the value the edit was
+    # made over, `base_quote` the quote the reviewer read
+    edits     <- shiny::reactiveVal(.review_no_edits())
+    # The edits the last re-apply could not place, with the reason for each
+    skipped   <- shiny::reactiveVal(NULL)
 
-    do_reload <- function() {
+    do_reload <- function(reapply = FALSE) {
       if (!file.exists(audit_file)) {
         shiny::showNotification(paste("Cannot reload:", audit_file, "is gone."),
                                 type = "error")
         return(invisible())
       }
-      dat(readr::read_csv(audit_file, show_col_types = FALSE))
+      disk <- readr::read_csv(audit_file, show_col_types = FALSE)
       loaded(.review_file_stamp(audit_file))
-      unsaved(FALSE)
+      if (!reapply) {
+        dat(disk)
+        edits(.review_no_edits())
+        unsaved(FALSE)
+        return(invisible())
+      }
+      res <- .review_reapply(disk, shiny::isolate(edits()))
+      dat(res$data)
+      edits(res$applied)
+      unsaved(nrow(res$applied) > 0L)
+      skipped(res$skipped)
+      if (nrow(res$skipped) > 0L) {
+        shiny::showModal(shiny::modalDialog(
+          title = "Edits not re-applied",
+          shiny::p("These edits were not applied; the value on disk was kept."),
+          shiny::tags$table(class = "group-tbl",
+            shiny::tags$tr(lapply(c("Citation key", "Column", "Your value", "Why"),
+                                  shiny::tags$th)),
+            lapply(seq_len(nrow(res$skipped)), function(j) {
+              k <- res$skipped[j, , drop = FALSE]
+              shiny::tags$tr(
+                shiny::tags$td(k$citation_key), shiny::tags$td(k$col),
+                shiny::tags$td(if (is.na(k$new)) "(NA)" else k$new),
+                shiny::tags$td(k$reason)
+              )
+            })
+          ),
+          easyClose = TRUE, footer = shiny::modalButton("OK")
+        ))
+      } else {
+        shiny::showNotification(sprintf("Reloaded; %d edit%s re-applied.",
+          nrow(res$applied), if (nrow(res$applied) == 1L) "" else "s"))
+      }
     }
     do_save <- function() {
       d <- dat()
@@ -230,6 +279,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
       }
       readr::write_csv(d, audit_file, na = "")
       loaded(.review_file_stamp(audit_file))
+      edits(.review_no_edits())
       unsaved(FALSE)
       last_save(Sys.time())
       message("Saved ", nrow(dat()), " rows to ", audit_file)
@@ -240,10 +290,18 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         text,
         footer = shiny::tagList(
           shiny::actionButton("modal_cancel", "Cancel"),
+          if (unsaved())
+            shiny::actionButton("reload_reapply", "Reload and re-apply my edits",
+                                class = "btn-primary"),
           shiny::actionButton(confirm_id, confirm_label, class = "btn-danger")
         )
       ))
     }
+    shiny::observeEvent(input$reload_reapply, {
+      pending(NULL)
+      shiny::removeModal()
+      do_reload(reapply = TRUE)
+    })
     shiny::observeEvent(input$modal_cancel, {
       pending(NULL)
       shiny::removeModal()
@@ -259,8 +317,10 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     # Reload from disk, asking first when edits are unsaved
     shiny::observeEvent(input$reload_btn, {
       if (unsaved()) {
-        ask("reload", "Reloading discards your unsaved edits.",
-            "reload_confirm", "Discard and reload")
+        ask("reload", paste(
+          "Reloading discards your unsaved edits, unless you re-apply them",
+          "to the file as it is now."
+        ), "reload_confirm", "Discard and reload")
       } else {
         do_reload()
       }
@@ -621,7 +681,29 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     # makes goes through here.
     set_cells <- function(d, idx, col, value) {
       value <- if (is.null(value) || identical(value, "")) NA_character_ else value
-      d[[col]][idx] <- value
+      log <- shiny::isolate(edits())
+      for (i in idx) {
+        old <- as.character(d[[col]][i])
+        if (.same_value(old, value)) next
+        hit <- which(.same_value(log$section, d$section[i]) &
+                       .same_value(log$citation_key, d$citation_key[i]) &
+                       .same_value(log$paraphrase, d$paraphrase[i]) &
+                       log$col == col)
+        if (length(hit) > 0L) {
+          log$new[hit] <- value
+          # Set back to where it started: nothing left to re-apply
+          log <- log[!(seq_len(nrow(log)) %in% hit & .same_value(log$base, value)), ,
+                     drop = FALSE]
+        } else {
+          log <- rbind(log, data.frame(
+            section = d$section[i], citation_key = d$citation_key[i],
+            paraphrase = d$paraphrase[i], col = col, base = old, new = value,
+            base_quote = as.character(d$quote[i])
+          ))
+        }
+        d[[col]][i] <- value
+      }
+      edits(log)
       d
     }
 
@@ -680,7 +762,8 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         ask("save", paste(
           "The CSV changed on disk since it was loaded, perhaps by",
           "crd_aud_verify_all() or crd_aud_score() in another session.",
-          "Saving overwrites those changes; Reload first to keep them."
+          "Saving overwrites those changes. Reload and re-apply keeps them",
+          "and puts your edits back on top."
         ), "save_confirm", "Overwrite")
       } else {
         do_save()
@@ -804,4 +887,56 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     ),
     shiny::tags$div(id = toggle_id, style = "display:none; margin-top:6px;", items)
   )
+}
+
+.review_no_edits <- function() {
+  data.frame(section = character(), citation_key = character(),
+             paraphrase = character(), col = character(), base = character(),
+             new = character(), base_quote = character())
+}
+
+# Put unsaved `edits` (see .review_no_edits()) back onto `disk`, the audit as
+# another session left it. Each edit finds its row by (section, citation_key,
+# paraphrase), since crd_aud_upd() renumbers row_id. It is applied where the
+# cell still holds the value the edit was made over; a verdict edit also over
+# a machine verdict, when the edit is a human one. It is not applied, and is
+# named, when its row is gone or held twice, when the cell now holds another
+# value (a different review), or when a verdict edit's row now quotes another
+# passage than the one the reviewer read. An edit disk already holds needs
+# nothing. Returns `data`, `applied` (the edits still to save, each based on
+# the value it was applied over) and `skipped` (with a `reason`).
+.review_reapply <- function(disk, edits) {
+  machine <- c("auto", "abstract_match", "no_match")
+  human   <- c("yes", "no", "corrected", "context")
+  applied <- .review_no_edits()
+  skipped <- cbind(.review_no_edits(), reason = character())
+  for (j in seq_len(nrow(edits))) {
+    e <- edits[j, , drop = FALSE]
+    rows <- which(.same_value(disk$section, e$section) &
+                    .same_value(disk$citation_key, e$citation_key) &
+                    .same_value(disk$paraphrase, e$paraphrase))
+    why <- NULL
+    if (length(rows) == 0L) {
+      why <- "its sentence is no longer in the audit"
+    } else if (length(rows) > 1L) {
+      why <- "its sentence and key are on more than one row"
+    } else {
+      cur <- as.character(disk[[e$col]][rows])
+      if (.same_value(cur, e$new)) next
+      if (e$col == "verified" && !.same_value(as.character(disk$quote[rows]), e$base_quote)) {
+        why <- "the quote changed since you reviewed it"
+      } else if (.same_value(cur, e$base) ||
+                   (e$col == "verified" && (is.na(cur) || cur %in% machine) &&
+                      e$new %in% human)) {
+        disk[[e$col]][rows] <- e$new
+        e$base <- cur
+        e$base_quote <- as.character(disk$quote[rows])
+        applied <- rbind(applied, e)
+      } else {
+        why <- paste0("changed on disk to ", if (is.na(cur)) "(NA)" else cur)
+      }
+    }
+    if (!is.null(why)) skipped <- rbind(skipped, cbind(e, reason = why))
+  }
+  list(data = disk, applied = applied, skipped = skipped)
 }

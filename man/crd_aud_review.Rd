@@ -54,6 +54,17 @@ The app notices when another session rewrites the CSV (for example
 in the top bar. \strong{Reload CSV} reads it again, asking first if you have
 unsaved edits, and \strong{Save to CSV} asks before overwriting a file that
 changed since it was loaded.
+
+Both questions offer \strong{Reload and re-apply my edits}: the file is read
+again and each unsaved edit (a \code{verified} or \code{notes} you changed) is put
+back on its row, found by section, citation key and sentence, since
+\code{\link[=crd_aud_upd]{crd_aud_upd()}} renumbers \code{row_id}. An edit goes back where the cell still
+holds what you changed, and a human verdict also goes over a machine one
+(\code{auto}, \code{abstract_match}, \code{no_match}, \code{NA}) that another run wrote. The
+file's value is kept, and the edit listed, when the row is gone or appears
+twice, when someone else reviewed the cell since, or when the row now
+quotes another passage than the one you read. The edits that went back are
+still unsaved: Save writes them with the other session's changes.
 }
 
 \examples{
