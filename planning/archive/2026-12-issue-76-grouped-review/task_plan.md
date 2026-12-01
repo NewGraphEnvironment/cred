@@ -100,8 +100,8 @@ This move does both in one PR on branch `76-backlog-move-6-grouped-review-63-64`
 - [x] `devtools::document()`; `pkgdown::check_pkgdown()`
 - [x] `devtools::check()` (vignette builds)
 - [x] `/code-check` clean (once over the branch with `/code-check branch`, three-round floor) — four rounds, ended on an enumeration (review-verdict.md)
-- [ ] PWF checkboxes match landed work
-- [ ] `/planning-archive` on completion, then `/gh-pr-push` (body: `Closes #63`, `Closes #64`, `Closes #76`, `Bump: minor`)
+- [x] PWF checkboxes match landed work
+- [x] `/planning-archive` on completion, then `/gh-pr-push` (body: `Closes #63`, `Closes #64`, `Closes #76`, `Bump: minor`)
 
 How each change is proved:
 - `group_flag` by `test-score.R` cases over every value and edge.
