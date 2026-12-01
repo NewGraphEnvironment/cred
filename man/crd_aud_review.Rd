@@ -46,7 +46,9 @@ a card per source beside it: verdict, score, page, top quote, the other
 candidate passages folded away, and its own \code{verified} and \code{notes}.
 \strong{Mark all} sets one verdict on every source of the claim, those the
 filters hide included, and applies the notes typed on the cards;
-\strong{Update claim} applies each card's own values.
+\strong{Update claim} applies each card's own values. Apply what you type
+before switching views: an edit in one view redraws the other from the
+data, and text typed there and not applied is lost.
 The \strong{Claim} filter shows one claim alone in either view. When the CSV has
 a \code{group_flag} column, Save writes it afresh from the saved verdicts.
 

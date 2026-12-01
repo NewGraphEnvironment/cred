@@ -545,3 +545,38 @@ test_that(".review_live_flag reads the verdicts now, with or without claim_group
   expect_equal(cred:::.review_live_flag(d, d),
                c("all_matched", "none_matched", "all_matched", NA, "none_matched"))
 })
+
+test_that("a verdict outside the list stays the dropdown's value", {
+  ch <- cred:::.review_verdict_choices("Yes")
+  expect_equal(unname(ch[1]), "Yes")
+  expect_true(all(cred:::.review_verified_choices %in% ch))
+  expect_equal(cred:::.review_verdict_choices("auto"), cred:::.review_verified_choices)
+  expect_equal(cred:::.review_verdict_choices(NA), cred:::.review_verified_choices)
+})
+
+test_that("a card shows a hand-edited verdict as selected", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  d <- review_rows()
+  d$verified[3] <- "Yes"
+  readr::write_csv(d, f, na = "")
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, view = "claim")
+    session$setInputs(claims_tbl_rows_selected = 1L)
+    expect_match(as.character(output$claim_detail$html), '<option value="Yes" selected>')
+  })
+})
+
+test_that("a cleared Mark all box changes nothing", {
+  skip_if_not_installed("shiny")
+  f <- review_server_csv()
+  on.exit(unlink(f))
+  shiny::testServer(cred:::.crd_aud_review_server(f), {
+    set_filters(session, view = "claim")
+    session$setInputs(claims_tbl_rows_selected = 1L)
+    session$setInputs(mark_all_status = "", mark_all = 1)
+    expect_equal(dat()$verified, review_rows()$verified)
+    expect_false(unsaved())
+  })
+})

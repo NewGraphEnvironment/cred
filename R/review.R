@@ -26,7 +26,9 @@
 #' candidate passages folded away, and its own `verified` and `notes`.
 #' **Mark all** sets one verdict on every source of the claim, those the
 #' filters hide included, and applies the notes typed on the cards;
-#' **Update claim** applies each card's own values.
+#' **Update claim** applies each card's own values. Apply what you type
+#' before switching views: an edit in one view redraws the other from the
+#' data, and text typed there and not applied is lost.
 #' The **Claim** filter shows one claim alone in either view. When the CSV has
 #' a `group_flag` column, Save writes it afresh from the saved verdicts.
 #'
@@ -554,7 +556,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
         shiny::fluidRow(
           shiny::column(3,
             shiny::selectInput("edit_verified", "Set verified:",
-              choices  = .review_verified_choices,
+              choices  = .review_verdict_choices(row$verified),
               selected = ifelse(is.na(row$verified), "", row$verified),
               width    = "100%")
           ),
@@ -650,7 +652,7 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
           shiny::fluidRow(
             shiny::column(4,
               shiny::selectInput(paste0("card_verified_", id), "Verified:",
-                choices  = .review_verified_choices,
+                choices  = .review_verdict_choices(r$verified),
                 selected = ifelse(is.na(r$verified), "", r$verified),
                 width    = "100%")
             ),
@@ -717,6 +719,8 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
     shiny::observeEvent(input$mark_all, {
       rows <- claim_rows()
       if (is.null(rows) || nrow(rows) == 0L) return()
+      # A cleared box sends "": never read that as clearing every verdict
+      if (!isTRUE(input$mark_all_status %in% c("yes", "no", "corrected", "context"))) return()
       d <- dat()
       # Notes typed on a card and not yet applied go in first: the verdicts
       # below redraw every card from dat()
@@ -963,4 +967,14 @@ crd_aud_review <- function(audit_file, launch_browser = TRUE) {
 # stand now, each row's claim found as crd_aud_score() finds it.
 .review_live_flag <- function(d, full) {
   .group_flag(.audit_claims(full), full$verified)[match(d$row_id, full$row_id)]
+}
+
+# The verdict choices for a row's dropdown, with its own value added when it
+# is not among them (a hand-edited CSV), so the dropdown shows and sends that
+# value rather than the first choice.
+.review_verdict_choices <- function(current) {
+  v <- as.character(current)[1L]
+  if (is.na(v) || v %in% .review_verified_choices) return(.review_verified_choices)
+  names(v) <- v
+  c(v, .review_verified_choices)
 }
