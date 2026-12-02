@@ -1,6 +1,6 @@
 # Changelog
 
-## cred (development version)
+## cred 0.17.0
 
 - The audit no longer reads a citation inside an HTML comment that opens
   and closes on one line (`<!-- ... -->`); a comment over several lines

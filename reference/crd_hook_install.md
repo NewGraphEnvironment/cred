@@ -115,5 +115,5 @@ if (nzchar(Sys.which("git"))) {
   grep("^AUDIT_CSV=", readLines(hook), value = TRUE)
   unlink(repo, recursive = TRUE)
 }
-#> Installed the cred pre-commit hook at /tmp/RtmphFE66o/report_1a3327387926/.git/hooks/pre-commit; it checks qa/citation_audit.csv. Every worktree of this repository shares it.
+#> Installed the cred pre-commit hook at /tmp/Rtmp1lApr5/report_1a861ecd05b3/.git/hooks/pre-commit; it checks qa/citation_audit.csv. Every worktree of this repository shares it.
 ```
