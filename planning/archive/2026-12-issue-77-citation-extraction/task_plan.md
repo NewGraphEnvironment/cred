@@ -62,7 +62,7 @@ The probe ran in the scratchpad and will be committed as `data-raw/`. It compare
 
 - [x] Tests pass (`devtools::test()`, error grep)
 - [x] `lintr::lint_package()` 0 lints; `devtools::document()`; `pkgdown::check_pkgdown()`
-- [ ] `devtools::check()` clean
+- [x] `devtools::check()` clean (0 errors, 0 warnings; the 3 NOTEs are on main)
 - [x] Re-run `data-raw/citation_compare-pandoc.R` on the five reports after the change: 0 disagreements
 - [x] `/code-check branch` (three-round floor)
 - [x] PWF checkboxes match landed work
