@@ -22,3 +22,9 @@
   used); `.chapter_order()` / `.section_name()` read `.qmd`; tests in test-rmd.R and an
   end-to-end `crd_aud_write()` on two `.qmd` chapters; mutation: 9 failures without the fixes.
 - Next: Phase 3, store connect doc
+
+## Phase 3, 2026-12-02
+
+- Completed: batch 14 re-check (FREE #74); `?crd_store_connect` points to `crd_store_push()`;
+  grep found no other copy (two NEWS.md hits are a historical entry on another subject).
+- Next: Phase 4, docs and release prep

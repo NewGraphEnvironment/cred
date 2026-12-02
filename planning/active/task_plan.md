@@ -48,8 +48,8 @@ The probe ran in the scratchpad and will be committed as `data-raw/`. It compare
 
 ## Phase 3: Batch 14 — store connect doc (#74)
 
-- [ ] Before building: `members_check.sh ... --batch 14`, as in Phase 1
-- [ ] Replace the sentence at `R/store.R:528-530` with a pointer to `crd_store_push()`; `devtools::document()`; grep R/, man/, vignettes/, README.Rmd and CLAUDE.md for other copies (plan-mode grep: none outside `R/store.R` and its `.Rd`)
+- [x] Before building: `members_check.sh ... --batch 14`, as in Phase 1
+- [x] Replace the sentence at `R/store.R:528-530` with a pointer to `crd_store_push()`; `devtools::document()`; grep R/, man/, vignettes/, README.Rmd and CLAUDE.md for other copies (plan-mode grep: none outside `R/store.R` and its `.Rd`)
 
 ## Phase 4: Docs and release prep
 
