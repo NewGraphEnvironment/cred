@@ -43,23 +43,23 @@ pandoc's rule depends on the block a comment sits in, measured case by case: a c
 from `<!--` to the first `-->`; in a top-level paragraph it runs on across lines and blank
 lines, even from mid-paragraph; a list item, blockquote, heading, table row or footnote
 keeps it, so one that opens there and closes outside is text and the citations after it
-render; an `<!--` never closed, or escaped by an odd number of backslashes, is text.
+render; in a block pandoc reads word for word (`~~~` code, `<script>`, raw LaTeX, a
+multiline table cell) an `<!--` is text; `<!-->` and `<!--->` are empty comments; an
+`<!--` never closed, or escaped by an odd number of backslashes, is text.
 
-The audit does not parse blocks as pandoc does. A first attempt mirrored the containers
-with the line classes `.rmd_paragraphs()` knows, and review kept finding blocks it misread
-(fancy and definition lists, simple and grid tables, a list inside a quote) in the
-direction that drops a rendered citation unseen. So the audit hides a key only where every
-block agrees that pandoc hides it, and reads the rest:
+The audit does not parse blocks as pandoc does, so it hides a key only in a comment that
+opens and closes on one line, and reads a key in a comment across lines. Two richer rules
+were tried in review and each dropped rendered citations unseen: one mirroring pandoc's
+containers with the line classes `.rmd_paragraphs()` knows (it misread fancy and
+definition lists, simple and grid tables, a list inside a quote), and one treating an
+unindented `<!--` after a blank line as a block comment (it is text inside `~~~` code,
+`<script>`, raw LaTeX or a multiline table, and the mask ran on to a later `-->`). Where
+the audit is unsure it errs loud: a row for a citation pandoc hides costs a review, where
+a missed citation costs a claim nobody checks. The real commented-out citations measured
+above are all one-line comments.
 
-- a comment that opens and closes on one line;
-- a block comment: its `<!--` starts an unindented line at the start of a block (the
-  first line, or after a blank line), which pandoc reads as an HTML block that runs to the
-  first `-->`, blank lines included.
-
-This runs on the document after code chunks and YAML front matter are blanked, so a `<!--`
-inside an R string opens nothing. Where the audit is unsure it errs loud: a row for a
-citation pandoc hides costs a review, where a missed citation costs a claim nobody checks.
-The real commented-out citations measured above are all of the two hidden kinds.
+This runs on the document after code chunks and YAML front matter are blanked, so a
+`<!--` inside an R string opens nothing.
 
 A key inside a comment is masked, not deleted with the comment: the paragraph's text, and
 so the paraphrase of every rendered citation sharing it, stays as written, and
@@ -69,31 +69,28 @@ the text.
 
 ## Where the audit still differs from pandoc
 
-The oracle test in `tests/testthat/test-rmd.R` holds every case below and each that
-agrees, and fails when one changes direction. It enumerates the constructs that can hold
-an `<!--` or a `-->` (paragraphs, every list form, quotes, headings, every table form,
-footnotes, definition lists, line blocks, fenced divs, raw HTML and LaTeX, code, math,
-links, attributes, escapes). Decided by the owner on 2026-12-01: none of these occurs in
-the measured chapters, so each waits for a document that needs it.
+The oracle test in `tests/testthat/test-rmd.R` holds every case below, and each case that
+agrees, and fails when one changes direction. Its comment cases probe each construct
+review found able to hold an `<!--` or a `-->`: paragraphs, list forms, quotes, headings,
+table forms, footnotes, definition lists, line blocks, fenced divs, raw HTML and LaTeX,
+code, math, links, attributes and escapes. Decided by the owner on 2026-12-01: none of
+these occurs in the measured chapters, so each waits for a document that needs it.
 
 **Loud** (the audit reads a key pandoc does not render; an extra row to review):
 
 - an email address (`someone.else@example.org` reads `example.org`), a URL containing
   `@key`, an escaped `\@key`, and `` `@key` `` in inline code;
-- a comment pandoc hides that is neither on one line nor a block comment: one wrapped
-  across lines of a paragraph, list item or quote, or running on from a heading, a table,
-  a footnote's continuation, a fenced div or raw HTML.
+- a key in a comment across lines that pandoc hides: a commented-out block, or a comment
+  wrapped across lines of a paragraph.
 
 **Silent** (the audit misses a citation pandoc renders):
 
 - a braced key, `@{key}`, which the audit does not read;
 - a key under 8 characters (`[@doe2021]`), dropped by `min_key_chars`, an argument a
   document with short keys lowers;
-- an `<!--` pandoc prints as text, closed later on the same line: in inline code, math, an
-  autolink, a link destination or an attribute value, or the early-closing `<!-->`. The
-  mask reaches only to that line's `-->`;
-- a block comment whose first `-->` sits inside a code chunk, which the audit blanks
-  before it looks: the mask runs on to the next `-->` after the chunk.
+- an `<!--` pandoc prints as text, closed by a `-->` later on the same line: in inline
+  code, math, a link destination or an attribute value. The mask reaches only to that
+  `-->`.
 
 ## Quarto cross-references
 

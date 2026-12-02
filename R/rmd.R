@@ -43,8 +43,10 @@ crd_chnk_strip <- function(lines) {
 #' opens with `2019. ` or `> 5` stays in its sentence. A leading YAML front
 #' matter block is skipped.
 #'
-#' A key inside an HTML comment (`<!-- ... -->`) is not read, because pandoc
-#' renders nothing there. The comment's text stays in the paragraph, so the
+#' A key inside an HTML comment that opens and closes on one line
+#' (`<!-- ... -->`) is not read, because pandoc renders nothing there. A key in
+#' a comment over several lines is read: whether pandoc hides it depends on the
+#' block it sits in, and a row to review is cheaper than a citation missed. The comment's text stays in the paragraph, so the
 #' paraphrase of a citation beside it is the sentence as written.
 #'
 #' In a Quarto document (`.qmd`), a key of the form `@<type>-<label>` with one
@@ -212,8 +214,8 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 )
 
 # The citation keys a paragraph cites, as the audit reads them, and where each
-# starts in the paragraph's text. A key inside an HTML comment is left out,
-# because pandoc renders nothing there, and so is a Quarto cross-reference in
+# starts in the paragraph's text. A key inside a one-line HTML comment is left
+# out, because pandoc renders nothing there, and so is a Quarto cross-reference in
 # a .qmd.
 .para_keys <- function(p, rd, min_key_chars = 8L) {
   key_pat <- "@([A-Za-z][A-Za-z0-9_:./-]+)"
@@ -240,45 +242,45 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   as.character(unlist(keys, use.names = FALSE))
 }
 
-# Spans of the HTML comments the audit is sure pandoc hides. pandoc's rule
-# depends on the block a comment sits in (a list item, blockquote, table row
-# or footnote keeps it; a top-level paragraph lets it run on), and the audit
-# does not parse blocks as pandoc does, so it hides keys only where every
-# block agrees, and reads the rest: a wrong guess then costs a row to review,
-# never a citation dropped unseen. A comment is hidden when
-#
-# - it opens and closes (its first `-->`) on one line, or
-# - its `<!--` starts an unindented line at the start of a block (the first
-#   line, or after a blank line), an HTML block that runs to the first `-->`.
-#
-# An `<!--` never closed is text, and so is one escaped by an odd number of
-# backslashes (`\<!--`; `\\<!--` is an escaped backslash, then a comment).
-# research/citation-extraction.md lists where this differs from pandoc.
-# Returns a two-column matrix (start, end) of positions in the lines joined by
-# "\n".
+# Spans of the HTML comments the audit is sure pandoc hides: those that open
+# and close (at the first `-->`) on one line. pandoc's rule for a comment
+# across lines depends on the block it sits in (a top-level paragraph lets it
+# run on; a list item, quote, table row, footnote, or a block pandoc reads
+# word for word, such as `~~~` code or raw LaTeX, does not), and the audit does
+# not parse blocks as pandoc does, so it reads the keys in such a comment: a
+# wrong guess then costs a row to review, never a citation dropped unseen.
+# `<!-->` and `<!--->` are empty comments, as pandoc reads them. An `<!--`
+# escaped by an odd number of backslashes (`\<!--`; `\\<!--` is an escaped
+# backslash, then a comment) is text. research/citation-extraction.md lists
+# where this differs from pandoc. Returns a two-column matrix (start, end) of
+# positions in the lines joined by "\n".
 .comment_spans <- function(lines) {
   none <- matrix(integer(), ncol = 2L)
-  full <- paste(lines, collapse = "\n")
-  opens <- gregexpr("<!--", full, fixed = TRUE)[[1]]
-  if (opens[1L] == -1L) return(none)
-  closes <- gregexpr("-->", full, fixed = TRUE)[[1]]
-  if (closes[1L] == -1L) return(none)
-
-  line_start <- cumsum(c(1L, nchar(lines[-length(lines)]) + 1L))
   spans <- list()
-  after <- 0L
-  for (o in as.integer(opens)) {
-    if (o <= after) next
-    l <- findInterval(o, line_start)
-    before <- substr(lines[l], 1L, o - line_start[l])
-    slashes <- attr(regexpr("\\\\*$", before), "match.length")
-    if (slashes %% 2L == 1L) next                                 # escaped: text
-    c_at <- closes[closes >= o + 4L][1L]
-    if (is.na(c_at)) next                                         # never closed: text
-    block <- !nzchar(before) && (l == 1L || !nzchar(trimws(lines[l - 1L])))
-    if (!block && findInterval(c_at, line_start) != l) next      # unsure: read its keys
-    spans[[length(spans) + 1L]] <- c(o, c_at + 2L)
-    after <- c_at + 2L
+  line_start <- cumsum(c(1L, nchar(lines[-length(lines)]) + 1L))
+  for (l in grep("<!--", lines, fixed = TRUE)) {
+    x <- lines[l]
+    from <- 1L
+    repeat {
+      o <- regexpr("<!--", substring(x, from), fixed = TRUE)
+      if (o == -1L) break
+      o <- from + as.integer(o) - 1L
+      slashes <- attr(regexpr("\\\\*$", substr(x, 1L, o - 1L)), "match.length")
+      rest <- substring(x, o + 4L)
+      if (slashes %% 2L == 1L) {                       # escaped: text
+        from <- o + 4L
+        next
+      }
+      if (startsWith(rest, ">") || startsWith(rest, "->")) {   # empty comment
+        from <- o + 4L + if (startsWith(rest, ">")) 1L else 2L
+        next
+      }
+      c_at <- regexpr("-->", rest, fixed = TRUE)
+      if (c_at == -1L) break                           # not closed on this line: read
+      end <- o + 4L + as.integer(c_at) + 1L            # the comment's last `>`
+      spans[[length(spans) + 1L]] <- line_start[l] + c(o, end) - 1L
+      from <- end + 1L
+    }
   }
   if (length(spans) == 0L) return(none)
   do.call(rbind, spans)

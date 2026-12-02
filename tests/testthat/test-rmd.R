@@ -426,20 +426,27 @@ test_that("a key inside a one-line HTML comment gives no row", {
   expect_equal(res$citation_key, "jones2019BeaverEcology")
 })
 
-test_that("a comment spanning lines and blank lines hides every key inside it", {
+test_that("a comment across lines is read, whatever its block", {
+  # pandoc hides it in some blocks and not others (a `~~~` block, raw LaTeX, a
+  # list item); the audit reads its keys rather than risk a silent miss
   tmp <- write_tmp_rmd(c(
     "<!-- An earlier draft said",
     "fry counts fell in every reach [@smith2020SalmonHabitat].",
-    "",
-    "Beaver dams were blamed [@doe2021NoFile].",
     "-->",
     "",
     "Beaver dams raise water tables in small valleys [@jones2019BeaverEcology]."
   ))
   on.exit(unlink(tmp))
-  res <- crd_cit_ext_rmd(tmp)
-  expect_equal(res$citation_key, "jones2019BeaverEcology")
-  expect_equal(res$line_num, 7L)
+  expect_equal(crd_cit_ext_rmd(tmp)$citation_key,
+               c("smith2020SalmonHabitat", "jones2019BeaverEcology"))
+})
+
+test_that("an empty comment, `<!-->` or `<!--->`, hides nothing after it", {
+  tmp <- write_tmp_rmd(
+    "Beaver dams <!--> raise water tables [@jones2019BeaverEcology] <!---> in valleys -->."
+  )
+  on.exit(unlink(tmp))
+  expect_equal(.cit_keys_file(tmp), "jones2019BeaverEcology")
 })
 
 test_that("a comment inside a paragraph hides its key and leaves the text as written", {
@@ -530,8 +537,9 @@ test_that("a comment inside a code chunk is already blanked with the chunk", {
 # one of three: the audit reads exactly the keys pandoc reads; it reads more
 # (`loud`: a row for a citation pandoc hides, which costs a review); or it
 # reads fewer (`silent`: a rendered citation the audit misses). The comment
-# cases enumerate the constructs that can hold an `<!--` or a `-->`. A change
-# on either side moves a case between lists and shows here.
+# cases probe each construct review found able to hold an `<!--` or a `-->`
+# (code-check rounds 1 to 5). A change on either side moves a case between
+# lists and shows here.
 cite_oracle <- function(txt) {
   tf <- tempfile(fileext = ".md")
   on.exit(unlink(tf))
@@ -572,7 +580,6 @@ test_that("the audit reads the keys pandoc reads, and errs loud where it differs
     handle = "Ping @newgraphenv on the site.",
     bookdown_ref = "Figure \\@ref(fig:temp-plot) shows it.",
     para_one = "Text <!-- [@aaaa2020Aaaa] --> more [@bbbb2020Bbbb]",
-    block_comment = "<!-- [@aaaa2020Aaaa]\n\n-->\n\nAfter [@bbbb2020Bbbb]",
     bullet_close = "- item <!-- [@aaaa2020Aaaa] --> [@bbbb2020Bbbb]",
     bullet_leaves = "* a <!-- [@aaaa2020Aaaa]\n* b [@bbbb2020Bbbb] -->\n* c [@cccc2020Cccc]",
     ordered_leaves = "1. a <!-- [@aaaa2020Aaaa]\n2. b [@bbbb2020Bbbb] -->\n3. c [@cccc2020Cccc]",
@@ -581,7 +588,6 @@ test_that("the audit reads the keys pandoc reads, and errs loud where it differs
     list_cont_next = "- a\n\n  more <!-- [@aaaa2020Aaaa]\n\n- next [@bbbb2020Bbbb] -->",
     list_no_blank = "- item a [@aaaa2020Aaaa]\n<!-- - item b [@bbbb2020Bbbb]\n- item c [@cccc2020Cccc] -->\n- item d [@dddd2020Dddd].",
     list_own_lines = "- item a [@aaaa2020Aaaa]\n<!--\n- item b [@bbbb2020Bbbb]\n-->\n- item d [@dddd2020Dddd].",
-    list_blank = "- item a [@aaaa2020Aaaa]\n\n<!--\n- item b [@bbbb2020Bbbb]\n-->\n\n- item d [@dddd2020Dddd].",
     quote_one = "> Quote <!-- [@aaaa2020Aaaa] --> more [@bbbb2020Bbbb]",
     quote_escapes = "> Quote <!-- [@aaaa2020Aaaa]\n\nPara [@bbbb2020Bbbb] -->\n\nAfter [@cccc2020Cccc]",
     quote_blank = "> a <!-- [@aaaa2020Aaaa]\n\n> b [@bbbb2020Bbbb] -->",
@@ -615,7 +621,14 @@ test_that("the audit reads the keys pandoc reads, and errs loud where it differs
     close_first = "Text --> [@aaaa2020Aaaa] <!-- [@bbbb2020Bbbb] --> [@cccc2020Cccc]",
     two_inline = "A <!-- [@aaaa2020Aaaa] --> b [@bbbb2020Bbbb] <!-- [@cccc2020Cccc] --> c.",
     tilde_comment = "~~~\nx <!-- y\n~~~\n\nShown [@aaaa2020Aaaa]\n\nz -->",
-    indent_comment = "Para.\n\n    code <!-- y\n\nShown [@aaaa2020Aaaa]\n\nz -->"
+    indent_comment = "Para.\n\n    code <!-- y\n\nShown [@aaaa2020Aaaa]\n\nz -->",
+    autolink = "See <http://x.org/<!--> then [@aaaa2020Aaaa] and -->.",
+    early_close = "Empty <!--> then [@aaaa2020Aaaa] and -->.",
+    empty_dash = "Empty <!---> then [@aaaa2020Aaaa] and -->.",
+    block_early = "<!-->\ntext [@aaaa2020Aaaa]\n-->",
+    block_tilde = "~~~\n\n<!-- x\n~~~\n\nShown [@aaaa2020Aaaa]\n\n<!-- y -->",
+    block_script = "<script>\n\n<!-- x\n</script>\n\nShown [@aaaa2020Aaaa]\n\n<!-- y -->",
+    block_latex = "\\begin{verbatim}\n\n<!-- x\n\\end{verbatim}\n\nShown [@aaaa2020Aaaa]\n\n<!-- y -->"
   )
   loud <- c(
     email = "Write to someone.else@example.org about it.",
@@ -624,10 +637,12 @@ test_that("the audit reads the keys pandoc reads, and errs loud where it differs
     inline_code = "Code `@smith2020SalmonHabitat` here.",
     para_lines = "Text <!-- x\n[@aaaa2020Aaaa] --> [@bbbb2020Bbbb]",
     para_blank = "Text <!-- x\n\n[@aaaa2020Aaaa]\n\n--> [@bbbb2020Bbbb]",
+    block_comment = "<!-- [@aaaa2020Aaaa]\n\n-->\n\nAfter [@bbbb2020Bbbb]",
     block_indented = "  <!-- [@aaaa2020Aaaa]\n\n-->\n\nAfter [@bbbb2020Bbbb]",
     block_after_para = "Para [@aaaa2020Aaaa] .\n<!--\n\nHidden [@bbbb2020Bbbb]\n\n-->\n\nAfter [@cccc2020Cccc]",
     bullet_lazy = "- item <!-- x\nlazy [@aaaa2020Aaaa] --> [@bbbb2020Bbbb]",
     list_cont = "- a <!-- [@aaaa2020Aaaa]\n\n  more [@bbbb2020Bbbb] -->\n\nAfter [@cccc2020Cccc]",
+    list_blank = "- item a [@aaaa2020Aaaa]\n\n<!--\n- item b [@bbbb2020Bbbb]\n-->\n\n- item d [@dddd2020Dddd].",
     list_then_quote = "- a <!-- [@aaaa2020Aaaa]\n> q [@bbbb2020Bbbb] -->",
     quote_lazy = "> Quote <!-- [@aaaa2020Aaaa]\nlazy [@bbbb2020Bbbb] --> after [@cccc2020Cccc]",
     quote_nested = "> > a <!-- [@aaaa2020Aaaa]\n> > b [@bbbb2020Bbbb] -->",
@@ -644,7 +659,10 @@ test_that("the audit reads the keys pandoc reads, and errs loud where it differs
     div_inside = "::: note\nText <!-- [@aaaa2020Aaaa]\n\nMore [@bbbb2020Bbbb] -->\n:::",
     div_fence = "::: note <!-- [@aaaa2020Aaaa]\nText [@bbbb2020Bbbb] -->\n:::",
     html_div_out = "<div>\ntext <!-- [@aaaa2020Aaaa]\n</div>\n\nPara [@bbbb2020Bbbb] -->",
-    hr_inside = "Text <!-- [@aaaa2020Aaaa]\n\n***\n\nPara [@bbbb2020Bbbb] -->"
+    hr_inside = "Text <!-- [@aaaa2020Aaaa]\n\n***\n\nPara [@bbbb2020Bbbb] -->",
+    block_multiline = "-------------\n  a       b\n------- -----\n\n<!-- x\n\n-------------\n\nShown [@aaaa2020Aaaa]\n\ny -->",
+    block_list_between = "- a [@aaaa2020Aaaa]\n\n<!--\n- b [@bbbb2020Bbbb]\n-->\n\n- c [@cccc2020Cccc]",
+    block_after_heading = "# Head\n\n<!--\nHidden [@aaaa2020Aaaa]\n-->\n\nAfter [@bbbb2020Bbbb]"
   )
   silent <- c(
     braces = "Braced @{smith2020SalmonHabitat} here.",
@@ -652,9 +670,7 @@ test_that("the audit reads the keys pandoc reads, and errs loud where it differs
     link_dest = "[text](http://x.org/<!--) more [@aaaa2020Aaaa] -->",
     attr_value = "[text]{title=\"<!--\"} more [@aaaa2020Aaaa] -->",
     code_comment = "`<!--` then [@aaaa2020Aaaa] and `-->`.",
-    math_comment = "Math $a <!-- b$ then [@aaaa2020Aaaa] and -->.",
-    autolink = "See <http://x.org/<!--> then [@aaaa2020Aaaa] and -->.",
-    early_close = "Empty <!--> then [@aaaa2020Aaaa] and -->."
+    math_comment = "Math $a <!-- b$ then [@aaaa2020Aaaa] and -->."
   )
 
   ours <- function(txt) {
