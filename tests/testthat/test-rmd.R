@@ -606,6 +606,15 @@ test_that("in a .qmd a key that merely starts like a prefix is still a citation"
                c("figueroa2020Habitat", "sec2019Survey", "eqbal2021-FryCounts"))
 })
 
+test_that("a capitalised Quarto cross-reference, as a sentence opens with, is skipped too", {
+  tmp <- write_tmp_doc(
+    "As @Fig-temp shows and @Sec-habitat says, fry move upstream [@doe2021NoFile].",
+    ".qmd"
+  )
+  on.exit(unlink(tmp))
+  expect_equal(.cit_keys_file(tmp), "doe2021NoFile")
+})
+
 test_that("every Quarto cross-reference type is skipped in a .qmd", {
   refs <- paste0("@", .quarto_ref_types, "-label")
   tmp <- write_tmp_doc(paste("See", paste(refs, collapse = ", "), "for details."), ".qmd")

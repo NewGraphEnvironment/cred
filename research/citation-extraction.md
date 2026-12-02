@@ -72,7 +72,8 @@ argument, so a document with short keys lowers it.
 Quarto writes a cross-reference as `@<type>-<label>` (`@sec-habitat`, `@fig-temp`). pandoc
 reads it as a `Cite`, and Quarto's own filter turns it into a cross-reference, so the skip
 is Quarto's rule, not pandoc's. In a `.qmd` (any case), the audit skips a key that starts
-with one of Quarto's types and a `-`; an `.Rmd` keeps every key, so a real citation key
+with one of Quarto's types and a `-`, in any case of the type, as Quarto's `refType()`
+lower-cases it (`@Fig-temp` opens a sentence); an `.Rmd` keeps every key, so a real citation key
 that starts that way is still read there, and an `.Rmd` audit's rows do not change.
 
 The types are Quarto 1.4.553's `valid_ref_types()` (its `share/filters/main.lua`): the

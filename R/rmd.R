@@ -204,7 +204,7 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 # Quarto's cross-reference types, from valid_ref_types() in Quarto 1.4.553's
 # filters (main.lua): its theorem types, its crossref categories (floats and
 # callouts, and the proof), `eq` and `sec`. In a .qmd, `@<type>-<label>` is a
-# cross-reference, not a citation. Custom types (`crossref: custom`) are not
+# cross-reference, not a citation, in any case of the type. Custom types (`crossref: custom`) are not
 # known here.
 .quarto_ref_types <- c(
   "thm", "lem", "cor", "prp", "cnj", "def", "exm", "exr",
@@ -226,7 +226,9 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   keep <- nchar(keys) >= min_key_chars & !.in_comment(pos, p, rd)
   if (isTRUE(rd$qmd)) {
     xref <- paste0("^(", paste(.quarto_ref_types, collapse = "|"), ")-")
-    keep <- keep & !grepl(xref, keys)
+    # Quarto lower-cases the type (refType()), so `@Fig-temp`, a reference
+    # opening a sentence, is a cross-reference too
+    keep <- keep & !grepl(xref, keys, ignore.case = TRUE)
   }
   list(key = keys[keep], pos = pos[keep])
 }
