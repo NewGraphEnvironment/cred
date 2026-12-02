@@ -194,7 +194,7 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   list(
     lines      = lines,
     paras      = paras,
-    comments   = .comment_spans(lines, paras),
+    comments   = .comment_spans(lines),
     line_start = cumsum(c(1L, nchar(lines[-length(lines)]) + 1L)),
     qmd        = grepl("[.]qmd$", rmd_file, ignore.case = TRUE)
   )
@@ -240,18 +240,23 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   as.character(unlist(keys, use.names = FALSE))
 }
 
-# Spans of the HTML comments in `lines`, as pandoc reads them. A comment runs
-# from `<!--` to the first `-->` after it. In a top-level paragraph it may run
-# on across lines and blank lines; one that opens inside a container pandoc
-# parses on its own (a list item, a blockquote, a heading or table row, a
-# footnote) must close in that container, or its `<!--` is text. An `<!--`
-# never closed is text, and so is one escaped by an odd number of backslashes
-# (`\<!--`; `\\<!--` is an escaped backslash, then a comment). An `<!--` in
-# code the audit does not blank (inline code, a `~~~` or indented block), in
-# math or in an autolink still opens one: research/citation-extraction.md
-# lists these. Returns a two-column matrix (start, end) of positions in the
-# lines joined by "\n".
-.comment_spans <- function(lines, paras) {
+# Spans of the HTML comments the audit is sure pandoc hides. pandoc's rule
+# depends on the block a comment sits in (a list item, blockquote, table row
+# or footnote keeps it; a top-level paragraph lets it run on), and the audit
+# does not parse blocks as pandoc does, so it hides keys only where every
+# block agrees, and reads the rest: a wrong guess then costs a row to review,
+# never a citation dropped unseen. A comment is hidden when
+#
+# - it opens and closes (its first `-->`) on one line, or
+# - its `<!--` starts an unindented line at the start of a block (the first
+#   line, or after a blank line), an HTML block that runs to the first `-->`.
+#
+# An `<!--` never closed is text, and so is one escaped by an odd number of
+# backslashes (`\<!--`; `\\<!--` is an escaped backslash, then a comment).
+# research/citation-extraction.md lists where this differs from pandoc.
+# Returns a two-column matrix (start, end) of positions in the lines joined by
+# "\n".
+.comment_spans <- function(lines) {
   none <- matrix(integer(), ncol = 2L)
   full <- paste(lines, collapse = "\n")
   opens <- gregexpr("<!--", full, fixed = TRUE)[[1]]
@@ -260,25 +265,18 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   if (closes[1L] == -1L) return(none)
 
   line_start <- cumsum(c(1L, nchar(lines[-length(lines)]) + 1L))
-  para_of <- rep(NA_integer_, length(lines))
-  contained <- logical(length(paras))
-  for (j in seq_along(paras)) {
-    para_of[paras[[j]]$line] <- j
-    contained[j] <- paras[[j]]$kind != "para" ||
-      grepl("^\\[\\^[^]]+\\]:", paras[[j]]$text)
-  }
-
   spans <- list()
   after <- 0L
   for (o in as.integer(opens)) {
     if (o <= after) next
-    lead <- regmatches(substr(full, 1L, o - 1L), regexpr("\\\\*$", substr(full, 1L, o - 1L)))
-    if (nchar(lead) %% 2L == 1L) next                 # escaped: text
+    l <- findInterval(o, line_start)
+    before <- substr(lines[l], 1L, o - line_start[l])
+    slashes <- attr(regexpr("\\\\*$", before), "match.length")
+    if (slashes %% 2L == 1L) next                                 # escaped: text
     c_at <- closes[closes >= o + 4L][1L]
-    if (is.na(c_at)) next                              # never closed: text
-    po <- para_of[findInterval(o, line_start)]
-    pc <- para_of[findInterval(c_at, line_start)]
-    if (!is.na(po) && contained[po] && !identical(po, pc)) next   # escapes its container: text
+    if (is.na(c_at)) next                                         # never closed: text
+    block <- !nzchar(before) && (l == 1L || !nzchar(trimws(lines[l - 1L])))
+    if (!block && findInterval(c_at, line_start) != l) next      # unsure: read its keys
     spans[[length(spans) + 1L]] <- c(o, c_at + 2L)
     after <- c_at + 2L
   }
@@ -360,8 +358,7 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
       text   = paste(parts, collapse = " "),
       line   = idx,
       offset = cumsum(c(1L, nchar(parts[-length(parts)]) + 1L)),
-      lead   = lead,
-      kind   = kind[id[idx[1L]]]
+      lead   = lead
     )
   })
 }

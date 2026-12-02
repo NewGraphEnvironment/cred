@@ -454,7 +454,10 @@ test_that("a comment inside a paragraph hides its key and leaves the text as wri
   expect_equal(res$paraphrase, line)
 })
 
-test_that("a comment wrapped over lines of a paragraph is masked across them", {
+test_that("a comment wrapped inside a paragraph is read, since only pandoc's block parse can hide it", {
+  # pandoc hides it in a top-level paragraph and not in a list item or quote;
+  # the audit does not parse blocks, so it reads the key (a row to review)
+  # rather than risk dropping a rendered citation unseen
   tmp <- write_tmp_rmd(c(
     "  Beaver dams raise water tables in small valleys <!-- see",
     "  also [@smith2020SalmonHabitat] --> [@jones2019BeaverEcology].",
@@ -463,8 +466,8 @@ test_that("a comment wrapped over lines of a paragraph is masked across them", {
   ))
   on.exit(unlink(tmp))
   res <- crd_cit_ext_rmd(tmp)
-  expect_equal(res$citation_key, "jones2019BeaverEcology")
-  expect_equal(res$line_num, 2L)
+  expect_equal(res$citation_key, c("smith2020SalmonHabitat", "jones2019BeaverEcology"))
+  expect_equal(res$line_num, c(2L, 2L))
 })
 
 test_that("only a closed comment hides a key, and a close before an open hides nothing", {
@@ -523,16 +526,19 @@ test_that("a comment inside a code chunk is already blanked with the chunk", {
   expect_equal(res$citation_key, c("jones2019BeaverEcology", "smith2020SalmonHabitat"))
 })
 
-# pandoc as the oracle (#72; research/citation-extraction.md). The forms the
-# audit reads as pandoc does, and the ones it is known to read differently,
-# which wait until a document needs them. A change on either side shows here.
+# pandoc as the oracle (#72; research/citation-extraction.md). Every case is
+# one of three: the audit reads exactly the keys pandoc reads; it reads more
+# (`loud`: a row for a citation pandoc hides, which costs a review); or it
+# reads fewer (`silent`: a rendered citation the audit misses). The comment
+# cases enumerate the constructs that can hold an `<!--` or a `-->`. A change
+# on either side moves a case between lists and shows here.
 cite_oracle <- function(txt) {
   tf <- tempfile(fileext = ".md")
   on.exit(unlink(tf))
   writeLines(txt, tf)
   js <- system2("pandoc", c(
     "--from", "markdown+autolink_bare_uris+tex_math_single_backslash",
-    "--to", "json", shQuote(tf)
+    "--to", "json", "--quiet", shQuote(tf)
   ), stdout = TRUE)
   keys <- character()
   walk <- function(x) {
@@ -546,49 +552,111 @@ cite_oracle <- function(txt) {
   keys
 }
 
-test_that("the audit reads the keys pandoc reads, apart from the known forms", {
+# Whether multiset `x` is inside multiset `y`
+keys_within <- function(x, y) {
+  lv <- unique(c(x, y))
+  all(table(factor(x, lv)) <= table(factor(y, lv)))
+}
+
+test_that("the audit reads the keys pandoc reads, and errs loud where it differs", {
   skip_on_cran()   # pandoc's reading of a form can move between its releases
   skip_if(!nzchar(Sys.which("pandoc")), "pandoc not installed")
   agree <- c(
-    narrative      = "As @smith2020SalmonHabitat showed.",
-    bracket_two    = "Shown [@smith2020SalmonHabitat; @jones2019BeaverEcology].",
-    suppress       = "Smith says so [-@smith2020SalmonHabitat].",
-    locator        = "So [@smith2020SalmonHabitat, p. 4; @jones2019BeaverEcology, ch. 2].",
-    prefix         = "See [see @smith2020SalmonHabitat, pp. 33-35 and passim].",
-    inner_dot      = "Ends @smith2020Salmon.Habitat. Next one.",
+    narrative = "As @smith2020SalmonHabitat showed.",
+    bracket_two = "Shown [@smith2020SalmonHabitat; @jones2019BeaverEcology].",
+    suppress = "Smith says so [-@smith2020SalmonHabitat].",
+    locator = "So [@smith2020SalmonHabitat, p. 4; @jones2019BeaverEcology, ch. 2].",
+    prefix = "See [see @smith2020SalmonHabitat, pp. 33-35 and passim].",
+    inner_dot = "Ends @smith2020Salmon.Habitat. Next one.",
     trailing_colon = "Key [@smith2020SalmonHabitat:]",
-    handle         = "Ping @newgraphenv on the site.",
-    bookdown_ref   = "Figure \\@ref(fig:temp-plot) shows it.",
-    comment        = "Text <!-- [@smith2020SalmonHabitat] --> more [@jones2019BeaverEcology].",
-    comment_lines  = "Text <!-- open\n[@smith2020SalmonHabitat] --> [@jones2019BeaverEcology].",
-    comment_block  = "<!-- open\n\n[@smith2020SalmonHabitat]\n\n-->\n\nShown [@jones2019BeaverEcology].",
-    unclosed       = "Text <!-- open [@smith2020SalmonHabitat] more.",
-    escaped_open   = "Write \\<!-- here [@smith2020SalmonHabitat]. And <!-- x --> [@jones2019BeaverEcology].",
-    escaped_twice  = "Then \\\\<!-- [@smith2020SalmonHabitat] --> and [@jones2019BeaverEcology].",
-    para_runs_on   = "Para [@aaaa2020Aaaa].\n<!--\n\nHidden [@bbbb2020Bbbb].\n\n-->\n\nAfter [@dddd2020Dddd].",
-    list_no_blank  = "- item a [@aaaa2020Aaaa].\n<!-- - item b [@bbbb2020Bbbb].\n- item c [@cccc2020Cccc]. -->\n- item d [@dddd2020Dddd].",
-    list_own_lines = "- item a [@aaaa2020Aaaa].\n<!--\n- item b [@bbbb2020Bbbb].\n-->\n- item d [@dddd2020Dddd].",
-    list_blank     = "- item a [@aaaa2020Aaaa].\n\n<!--\n- item b [@bbbb2020Bbbb].\n-->\n\n- item d [@dddd2020Dddd].",
-    list_rescan    = "- item a <!-- x\n- item b [@bbbb2020Bbbb] <!-- [@cccc2020Cccc] --> [@dddd2020Dddd].",
-    quote_escapes  = "> Quote <!-- [@aaaa2020Aaaa]\n\nPara [@bbbb2020Bbbb] -->\n\nAfter [@dddd2020Dddd].",
-    quote_lazy     = "> Quote <!-- [@aaaa2020Aaaa]\nlazy [@bbbb2020Bbbb] --> after [@dddd2020Dddd].",
-    table_row      = "| a <!-- [@aaaa2020Aaaa] | b |\n|---|---|\n| c [@bbbb2020Bbbb] --> | d |",
-    footnote       = "Text.[^1]\n\n[^1]: Note <!-- [@aaaa2020Aaaa]\n\nAfter [@bbbb2020Bbbb] -->."
+    handle = "Ping @newgraphenv on the site.",
+    bookdown_ref = "Figure \\@ref(fig:temp-plot) shows it.",
+    para_one = "Text <!-- [@aaaa2020Aaaa] --> more [@bbbb2020Bbbb]",
+    block_comment = "<!-- [@aaaa2020Aaaa]\n\n-->\n\nAfter [@bbbb2020Bbbb]",
+    bullet_close = "- item <!-- [@aaaa2020Aaaa] --> [@bbbb2020Bbbb]",
+    bullet_leaves = "* a <!-- [@aaaa2020Aaaa]\n* b [@bbbb2020Bbbb] -->\n* c [@cccc2020Cccc]",
+    ordered_leaves = "1. a <!-- [@aaaa2020Aaaa]\n2. b [@bbbb2020Bbbb] -->\n3. c [@cccc2020Cccc]",
+    fancy_leaves = "a. a <!-- [@aaaa2020Aaaa]\nb. b [@bbbb2020Bbbb] -->\nc. c [@cccc2020Cccc]",
+    nested_list = "- a\n  - b <!-- [@aaaa2020Aaaa]\n  - c [@bbbb2020Bbbb] -->\n- d [@cccc2020Cccc]",
+    list_cont_next = "- a\n\n  more <!-- [@aaaa2020Aaaa]\n\n- next [@bbbb2020Bbbb] -->",
+    list_no_blank = "- item a [@aaaa2020Aaaa]\n<!-- - item b [@bbbb2020Bbbb]\n- item c [@cccc2020Cccc] -->\n- item d [@dddd2020Dddd].",
+    list_own_lines = "- item a [@aaaa2020Aaaa]\n<!--\n- item b [@bbbb2020Bbbb]\n-->\n- item d [@dddd2020Dddd].",
+    list_blank = "- item a [@aaaa2020Aaaa]\n\n<!--\n- item b [@bbbb2020Bbbb]\n-->\n\n- item d [@dddd2020Dddd].",
+    quote_one = "> Quote <!-- [@aaaa2020Aaaa] --> more [@bbbb2020Bbbb]",
+    quote_escapes = "> Quote <!-- [@aaaa2020Aaaa]\n\nPara [@bbbb2020Bbbb] -->\n\nAfter [@cccc2020Cccc]",
+    quote_blank = "> a <!-- [@aaaa2020Aaaa]\n\n> b [@bbbb2020Bbbb] -->",
+    quote_list = "> - a <!-- [@aaaa2020Aaaa]\n> - b [@bbbb2020Bbbb] -->\n\nAfter [@cccc2020Cccc]",
+    atx_close = "## H <!-- [@aaaa2020Aaaa] --> x [@bbbb2020Bbbb]",
+    pipe_cell = "| c <!-- [@aaaa2020Aaaa] --> | d [@bbbb2020Bbbb] |\n|---|---|\n| e | f |",
+    pipe_row = "| a <!-- [@aaaa2020Aaaa] | b |\n|---|---|\n| c [@bbbb2020Bbbb] --> | d |",
+    pipe_header_out = "| a <!-- [@aaaa2020Aaaa] | b |\n|---|---|\n| c | d |\n\nPara [@bbbb2020Bbbb] -->",
+    simple_table = "  a     b\n----- -----\n  x <!-- [@aaaa2020Aaaa]   y\n\nPara [@bbbb2020Bbbb] -->",
+    grid_out = "+---+---+\n| a <!-- [@aaaa2020Aaaa] | b |\n+---+---+\n\nPara [@bbbb2020Bbbb] -->",
+    fn_close = "Text.[^1]\n\n[^1]: Note <!-- [@aaaa2020Aaaa] --> x [@bbbb2020Bbbb]",
+    fn_out = "Text.[^1]\n\n[^1]: Note <!-- [@aaaa2020Aaaa]\n\nAfter [@bbbb2020Bbbb] -->.",
+    fn_two = "Text.[^1][^2]\n\n[^1]: a <!-- [@aaaa2020Aaaa]\n[^2]: b [@bbbb2020Bbbb] -->",
+    inline_note = "Text ^[note <!-- [@aaaa2020Aaaa] ] more [@bbbb2020Bbbb] -->",
+    deflist = "Term\n\n:   Def <!-- [@aaaa2020Aaaa]\n\nPara [@bbbb2020Bbbb] -->",
+    deflist_two = "Term\n\n:   Def <!-- [@aaaa2020Aaaa]\n:   Def2 [@bbbb2020Bbbb] -->",
+    line_block = "| one <!-- [@aaaa2020Aaaa]\n| two [@bbbb2020Bbbb] -->",
+    html_div = "<div>\n<!-- [@aaaa2020Aaaa] -->\n</div>\n\nAfter [@bbbb2020Bbbb]",
+    script = "<script>\nvar s = '<!--';\n</script>\n\nPara [@aaaa2020Aaaa] -->",
+    latex_env = "\\begin{tabular}{l}\na <!-- b\n\\end{tabular}\n\nPara [@aaaa2020Aaaa] -->",
+    link_text = "[text <!-- [@aaaa2020Aaaa] ](http://x.org) more [@bbbb2020Bbbb] -->",
+    emphasis = "*a <!-- b* [@aaaa2020Aaaa] --> c [@bbbb2020Bbbb]",
+    in_bracket = "[see <!-- [@aaaa2020Aaaa]; @bbbb2020Bbbb] -->",
+    text_ref = "(ref:cap) Caption <!-- [@aaaa2020Aaaa] --> [@bbbb2020Bbbb]",
+    escaped_one = "Write \\<!-- here [@aaaa2020Aaaa] . And <!-- x --> [@bbbb2020Bbbb]",
+    escaped_two = "Then \\\\<!-- [@aaaa2020Aaaa] --> and [@bbbb2020Bbbb]",
+    escaped_three = "Then \\\\\\<!-- [@aaaa2020Aaaa] --> and [@bbbb2020Bbbb]",
+    nested = "a <!-- x <!-- [@aaaa2020Aaaa] --> [@bbbb2020Bbbb] --> [@cccc2020Cccc]",
+    non_ascii = "R\u00e9sum\u00e9 \u00e9 <!-- [@aaaa2020Aaaa] --> [@bbbb2020Bbbb] \u00fc",
+    unclosed = "Text <!-- open [@aaaa2020Aaaa] more.",
+    close_first = "Text --> [@aaaa2020Aaaa] <!-- [@bbbb2020Bbbb] --> [@cccc2020Cccc]",
+    two_inline = "A <!-- [@aaaa2020Aaaa] --> b [@bbbb2020Bbbb] <!-- [@cccc2020Cccc] --> c.",
+    tilde_comment = "~~~\nx <!-- y\n~~~\n\nShown [@aaaa2020Aaaa]\n\nz -->",
+    indent_comment = "Para.\n\n    code <!-- y\n\nShown [@aaaa2020Aaaa]\n\nz -->"
   )
-  known <- c(
-    email       = "Write to someone.else@example.org about it.",
-    url         = "At https://example.org/@smith2020SalmonHabitat here.",
-    escaped     = "Escaped \\@smith2020SalmonHabitat here.",
+  loud <- c(
+    email = "Write to someone.else@example.org about it.",
+    url = "At https://example.org/@smith2020SalmonHabitat here.",
+    escaped_at = "Escaped \\@smith2020SalmonHabitat here.",
     inline_code = "Code `@smith2020SalmonHabitat` here.",
-    braces      = "Braced @{smith2020SalmonHabitat} here.",
-    short_key   = "As shown [@doe2021].",
-    code_comment = "`<!--` then [@smith2020SalmonHabitat] and `-->`.",
-    tilde_comment = "~~~\nx <!-- y\n~~~\n\nShown [@smith2020SalmonHabitat].\n\nz -->",
-    indent_comment = "Para.\n\n    code <!-- y\n\nShown [@smith2020SalmonHabitat].\n\nz -->",
-    math_comment   = "Math $a <!-- b$ then [@smith2020SalmonHabitat] and -->.",
-    autolink       = "See <http://x.org/<!--> then [@smith2020SalmonHabitat] and -->.",
-    early_close    = "Empty <!--> then [@smith2020SalmonHabitat] and -->."
+    para_lines = "Text <!-- x\n[@aaaa2020Aaaa] --> [@bbbb2020Bbbb]",
+    para_blank = "Text <!-- x\n\n[@aaaa2020Aaaa]\n\n--> [@bbbb2020Bbbb]",
+    block_indented = "  <!-- [@aaaa2020Aaaa]\n\n-->\n\nAfter [@bbbb2020Bbbb]",
+    block_after_para = "Para [@aaaa2020Aaaa] .\n<!--\n\nHidden [@bbbb2020Bbbb]\n\n-->\n\nAfter [@cccc2020Cccc]",
+    bullet_lazy = "- item <!-- x\nlazy [@aaaa2020Aaaa] --> [@bbbb2020Bbbb]",
+    list_cont = "- a <!-- [@aaaa2020Aaaa]\n\n  more [@bbbb2020Bbbb] -->\n\nAfter [@cccc2020Cccc]",
+    list_then_quote = "- a <!-- [@aaaa2020Aaaa]\n> q [@bbbb2020Bbbb] -->",
+    quote_lazy = "> Quote <!-- [@aaaa2020Aaaa]\nlazy [@bbbb2020Bbbb] --> after [@cccc2020Cccc]",
+    quote_nested = "> > a <!-- [@aaaa2020Aaaa]\n> > b [@bbbb2020Bbbb] -->",
+    quote_bare = "> a <!-- [@aaaa2020Aaaa]\n>\n> b [@bbbb2020Bbbb] -->",
+    quote_heading = "> # H <!-- [@aaaa2020Aaaa]\n> text [@bbbb2020Bbbb] -->",
+    atx_runs = "# H <!-- [@aaaa2020Aaaa]\n\nPara [@bbbb2020Bbbb] -->\n\nAfter [@cccc2020Cccc]",
+    hashtag = "#hashtag <!-- [@aaaa2020Aaaa]\nmore [@bbbb2020Bbbb] -->",
+    setext = "Head <!-- [@aaaa2020Aaaa]\n----\n\nPara [@bbbb2020Bbbb] -->",
+    pipe_body_out = "| a | b |\n|---|---|\n| c <!-- [@aaaa2020Aaaa] | d |\n\nPara [@bbbb2020Bbbb] -->",
+    grid_cell = "+---+---+\n| a <!-- | b |\n| [@aaaa2020Aaaa] --> | c |\n+---+---+",
+    fn_cont = "Text.[^1]\n\n[^1]: Note <!-- [@aaaa2020Aaaa]\n\n    More [@bbbb2020Bbbb] -->",
+    deflist_close = "Term\n\n:   Def <!-- [@aaaa2020Aaaa]\n    more [@bbbb2020Bbbb] -->",
+    div_escapes = "::: note\nText <!-- [@aaaa2020Aaaa]\n:::\n\nPara [@bbbb2020Bbbb] -->",
+    div_inside = "::: note\nText <!-- [@aaaa2020Aaaa]\n\nMore [@bbbb2020Bbbb] -->\n:::",
+    div_fence = "::: note <!-- [@aaaa2020Aaaa]\nText [@bbbb2020Bbbb] -->\n:::",
+    html_div_out = "<div>\ntext <!-- [@aaaa2020Aaaa]\n</div>\n\nPara [@bbbb2020Bbbb] -->",
+    hr_inside = "Text <!-- [@aaaa2020Aaaa]\n\n***\n\nPara [@bbbb2020Bbbb] -->"
   )
+  silent <- c(
+    braces = "Braced @{smith2020SalmonHabitat} here.",
+    short_key = "As shown [@doe2021].",
+    link_dest = "[text](http://x.org/<!--) more [@aaaa2020Aaaa] -->",
+    attr_value = "[text]{title=\"<!--\"} more [@aaaa2020Aaaa] -->",
+    code_comment = "`<!--` then [@aaaa2020Aaaa] and `-->`.",
+    math_comment = "Math $a <!-- b$ then [@aaaa2020Aaaa] and -->.",
+    autolink = "See <http://x.org/<!--> then [@aaaa2020Aaaa] and -->.",
+    early_close = "Empty <!--> then [@aaaa2020Aaaa] and -->."
+  )
+
   ours <- function(txt) {
     tmp <- write_tmp_rmd(strsplit(txt, "\n", fixed = TRUE)[[1L]])
     on.exit(unlink(tmp))
@@ -597,10 +665,16 @@ test_that("the audit reads the keys pandoc reads, apart from the known forms", {
   for (n in names(agree)) {
     expect_identical(ours(agree[[n]]), cite_oracle(agree[[n]]), label = n)
   }
-  differs <- vapply(names(known), function(n) {
-    !identical(ours(known[[n]]), cite_oracle(known[[n]]))
-  }, logical(1L))
-  expect_identical(names(known)[differs], names(known))
+  for (n in names(loud)) {
+    o <- ours(loud[[n]])
+    p <- cite_oracle(loud[[n]])
+    expect_true(length(o) > length(p) && keys_within(p, o), label = paste("loud:", n))
+  }
+  for (n in names(silent)) {
+    o <- ours(silent[[n]])
+    p <- cite_oracle(silent[[n]])
+    expect_true(length(o) < length(p) && keys_within(o, p), label = paste("silent:", n))
+  }
 })
 
 # Quarto cross-references (#73): `@sec-x`, `@fig-x` are Quarto's, not citations.
