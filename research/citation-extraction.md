@@ -36,11 +36,22 @@ pandoc also reads as a citation; and bookdown's `\@ref(fig:x)`, which neither re
 
 ## HTML comments
 
-pandoc's rule, measured: a comment runs from `<!--` to the first `-->` after it, across
-lines and blank lines; a `-->` with no `<!--` before it is text; an `<!--` escaped by an
-odd number of backslashes is text; an `<!--` that never closes is text, so the citations after it are rendered. The audit applies the same rule
-to the document after code chunks and YAML front matter are blanked, so a `<!--` inside
-an R string does not open a comment.
+pandoc's rule, measured case by case (the oracle test holds each case):
+
+- A comment runs from `<!--` to the first `-->` after it.
+- In a top-level paragraph it runs on across lines and blank lines, even when the `<!--`
+  sits mid-paragraph.
+- pandoc parses a list item, a blockquote, a heading, a table row and a footnote on its
+  own, so a comment that opens in one must close in it. Otherwise its `<!--` is text and
+  the citations after it are rendered. The common case is wrapping list items in a
+  comment with no blank line before it: pandoc renders them all.
+- A `-->` with no `<!--` before it is text, as are an `<!--` that never closes and one
+  escaped by an odd number of backslashes.
+
+The audit applies this to the document after code chunks and YAML front matter are
+blanked, so a `<!--` inside an R string opens nothing. The containers are the blocks
+`.rmd_paragraphs()` finds; a paragraph continuing a list item after a blank line is read
+as top-level.
 
 A key inside a comment is masked, not deleted with the comment: the paragraph's text,
 and so the paraphrase of every rendered citation sharing it, stays as written, and
@@ -50,8 +61,8 @@ in the text.
 
 ## Forms the audit reads differently, left until a document needs them
 
-Decided by the owner on 2026-12-01: none occurs in real chapters, so each waits for a
-document that has one. The oracle test asserts each still differs, so a change on either
+Decided by the owner on 2026-12-01 for the first six, and the rest found in review in the
+same class: none occurs in real chapters, so each waits for a document that has one. The oracle test asserts each still differs, so a change on either
 side shows.
 
 | form | example | the audit | pandoc |
@@ -63,11 +74,13 @@ side shows.
 | braced key | `@{key}` | reads nothing | reads `key` |
 | short key | `[@doe2021]` | drops it (`min_key_chars = 8`) | reads `doe2021` |
 | `<!--` in code the audit does not blank | `` `<!--` `` in inline code, a `~~~` block or an indented code block | masks every key up to the next `-->` | reads them |
+| `<!--` in math or an autolink | `$a <!-- b$`, `<http://x.org/<!-->` | masks every key up to the next `-->` | reads them |
+| comment closed early | `<!-->`, `<!--->` | masks every key up to the next `-->` | closes at once |
 
-Two rows miss a rendered citation silently. A short key is dropped; `min_key_chars` is an
-argument, so a document with short keys lowers it. An `<!--` written as code (outside a
-```` ``` ```` chunk, which the audit blanks) opens a mask that runs to the next `-->`,
-which can be paragraphs later. An escaped `\<!--` is text to the audit as to pandoc.
+The short key and the last three rows miss a rendered citation silently. A short key is
+dropped; `min_key_chars` is an argument, so a document with short keys lowers it. In the
+other three an `<!--` pandoc prints as text (outside a ```` ``` ```` chunk, which the
+audit blanks) opens a mask that runs to the next `-->`, which can be paragraphs later. An escaped `\<!--` is text to the audit as to pandoc.
 
 ## Quarto cross-references
 

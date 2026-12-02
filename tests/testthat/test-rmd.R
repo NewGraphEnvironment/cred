@@ -489,6 +489,18 @@ test_that("an escaped `<!--` opens no comment, and an escaped backslash before o
                c("smith2020SalmonHabitat", "jones2019BeaverEcology", "jones2019BeaverEcology"))
 })
 
+test_that("a comment cannot leave the list item it opens in", {
+  tmp <- write_tmp_rmd(c(
+    "- Beaver dams raise water tables [@jones2019BeaverEcology].",
+    "<!-- - Fry counts fell in every reach [@smith2020SalmonHabitat].",
+    "- Beaver were absent from the upper reaches [@doe2021NoFile]. -->",
+    "- Sediment settles behind them [@jones2019BeaverEcology]."
+  ))
+  on.exit(unlink(tmp))
+  expect_equal(.cit_keys_file(tmp), c("jones2019BeaverEcology", "smith2020SalmonHabitat",
+                                     "doe2021NoFile", "jones2019BeaverEcology"))
+})
+
 test_that("two comments on a line hide only their own keys", {
   tmp <- write_tmp_rmd(paste(
     "Beaver dams <!-- [@smith2020SalmonHabitat] --> raise water tables",
@@ -552,7 +564,16 @@ test_that("the audit reads the keys pandoc reads, apart from the known forms", {
     comment_block  = "<!-- open\n\n[@smith2020SalmonHabitat]\n\n-->\n\nShown [@jones2019BeaverEcology].",
     unclosed       = "Text <!-- open [@smith2020SalmonHabitat] more.",
     escaped_open   = "Write \\<!-- here [@smith2020SalmonHabitat]. And <!-- x --> [@jones2019BeaverEcology].",
-    escaped_twice  = "Then \\\\<!-- [@smith2020SalmonHabitat] --> and [@jones2019BeaverEcology]."
+    escaped_twice  = "Then \\\\<!-- [@smith2020SalmonHabitat] --> and [@jones2019BeaverEcology].",
+    para_runs_on   = "Para [@aaaa2020Aaaa].\n<!--\n\nHidden [@bbbb2020Bbbb].\n\n-->\n\nAfter [@dddd2020Dddd].",
+    list_no_blank  = "- item a [@aaaa2020Aaaa].\n<!-- - item b [@bbbb2020Bbbb].\n- item c [@cccc2020Cccc]. -->\n- item d [@dddd2020Dddd].",
+    list_own_lines = "- item a [@aaaa2020Aaaa].\n<!--\n- item b [@bbbb2020Bbbb].\n-->\n- item d [@dddd2020Dddd].",
+    list_blank     = "- item a [@aaaa2020Aaaa].\n\n<!--\n- item b [@bbbb2020Bbbb].\n-->\n\n- item d [@dddd2020Dddd].",
+    list_rescan    = "- item a <!-- x\n- item b [@bbbb2020Bbbb] <!-- [@cccc2020Cccc] --> [@dddd2020Dddd].",
+    quote_escapes  = "> Quote <!-- [@aaaa2020Aaaa]\n\nPara [@bbbb2020Bbbb] -->\n\nAfter [@dddd2020Dddd].",
+    quote_lazy     = "> Quote <!-- [@aaaa2020Aaaa]\nlazy [@bbbb2020Bbbb] --> after [@dddd2020Dddd].",
+    table_row      = "| a <!-- [@aaaa2020Aaaa] | b |\n|---|---|\n| c [@bbbb2020Bbbb] --> | d |",
+    footnote       = "Text.[^1]\n\n[^1]: Note <!-- [@aaaa2020Aaaa]\n\nAfter [@bbbb2020Bbbb] -->."
   )
   known <- c(
     email       = "Write to someone.else@example.org about it.",
@@ -563,7 +584,10 @@ test_that("the audit reads the keys pandoc reads, apart from the known forms", {
     short_key   = "As shown [@doe2021].",
     code_comment = "`<!--` then [@smith2020SalmonHabitat] and `-->`.",
     tilde_comment = "~~~\nx <!-- y\n~~~\n\nShown [@smith2020SalmonHabitat].\n\nz -->",
-    indent_comment = "Para.\n\n    code <!-- y\n\nShown [@smith2020SalmonHabitat].\n\nz -->"
+    indent_comment = "Para.\n\n    code <!-- y\n\nShown [@smith2020SalmonHabitat].\n\nz -->",
+    math_comment   = "Math $a <!-- b$ then [@smith2020SalmonHabitat] and -->.",
+    autolink       = "See <http://x.org/<!--> then [@smith2020SalmonHabitat] and -->.",
+    early_close    = "Empty <!--> then [@smith2020SalmonHabitat] and -->."
   )
   ours <- function(txt) {
     tmp <- write_tmp_rmd(strsplit(txt, "\n", fixed = TRUE)[[1L]])

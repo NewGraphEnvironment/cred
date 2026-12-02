@@ -44,10 +44,8 @@ crd_chnk_strip <- function(lines) {
 #' matter block is skipped.
 #'
 #' A key inside an HTML comment (`<!-- ... -->`) is not read, because pandoc
-#' renders nothing there. As pandoc reads it, a comment runs from `<!--` to the
-#' first `-->` after it, across lines and blank lines, and an `<!--` that never
-#' closes is text. The comment's text stays in the paragraph, so the paraphrase
-#' of a citation beside it is the sentence as written.
+#' renders nothing there. The comment's text stays in the paragraph, so the
+#' paraphrase of a citation beside it is the sentence as written.
 #'
 #' In a Quarto document (`.qmd`), a key of the form `@<type>-<label>` with one
 #' of Quarto's cross-reference types (`sec`, `fig`, `tbl`, `eq` and the rest)
@@ -192,10 +190,11 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   lines <- readLines(rmd_file, warn = FALSE, encoding = "UTF-8")
   lines <- crd_chnk_strip(lines)
   lines <- .yaml_strip(lines)
+  paras <- .rmd_paragraphs(lines)
   list(
     lines      = lines,
-    paras      = .rmd_paragraphs(lines),
-    comments   = .comment_spans(lines),
+    paras      = paras,
+    comments   = .comment_spans(lines, paras),
     line_start = cumsum(c(1L, nchar(lines[-length(lines)]) + 1L)),
     qmd        = grepl("[.]qmd$", rmd_file, ignore.case = TRUE)
   )
@@ -241,18 +240,50 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   as.character(unlist(keys, use.names = FALSE))
 }
 
-# Spans of the HTML comments in `lines`, as pandoc reads them: from `<!--` to
-# the first `-->` after it, across lines and blank lines. An `<!--` never
-# closed is text, and so is one escaped by an odd number of backslashes
-# (`\<!--`; `\\<!--` is an escaped backslash, then a comment). An `<!--`
-# inside code the audit does not blank (inline code, a `~~~` or indented
-# block) still opens one: research/citation-extraction.md lists it. Returns a two-column matrix (start, end) of positions in the
+# Spans of the HTML comments in `lines`, as pandoc reads them. A comment runs
+# from `<!--` to the first `-->` after it. In a top-level paragraph it may run
+# on across lines and blank lines; one that opens inside a container pandoc
+# parses on its own (a list item, a blockquote, a heading or table row, a
+# footnote) must close in that container, or its `<!--` is text. An `<!--`
+# never closed is text, and so is one escaped by an odd number of backslashes
+# (`\<!--`; `\\<!--` is an escaped backslash, then a comment). An `<!--` in
+# code the audit does not blank (inline code, a `~~~` or indented block), in
+# math or in an autolink still opens one: research/citation-extraction.md
+# lists these. Returns a two-column matrix (start, end) of positions in the
 # lines joined by "\n".
-.comment_spans <- function(lines) {
+.comment_spans <- function(lines, paras) {
+  none <- matrix(integer(), ncol = 2L)
   full <- paste(lines, collapse = "\n")
-  m <- gregexpr("(?s)(?<!\\\\)(?:\\\\\\\\)*<!--.*?-->", full, perl = TRUE)[[1]]
-  if (m[1L] == -1L) return(matrix(integer(), ncol = 2L))
-  cbind(as.integer(m), as.integer(m) + attr(m, "match.length") - 1L)
+  opens <- gregexpr("<!--", full, fixed = TRUE)[[1]]
+  if (opens[1L] == -1L) return(none)
+  closes <- gregexpr("-->", full, fixed = TRUE)[[1]]
+  if (closes[1L] == -1L) return(none)
+
+  line_start <- cumsum(c(1L, nchar(lines[-length(lines)]) + 1L))
+  para_of <- rep(NA_integer_, length(lines))
+  contained <- logical(length(paras))
+  for (j in seq_along(paras)) {
+    para_of[paras[[j]]$line] <- j
+    contained[j] <- paras[[j]]$kind != "para" ||
+      grepl("^\\[\\^[^]]+\\]:", paras[[j]]$text)
+  }
+
+  spans <- list()
+  after <- 0L
+  for (o in as.integer(opens)) {
+    if (o <= after) next
+    lead <- regmatches(substr(full, 1L, o - 1L), regexpr("\\\\*$", substr(full, 1L, o - 1L)))
+    if (nchar(lead) %% 2L == 1L) next                 # escaped: text
+    c_at <- closes[closes >= o + 4L][1L]
+    if (is.na(c_at)) next                              # never closed: text
+    po <- para_of[findInterval(o, line_start)]
+    pc <- para_of[findInterval(c_at, line_start)]
+    if (!is.na(po) && contained[po] && !identical(po, pc)) next   # escapes its container: text
+    spans[[length(spans) + 1L]] <- c(o, c_at + 2L)
+    after <- c_at + 2L
+  }
+  if (length(spans) == 0L) return(none)
+  do.call(rbind, spans)
 }
 
 # Whether each position in a paragraph's text falls inside an HTML comment:
@@ -329,7 +360,8 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
       text   = paste(parts, collapse = " "),
       line   = idx,
       offset = cumsum(c(1L, nchar(parts[-length(parts)]) + 1L)),
-      lead   = lead
+      lead   = lead,
+      kind   = kind[id[idx[1L]]]
     )
   })
 }
