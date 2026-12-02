@@ -1,3 +1,9 @@
+# cred (development version)
+
+- The audit no longer reads a citation inside an HTML comment (`<!-- ... -->`), which pandoc does not render. Measured on 106 real chapter files, that was the only place the audit's citation keys and pandoc's differed; seven rarer forms still differ, none of them found in those chapters (#72). A commented-out citation's row leaves the audit at the next `crd_aud_upd()`; run it before editing the chapters, since a review on that row can otherwise be carried to an edited sentence citing the same source.
+- Quarto chapters audit correctly: with `pattern = "^[0-9]{4}-.*\\.qmd$"`, a chapter is ordered and named by its number, and a cross-reference such as `@sec-habitat` or `@fig-temp` (any of Quarto's 21 types) is not read as a citation. An `.Rmd` reads every key as before. An audit already written from `.qmd` files named each section by the whole file name, so its reviews do not join after this change (#73).
+- `?crd_store_connect` points to `crd_store_push()` for pushing a store, instead of calling it out of scope (#74).
+
 # cred 0.16.0
 
 - The review app has a **By claim** view: one row per claim, with a card per source beside it and **Mark all** to set one verdict on every source, plus a **Claim** filter in both views (#63).

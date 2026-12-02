@@ -24,7 +24,8 @@ top level. Default \code{"qa/citation_audit.csv"}.}
 relative to the top level. Default \code{"."}.}
 
 \item{pattern}{\code{character(1)} regex selecting chapter files, as for
-\code{\link[=crd_aud_upd]{crd_aud_upd()}}. Default bookdown's numbered chapters.}
+\code{\link[=crd_aud_upd]{crd_aud_upd()}}. Default bookdown's numbered chapters; Quarto's are
+\code{"^[0-9]{4}-.*\\\\.qmd$"}.}
 
 \item{exclude}{\code{character(1)} regex for chapter files to leave out, as for
 \code{\link[=crd_aud_upd]{crd_aud_upd()}}, whose default it takes. Give the hook the value your own

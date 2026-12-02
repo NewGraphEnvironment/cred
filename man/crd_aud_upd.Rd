@@ -18,8 +18,10 @@ crd_aud_upd(
 \item{rmd_dir}{\code{character(1)} directory containing Rmd files.
 Default \code{"."}.}
 
-\item{pattern}{\code{character(1)} regex to select Rmd files.
-Default \code{"^[0-9]{4}-.*\\\\.Rmd$"}.}
+\item{pattern}{\code{character(1)} regex to select chapter files.
+Default \code{"^[0-9]{4}-.*\\\\.Rmd$"}, bookdown's numbered chapters. For Quarto
+chapters use \code{"^[0-9]{4}-.*\\\\.qmd$"}: a chapter's number orders it, and
+Quarto's cross-references (\verb{@sec-x}, \verb{@fig-x}) are not read as citations.}
 
 \item{exclude}{\code{character(1)} regex for files to skip.
 Default skips references, session-info, and change-log chapters.}

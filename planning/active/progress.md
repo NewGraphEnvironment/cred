@@ -28,3 +28,11 @@
 - Completed: batch 14 re-check (FREE #74); `?crd_store_connect` points to `crd_store_push()`;
   grep found no other copy (two NEWS.md hits are a historical entry on another subject).
 - Next: Phase 4, docs and release prep
+
+## Phase 4, 2026-12-02
+
+- Completed: README and vignette describe Quarto support and the comment rule (no research path
+  in public text); `pattern` docs for `crd_aud_write()`, `crd_aud_upd()`, `crd_hook_install()`;
+  NEWS under the development heading (with the update-first advice and the `.qmd` section
+  caveat from the plan review); CLAUDE.md architecture line and a design bullet.
+- Next: validation (`devtools::check()`, `/code-check branch`)

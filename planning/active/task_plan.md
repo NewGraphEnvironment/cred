@@ -53,10 +53,10 @@ The probe ran in the scratchpad and will be committed as `data-raw/`. It compare
 
 ## Phase 4: Docs and release prep
 
-- [ ] README.Rmd (line 154) and `vignettes/citation-audit.Rmd` (line 35): Quarto supported, with `pattern = "^[0-9]{4}-.*\\.qmd$"`; say citations in HTML comments are not audited; re-knit README.md
-- [ ] `crd_aud_write()` / `crd_aud_upd()` `pattern` roxygen mention `.qmd`
-- [ ] NEWS bullet under the development heading (comment skip, Quarto support, rows that change at the next update); `Bump: minor` goes in the PR body
-- [ ] CLAUDE.md "Paragraphs, not lines" bullet: the comment mask and the Quarto skip, and point to `research/citation-extraction.md`
+- [x] README.Rmd (line 154) and `vignettes/citation-audit.Rmd` (line 35): Quarto supported, with `pattern = "^[0-9]{4}-.*\\.qmd$"`; say citations in HTML comments are not audited; re-knit README.md
+- [x] `crd_aud_write()` / `crd_aud_upd()` `pattern` roxygen mention `.qmd`
+- [x] NEWS bullet under the development heading (comment skip, Quarto support, rows that change at the next update); `Bump: minor` goes in the PR body
+- [x] CLAUDE.md "Paragraphs, not lines" bullet: the comment mask and the Quarto skip, and point to `research/citation-extraction.md`
 
 ## Validation
 
