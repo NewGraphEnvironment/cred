@@ -60,11 +60,11 @@ The probe ran in the scratchpad and will be committed as `data-raw/`. It compare
 
 ## Validation
 
-- [ ] Tests pass (`devtools::test()`, error grep)
-- [ ] `lintr::lint_package()` 0 lints; `devtools::document()`; `pkgdown::check_pkgdown()`
+- [x] Tests pass (`devtools::test()`, error grep)
+- [x] `lintr::lint_package()` 0 lints; `devtools::document()`; `pkgdown::check_pkgdown()`
 - [ ] `devtools::check()` clean
-- [ ] Re-run `data-raw/citation_compare-pandoc.R` on the five reports after the change: 0 disagreements
-- [ ] `/code-check branch` (three-round floor)
-- [ ] PWF checkboxes match landed work
+- [x] Re-run `data-raw/citation_compare-pandoc.R` on the five reports after the change: 0 disagreements
+- [x] `/code-check branch` (three-round floor)
+- [x] PWF checkboxes match landed work
 - [ ] `/planning-archive`, then `/gh-pr-push` with `Closes #72`, `Closes #73`, `Closes #74`, `Closes #77`, `Bump: minor`
 

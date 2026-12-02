@@ -36,3 +36,16 @@
   NEWS under the development heading (with the update-first advice and the `.qmd` section
   caveat from the plan review); CLAUDE.md architecture line and a design bullet.
 - Next: validation (`devtools::check()`, `/code-check branch`)
+
+## Validation and code-check, 2026-12-02
+
+- `/code-check branch`: 8 rounds, ended by enumeration (`review-verdict.md`,
+  `review-enumeration.md`). Round 1: Quarto's type is case-insensitive. Round 2: an escaped
+  `<!--` and one in unblanked code. Round 3: comments crossing list/quote/table/footnote
+  boundaries. Round 4: round 3's container-mirroring fix misread blocks both ways. Round 5:
+  the block-comment rule masked across lines inside literal blocks, and `<!-->`. Round 6:
+  `--!>` / `-- >` rejection, unrecorded one-line silent contexts. Round 7: form feed,
+  fixtures, prose. Round 8: prose only. The design moved from "mask pandoc's comments" to
+  "hide a key only in a one-line comment, read the rest" (fail loud).
+- Five-report comparison after each change: 774 vs 774.
+- Next: `devtools::check()`, `/planning-archive`, `/gh-pr-push`
