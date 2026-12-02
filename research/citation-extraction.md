@@ -46,7 +46,8 @@ keeps it, so one that opens there and closes outside is text and the citations a
 render; in a block pandoc reads word for word (`~~~` code, `<script>`, raw LaTeX, a
 multiline table cell) an `<!--` is text; `<!-->` and `<!--->` are empty comments; an
 `<!--` never closed, escaped by an odd number of backslashes, or followed by `--!>` or
-`--`, whitespace and `>` before its `-->` is text.
+`--`, then spaces, tabs or form feeds, then `>` before its `-->` is text (not a
+vertical tab or a non-breaking space).
 
 The audit does not parse blocks as pandoc does, so it hides a key only in a comment that
 opens and closes on one line, and reads a key in a comment across lines. Two richer rules
@@ -71,8 +72,8 @@ the text.
 
 ## Where the audit still differs from pandoc
 
-The oracle test in `tests/testthat/test-rmd.R` holds a case for most forms below (not
-the table column boundaries or the YAML string), and for each form that agrees, and fails
+The oracle test in `tests/testthat/test-rmd.R` holds a case for many of the forms below,
+and for each form that agrees, and fails
 when one changes direction. Its comment cases probe each construct
 review found able to hold an `<!--` or a `-->`: paragraphs, list forms, quotes, headings,
 table forms, footnotes, definition lists, line blocks, fenced divs, raw HTML and LaTeX,
