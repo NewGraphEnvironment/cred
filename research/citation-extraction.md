@@ -37,8 +37,8 @@ pandoc also reads as a citation; and bookdown's `\@ref(fig:x)`, which neither re
 ## HTML comments
 
 pandoc's rule, measured: a comment runs from `<!--` to the first `-->` after it, across
-lines and blank lines; a `-->` with no `<!--` before it is text; an `<!--` that never
-closes is text, so the citations after it are rendered. The audit applies the same rule
+lines and blank lines; a `-->` with no `<!--` before it is text; an `<!--` escaped by an
+odd number of backslashes is text; an `<!--` that never closes is text, so the citations after it are rendered. The audit applies the same rule
 to the document after code chunks and YAML front matter are blanked, so a `<!--` inside
 an R string does not open a comment.
 
@@ -62,10 +62,12 @@ side shows.
 | inline code | `` `@key` `` | reads `key` | no citation |
 | braced key | `@{key}` | reads nothing | reads `key` |
 | short key | `[@doe2021]` | drops it (`min_key_chars = 8`) | reads `doe2021` |
-| `<!--` in inline code | `` `<!--` [@key] `-->` `` | masks `key` | reads `key` |
+| `<!--` in code the audit does not blank | `` `<!--` `` in inline code, a `~~~` block or an indented code block | masks every key up to the next `-->` | reads them |
 
-The short key is the one silent miss of a rendered citation. `min_key_chars` is an
-argument, so a document with short keys lowers it.
+Two rows miss a rendered citation silently. A short key is dropped; `min_key_chars` is an
+argument, so a document with short keys lowers it. An `<!--` written as code (outside a
+```` ``` ```` chunk, which the audit blanks) opens a mask that runs to the next `-->`,
+which can be paragraphs later. An escaped `\<!--` is text to the audit as to pandoc.
 
 ## Quarto cross-references
 

@@ -243,11 +243,14 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 
 # Spans of the HTML comments in `lines`, as pandoc reads them: from `<!--` to
 # the first `-->` after it, across lines and blank lines. An `<!--` never
-# closed is text. Returns a two-column matrix (start, end) of positions in the
+# closed is text, and so is one escaped by an odd number of backslashes
+# (`\<!--`; `\\<!--` is an escaped backslash, then a comment). An `<!--`
+# inside code the audit does not blank (inline code, a `~~~` or indented
+# block) still opens one: research/citation-extraction.md lists it. Returns a two-column matrix (start, end) of positions in the
 # lines joined by "\n".
 .comment_spans <- function(lines) {
   full <- paste(lines, collapse = "\n")
-  m <- gregexpr("(?s)<!--.*?-->", full, perl = TRUE)[[1]]
+  m <- gregexpr("(?s)(?<!\\\\)(?:\\\\\\\\)*<!--.*?-->", full, perl = TRUE)[[1]]
   if (m[1L] == -1L) return(matrix(integer(), ncol = 2L))
   cbind(as.integer(m), as.integer(m) + attr(m, "match.length") - 1L)
 }

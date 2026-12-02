@@ -478,6 +478,17 @@ test_that("only a closed comment hides a key, and a close before an open hides n
   expect_equal(res$citation_key, c("jones2019BeaverEcology", "smith2020SalmonHabitat"))
 })
 
+test_that("an escaped `<!--` opens no comment, and an escaped backslash before one does", {
+  tmp <- write_tmp_rmd(c(
+    "Write \\<!-- to start a comment [@smith2020SalmonHabitat]. And <!-- x --> [@jones2019BeaverEcology].",
+    "",
+    "Then \\\\<!-- [@doe2021NoFile] --> beaver dams raise water tables [@jones2019BeaverEcology]."
+  ))
+  on.exit(unlink(tmp))
+  expect_equal(.cit_keys_file(tmp),
+               c("smith2020SalmonHabitat", "jones2019BeaverEcology", "jones2019BeaverEcology"))
+})
+
 test_that("two comments on a line hide only their own keys", {
   tmp <- write_tmp_rmd(paste(
     "Beaver dams <!-- [@smith2020SalmonHabitat] --> raise water tables",
@@ -539,7 +550,9 @@ test_that("the audit reads the keys pandoc reads, apart from the known forms", {
     comment        = "Text <!-- [@smith2020SalmonHabitat] --> more [@jones2019BeaverEcology].",
     comment_lines  = "Text <!-- open\n[@smith2020SalmonHabitat] --> [@jones2019BeaverEcology].",
     comment_block  = "<!-- open\n\n[@smith2020SalmonHabitat]\n\n-->\n\nShown [@jones2019BeaverEcology].",
-    unclosed       = "Text <!-- open [@smith2020SalmonHabitat] more."
+    unclosed       = "Text <!-- open [@smith2020SalmonHabitat] more.",
+    escaped_open   = "Write \\<!-- here [@smith2020SalmonHabitat]. And <!-- x --> [@jones2019BeaverEcology].",
+    escaped_twice  = "Then \\\\<!-- [@smith2020SalmonHabitat] --> and [@jones2019BeaverEcology]."
   )
   known <- c(
     email       = "Write to someone.else@example.org about it.",
@@ -548,7 +561,9 @@ test_that("the audit reads the keys pandoc reads, apart from the known forms", {
     inline_code = "Code `@smith2020SalmonHabitat` here.",
     braces      = "Braced @{smith2020SalmonHabitat} here.",
     short_key   = "As shown [@doe2021].",
-    code_comment = "`<!--` then [@smith2020SalmonHabitat] and `-->`."
+    code_comment = "`<!--` then [@smith2020SalmonHabitat] and `-->`.",
+    tilde_comment = "~~~\nx <!-- y\n~~~\n\nShown [@smith2020SalmonHabitat].\n\nz -->",
+    indent_comment = "Para.\n\n    code <!-- y\n\nShown [@smith2020SalmonHabitat].\n\nz -->"
   )
   ours <- function(txt) {
     tmp <- write_tmp_rmd(strsplit(txt, "\n", fixed = TRUE)[[1L]])

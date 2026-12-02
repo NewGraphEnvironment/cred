@@ -5,7 +5,9 @@
 # the audit's extractor reads (.cit_keys_file(): code chunks, YAML front matter
 # and HTML comments left out, keys under 8 characters dropped) and pandoc's
 # `Cite` elements from the same file with its code chunks stripped, then
-# compares the two as multisets of keys.
+# compares the two as multisets of keys. In a .qmd, pandoc's Cite elements for
+# Quarto cross-references are dropped first, since Quarto renders them as
+# cross-references, not citations.
 #
 # Prints totals and each key that differs, with how many files it differs in,
 # never a file or report name: the reports are other people's. Run from the
@@ -46,6 +48,10 @@ missed <- list()   # keys pandoc reads more often than the audit
 for (f in files) {
   ours <- .cit_keys_file(f)
   theirs <- pandoc_keys(f)
+  if (grepl("[.]qmd$", f, ignore.case = TRUE)) {
+    xref <- paste0("^(", paste(.quarto_ref_types, collapse = "|"), ")-")
+    theirs <- theirs[!grepl(xref, theirs, ignore.case = TRUE)]
+  }
   n_ours <- n_ours + length(ours)
   n_pandoc <- n_pandoc + length(theirs)
   lv <- union(ours, theirs)
