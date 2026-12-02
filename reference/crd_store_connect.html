@@ -153,9 +153,8 @@ billed third-party request on every connect. <code>check_model = FALSE</code> is
 opt-out.</p>
 <p><code>source</code> has <strong>no default value</strong>. Configure it with
 <code>options(cred.store_source = )</code> or the <code>CRED_STORE_SOURCE</code> environment
-variable, in the shape <code>s3://&lt;bucket&gt;/&lt;prefix&gt;/</code>. Pushing a store is out of
-scope for this package — it is a build-side operation performed rarely by
-whoever built the store.</p>
+variable, in the shape <code>s3://&lt;bucket&gt;/&lt;prefix&gt;/</code>. Whoever builds a store
+pushes it there, and records it in the manifest, with <code><a href="crd_store_push.html">crd_store_push()</a></code>.</p>
     </div>
 
     <div class="section level2">

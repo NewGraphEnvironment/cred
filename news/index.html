@@ -37,6 +37,13 @@
     </div>
 
     <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="cred-development-version">cred (development version)<a class="anchor" aria-label="anchor" href="#cred-development-version"></a></h2>
+<ul><li>The audit no longer reads a citation inside an HTML comment that opens and closes on one line (<code>&lt;!-- ... --&gt;</code>); a comment over several lines is still read, since whether pandoc hides it depends on the block it sits in. Measured on 106 real chapter files, such comments were the only place the audit’s citation keys and pandoc’s differed; a few rarer forms still differ, such as an email address in prose, none of them found in those chapters (<a href="https://github.com/NewGraphEnvironment/cred/issues/72" class="external-link">#72</a>). A citation commented out on one line leaves the audit at the next <code><a href="../reference/crd_aud_upd.html">crd_aud_upd()</a></code>; run it before editing the chapters, since a review on that row can otherwise be carried to an edited sentence citing the same source.</li>
+<li>Quarto chapters audit correctly: with <code>pattern = "^[0-9]{4}-.*\\.qmd$"</code>, a chapter is ordered and named by its number, and a cross-reference such as <code>@sec-habitat</code> or <code>@fig-temp</code> (any of Quarto’s 21 types) is not read as a citation. An <code>.Rmd</code> reads every key as before. An audit already written from <code>.qmd</code> files named each section by the whole file name, so its reviews do not join after this change (<a href="https://github.com/NewGraphEnvironment/cred/issues/73" class="external-link">#73</a>).</li>
+<li>
+<code><a href="../reference/crd_store_connect.html">?crd_store_connect</a></code> points to <code><a href="../reference/crd_store_push.html">crd_store_push()</a></code> for pushing a store, instead of calling it out of scope (<a href="https://github.com/NewGraphEnvironment/cred/issues/74" class="external-link">#74</a>).</li>
+</ul></div>
+    <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.16.0" id="cred-0160">cred 0.16.0<a class="anchor" aria-label="anchor" href="#cred-0160"></a></h2>
 <ul><li>The review app has a <strong>By claim</strong> view: one row per claim, with a card per source beside it and <strong>Mark all</strong> to set one verdict on every source, plus a <strong>Claim</strong> filter in both views (<a href="https://github.com/NewGraphEnvironment/cred/issues/63" class="external-link">#63</a>).</li>
 <li>

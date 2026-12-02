@@ -16,7 +16,7 @@ crd_cit_ext_rmd(rmd_file, min_key_chars = 8L)
 
 - rmd_file:
 
-  `character(1)` path to an `.Rmd` file.
+  `character(1)` path to an `.Rmd` or `.qmd` file.
 
 - min_key_chars:
 
@@ -39,6 +39,18 @@ list item its own, and a blockquote's lines are joined without their `>`
 markers. In the middle of a paragraph none of these markers starts
 anything, so a wrapped line that opens with `2019. ` or `> 5` stays in
 its sentence. A leading YAML front matter block is skipped.
+
+A key inside an HTML comment that opens and closes on one line
+(`<!-- ... -->`) is not read. A key in a comment over several lines is
+read: whether pandoc hides it depends on the block it sits in, and a row
+to review is cheaper than a citation missed. The comment's text stays in
+the paragraph, so the paraphrase of a citation beside it is the sentence
+as written.
+
+In a Quarto document (`.qmd`), a key of the form `@<type>-<label>` with
+one of Quarto's cross-reference types (`sec`, `fig`, `tbl`, `eq` and the
+rest) is a cross-reference, not a citation, and is not read. An `.Rmd`
+reads it.
 
 Each paragraph is split into sentences by the rules
 [`crd_sent_ext_key()`](https://newgraphenvironment.github.io/cred/reference/crd_sent_ext_key.md)

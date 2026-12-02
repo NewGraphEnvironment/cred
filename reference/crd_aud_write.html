@@ -78,8 +78,10 @@ Default <code>"citation_audit.csv"</code>.</p></dd>
 
 
 <dt id="arg-pattern">pattern<a class="anchor" aria-label="anchor" href="#arg-pattern"></a></dt>
-<dd><p><code>character(1)</code> regex to select Rmd files.
-Default <code>"^[0-9]{4}-.*\\.Rmd$"</code>.</p></dd>
+<dd><p><code>character(1)</code> regex to select chapter files.
+Default <code>"^[0-9]{4}-.*\\.Rmd$"</code>, bookdown's numbered chapters. For Quarto
+chapters use <code>"^[0-9]{4}-.*\\.qmd$"</code>: a chapter's number orders it, and
+Quarto's cross-references (<code>@sec-x</code>, <code>@fig-x</code>) are not read as citations.</p></dd>
 
 
 <dt id="arg-exclude">exclude<a class="anchor" aria-label="anchor" href="#arg-exclude"></a></dt>

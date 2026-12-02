@@ -42,7 +42,8 @@ crd_hook_install(
 
   `character(1)` regex selecting chapter files, as for
   [`crd_aud_upd()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_upd.md).
-  Default bookdown's numbered chapters.
+  Default bookdown's numbered chapters; Quarto's are
+  `"^[0-9]{4}-.*\\.qmd$"`.
 
 - exclude:
 
@@ -114,5 +115,5 @@ if (nzchar(Sys.which("git"))) {
   grep("^AUDIT_CSV=", readLines(hook), value = TRUE)
   unlink(repo, recursive = TRUE)
 }
-#> Installed the cred pre-commit hook at /tmp/Rtmpn1xDQD/report_19b9286aeb3c/.git/hooks/pre-commit; it checks qa/citation_audit.csv. Every worktree of this repository shares it.
+#> Installed the cred pre-commit hook at /tmp/RtmphFE66o/report_1a3327387926/.git/hooks/pre-commit; it checks qa/citation_audit.csv. Every worktree of this repository shares it.
 ```

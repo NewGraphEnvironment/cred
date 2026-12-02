@@ -1,5 +1,33 @@
 # Changelog
 
+## cred (development version)
+
+- The audit no longer reads a citation inside an HTML comment that opens
+  and closes on one line (`<!-- ... -->`); a comment over several lines
+  is still read, since whether pandoc hides it depends on the block it
+  sits in. Measured on 106 real chapter files, such comments were the
+  only place the audit’s citation keys and pandoc’s differed; a few
+  rarer forms still differ, such as an email address in prose, none of
+  them found in those chapters
+  ([\#72](https://github.com/NewGraphEnvironment/cred/issues/72)). A
+  citation commented out on one line leaves the audit at the next
+  [`crd_aud_upd()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_upd.md);
+  run it before editing the chapters, since a review on that row can
+  otherwise be carried to an edited sentence citing the same source.
+- Quarto chapters audit correctly: with
+  `pattern = "^[0-9]{4}-.*\\.qmd$"`, a chapter is ordered and named by
+  its number, and a cross-reference such as `@sec-habitat` or
+  `@fig-temp` (any of Quarto’s 21 types) is not read as a citation. An
+  `.Rmd` reads every key as before. An audit already written from `.qmd`
+  files named each section by the whole file name, so its reviews do not
+  join after this change
+  ([\#73](https://github.com/NewGraphEnvironment/cred/issues/73)).
+- [`?crd_store_connect`](https://newgraphenvironment.github.io/cred/reference/crd_store_connect.md)
+  points to
+  [`crd_store_push()`](https://newgraphenvironment.github.io/cred/reference/crd_store_push.md)
+  for pushing a store, instead of calling it out of scope
+  ([\#74](https://github.com/NewGraphEnvironment/cred/issues/74)).
+
 ## cred 0.16.0
 
 - The review app has a **By claim** view: one row per claim, with a card

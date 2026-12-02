@@ -6,8 +6,12 @@ For every citation in a document you are writing (a report, paper, memo
 or chapter), `cred` finds the cited source, locates the passage that
 best matches the claim, and puts it beside the claim so a person can
 judge whether the source supports it. Today it reads citations written
-as pandoc `@citekey`s in R Markdown, including bookdown, and finds
-sources through Zotero.
+as pandoc `@citekey`s in R Markdown, including bookdown, and in numbered
+Quarto chapters (pass `pattern = "^[0-9]{4}-.*\\.qmd$"`), and finds
+sources through Zotero. A citation inside an HTML comment that opens and
+closes on one line is not audited (one in a comment over several lines
+is still read), and in Quarto a cross-reference such as `@fig-temp` is
+not read as a citation.
 
 The failure it catches is one LLM-assisted drafting introduces: the
 citation is real and the prose sounds authoritative, but the cited

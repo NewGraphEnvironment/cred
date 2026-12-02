@@ -215,10 +215,17 @@ the store holds.
 ## What cred reads
 
 `cred` reads citations written as pandoc citation keys (`[@smith2020]`)
-in R Markdown, including bookdown. The audit reads the chapter files
-that match `pattern`, by default bookdown’s numbered chapters
-(`0100-intro.Rmd`). Sources come from a local Zotero library, through
-the citation keys Better BibTeX stores there.
+in R Markdown, including bookdown, and in Quarto. The audit reads the
+chapter files that match `pattern`, by default bookdown’s numbered
+chapters (`0100-intro.Rmd`); for numbered Quarto chapters, pass
+`pattern = "^[0-9]{4}-.*\\.qmd$"`, and Quarto’s cross-references
+(`@sec-x`, `@fig-x`) are not read as citations. A citation inside an
+HTML comment that opens and closes on one line (`<!-- ... -->`) is not
+audited; one in a comment spread over several lines is still read, so it
+gets a row to review. Measured on real reports, the audit reads the
+citation keys pandoc renders, apart from a few rare forms such as an
+email address in prose. Sources come from a local Zotero library,
+through the citation keys Better BibTeX stores there.
 
 `cred` queries the local Zotero SQLite database directly — no Zotero API
 key needed, no network call. It opens the database read-only, so the

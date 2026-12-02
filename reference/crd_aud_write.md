@@ -31,8 +31,11 @@ crd_aud_write(
 
 - pattern:
 
-  `character(1)` regex to select Rmd files. Default
-  `"^[0-9]{4}-.*\\.Rmd$"`.
+  `character(1)` regex to select chapter files. Default
+  `"^[0-9]{4}-.*\\.Rmd$"`, bookdown's numbered chapters. For Quarto
+  chapters use `"^[0-9]{4}-.*\\.qmd$"`: a chapter's number orders it,
+  and Quarto's cross-references (`@sec-x`, `@fig-x`) are not read as
+  citations.
 
 - exclude:
 

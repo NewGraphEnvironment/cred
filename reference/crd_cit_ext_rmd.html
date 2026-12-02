@@ -60,7 +60,7 @@ is returned whole, not as the one line the key sits on.</p>
 
 
 <dl><dt id="arg-rmd-file">rmd_file<a class="anchor" aria-label="anchor" href="#arg-rmd-file"></a></dt>
-<dd><p><code>character(1)</code> path to an <code>.Rmd</code> file.</p></dd>
+<dd><p><code>character(1)</code> path to an <code>.Rmd</code> or <code>.qmd</code> file.</p></dd>
 
 
 <dt id="arg-min-key-chars">min_key_chars<a class="anchor" aria-label="anchor" href="#arg-min-key-chars"></a></dt>
@@ -85,6 +85,15 @@ blockquote's lines are joined without their <code>&gt;</code> markers. In the mi
 paragraph none of these markers starts anything, so a wrapped line that
 opens with <code>2019. </code> or <code>&gt; 5</code> stays in its sentence. A leading YAML front
 matter block is skipped.</p>
+<p>A key inside an HTML comment that opens and closes on one line
+(<code>&lt;!-- ... --&gt;</code>) is not read. A key in a comment over several lines is
+read: whether pandoc hides it depends on the block it sits in, and a row
+to review is cheaper than a citation missed. The comment's text stays in
+the paragraph, so the paraphrase of a citation beside it is the sentence as
+written.</p>
+<p>In a Quarto document (<code>.qmd</code>), a key of the form <code>@&lt;type&gt;-&lt;label&gt;</code> with one
+of Quarto's cross-reference types (<code>sec</code>, <code>fig</code>, <code>tbl</code>, <code>eq</code> and the rest)
+is a cross-reference, not a citation, and is not read. An <code>.Rmd</code> reads it.</p>
 <p>Each paragraph is split into sentences by the rules <code><a href="crd_sent_ext_key.html">crd_sent_ext_key()</a></code>
 uses, and each (sentence, key) gives one row, so a key cited in two
 sentences of one paragraph gets a row for each, checked on its own. Rows

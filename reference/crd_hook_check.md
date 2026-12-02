@@ -49,7 +49,8 @@ crd_hook_check(
 
   `character(1)` regex selecting chapter files, as for
   [`crd_aud_upd()`](https://newgraphenvironment.github.io/cred/reference/crd_aud_upd.md).
-  Default bookdown's numbered chapters.
+  Default bookdown's numbered chapters; Quarto's are
+  `"^[0-9]{4}-.*\\.qmd$"`.
 
 - exclude:
 

@@ -116,9 +116,9 @@ every connect. `check_model = FALSE` is the opt-out.
 
 `source` has **no default value**. Configure it with
 `options(cred.store_source = )` or the `CRED_STORE_SOURCE` environment
-variable, in the shape `s3://<bucket>/<prefix>/`. Pushing a store is out
-of scope for this package — it is a build-side operation performed
-rarely by whoever built the store.
+variable, in the shape `s3://<bucket>/<prefix>/`. Whoever builds a store
+pushes it there, and records it in the manifest, with
+[`crd_store_push()`](https://newgraphenvironment.github.io/cred/reference/crd_store_push.md).
 
 ## Examples
 
