@@ -18,8 +18,10 @@ Default \code{"."}.}
 \item{out_file}{\code{character(1)} path for the output CSV.
 Default \code{"citation_audit.csv"}.}
 
-\item{pattern}{\code{character(1)} regex to select Rmd files.
-Default \code{"^[0-9]{4}-.*\\\\.Rmd$"}.}
+\item{pattern}{\code{character(1)} regex to select chapter files.
+Default \code{"^[0-9]{4}-.*\\\\.Rmd$"}, bookdown's numbered chapters. For Quarto
+chapters use \code{"^[0-9]{4}-.*\\\\.qmd$"}: a chapter's number orders it, and
+Quarto's cross-references (\verb{@sec-x}, \verb{@fig-x}) are not read as citations.}
 
 \item{exclude}{\code{character(1)} regex for files to skip.
 Default skips references, session-info, and change-log chapters.}

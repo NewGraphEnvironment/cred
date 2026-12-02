@@ -97,9 +97,8 @@ opt-out.
 
 \code{source} has \strong{no default value}. Configure it with
 \code{options(cred.store_source = )} or the \code{CRED_STORE_SOURCE} environment
-variable, in the shape \verb{s3://<bucket>/<prefix>/}. Pushing a store is out of
-scope for this package — it is a build-side operation performed rarely by
-whoever built the store.
+variable, in the shape \verb{s3://<bucket>/<prefix>/}. Whoever builds a store
+pushes it there, and records it in the manifest, with \code{\link[=crd_store_push]{crd_store_push()}}.
 }
 \examples{
 \dontrun{

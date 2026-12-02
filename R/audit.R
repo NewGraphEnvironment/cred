@@ -33,8 +33,10 @@
 #'   Default `"."`.
 #' @param out_file `character(1)` path for the output CSV.
 #'   Default `"citation_audit.csv"`.
-#' @param pattern `character(1)` regex to select Rmd files.
-#'   Default `"^[0-9]{4}-.*\\.Rmd$"`.
+#' @param pattern `character(1)` regex to select chapter files.
+#'   Default `"^[0-9]{4}-.*\\.Rmd$"`, bookdown's numbered chapters. For Quarto
+#'   chapters use `"^[0-9]{4}-.*\\.qmd$"`: a chapter's number orders it, and
+#'   Quarto's cross-references (`@sec-x`, `@fig-x`) are not read as citations.
 #' @param exclude `character(1)` regex for files to skip.
 #'   Default skips references, session-info, and change-log chapters.
 #' @return Invisibly returns the written [tibble][tibble::tibble].
@@ -1605,10 +1607,15 @@ crd_aud_fmt_xlsx <- function(audit_file, out_file = NULL) {
   out
 }
 
+# A chapter's section and order come from its file name, `0100-habitat.Rmd`
+# or `0100-habitat.qmd` (any case of `qmd`, #73). Any other name keeps its whole
+# basename as the section, as before.
+.chapter_ext <- "[.](Rmd|[qQ][mM][dD])$"
+
 .section_name <- function(f) {
-  sub("^[0-9]+-(.+)\\.Rmd$", "\\1", basename(f))
+  sub(paste0("^[0-9]+-(.+)", .chapter_ext), "\\1", basename(f))
 }
 
 .chapter_order <- function(f) {
-  as.integer(sub("^([0-9]+)-.*\\.Rmd$", "\\1", basename(f)))
+  as.integer(sub(paste0("^([0-9]+)-.*", .chapter_ext), "\\1", basename(f)))
 }

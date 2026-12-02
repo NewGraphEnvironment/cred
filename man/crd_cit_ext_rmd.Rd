@@ -7,7 +7,7 @@
 crd_cit_ext_rmd(rmd_file, min_key_chars = 8L)
 }
 \arguments{
-\item{rmd_file}{\code{character(1)} path to an \code{.Rmd} file.}
+\item{rmd_file}{\code{character(1)} path to an \code{.Rmd} or \code{.qmd} file.}
 
 \item{min_key_chars}{\code{integer(1)} minimum citation key length to keep.
 Shorter matches are likely false positives (e.g. stray \verb{@r}).
@@ -33,6 +33,17 @@ blockquote's lines are joined without their \code{>} markers. In the middle of a
 paragraph none of these markers starts anything, so a wrapped line that
 opens with \code{2019. } or \verb{> 5} stays in its sentence. A leading YAML front
 matter block is skipped.
+
+A key inside an HTML comment that opens and closes on one line
+(\verb{<!-- ... -->}) is not read. A key in a comment over several lines is
+read: whether pandoc hides it depends on the block it sits in, and a row
+to review is cheaper than a citation missed. The comment's text stays in
+the paragraph, so the paraphrase of a citation beside it is the sentence as
+written.
+
+In a Quarto document (\code{.qmd}), a key of the form \verb{@<type>-<label>} with one
+of Quarto's cross-reference types (\code{sec}, \code{fig}, \code{tbl}, \code{eq} and the rest)
+is a cross-reference, not a citation, and is not read. An \code{.Rmd} reads it.
 
 Each paragraph is split into sentences by the rules \code{\link[=crd_sent_ext_key]{crd_sent_ext_key()}}
 uses, and each (sentence, key) gives one row, so a key cited in two

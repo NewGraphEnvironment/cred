@@ -44,7 +44,8 @@
 #' @param rmd_dir `character(1)` the directory holding the chapter files,
 #'   relative to the top level. Default `"."`.
 #' @param pattern `character(1)` regex selecting chapter files, as for
-#'   [crd_aud_upd()]. Default bookdown's numbered chapters.
+#'   [crd_aud_upd()]. Default bookdown's numbered chapters; Quarto's are
+#'   `"^[0-9]{4}-.*\\.qmd$"`.
 #' @param exclude `character(1)` regex for chapter files to leave out, as for
 #'   [crd_aud_upd()], whose default it takes. Give the hook the value your own
 #'   [crd_aud_upd()] calls use, or its update drops the rows of the chapters

@@ -10,5 +10,6 @@ its own date, issues and source.
 | [ragnar-versions.md](ragnar-versions.md) | Which ragnar cred supports, and whether a store built by one ragnar can be read and written by another: 0.4.0's schema upgrade and what it costs |
 | [store-pages.md](store-pages.md) | Where each PDF page starts in a store's text: how a page is located in the markdown reader's text, how often it is (82.4 % of 891 pages), and what a search's page range means |
 | [ragnar-store-update.md](ragnar-store-update.md) | What changing a built store relies on: why ragnar's skip saves cred nothing, deleting under a pre-0.4.0 store's foreign key, index statistics after a removal, WAL replay |
+| [citation-extraction.md](citation-extraction.md) | Which `@key`s the audit reads against what pandoc renders: the measurement on real chapters, HTML comments, the forms that still differ, and Quarto cross-references |
 
 Naming: `<topic>.md`, revised in place, from 2026-10-30.

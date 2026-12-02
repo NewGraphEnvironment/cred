@@ -2293,3 +2293,70 @@ test_that("a short sentence takes only its own paragraph row, and a joined row's
   }
   expect_equal(n, 30L)
 })
+
+test_that("crd_aud_upd keeps the review of a rendered key beside a commented one (#72)", {
+  # The comment's key is masked, not its text deleted, so the rendered key's
+  # sentence is the paraphrase an older audit holds and the exact join keeps it.
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  on.exit(unlink(rmd_dir, recursive = TRUE))
+  sentence <- paste(
+    "Beaver dams raise water tables in small valleys",
+    "<!-- check [@smith2020SalmonHabitat] --> [@jones2019BeaverEcology]."
+  )
+  writeLines(sentence, file.path(rmd_dir, "0100-intro.Rmd"))
+  audit_file <- tempfile("audit_", fileext = ".csv")
+  on.exit(unlink(audit_file), add = TRUE)
+  suppressMessages(crd_aud_write(rmd_dir = rmd_dir, out_file = audit_file))
+
+  # What an audit written before the mask held: a row for each key
+  d <- readr::read_csv(audit_file, show_col_types = FALSE)
+  expect_equal(d$citation_key, "jones2019BeaverEcology")
+  expect_equal(d$paraphrase, sentence)
+  d$verified <- "yes"
+  d$notes <- "checked"
+  old <- d
+  old$citation_key <- "smith2020SalmonHabitat"
+  old$verified <- NA
+  old$notes <- NA
+  old$row_id <- max(d$row_id) + 1L
+  readr::write_csv(dplyr::bind_rows(d, old), audit_file, na = "")
+
+  res <- suppressMessages(crd_aud_upd(audit_file, rmd_dir = rmd_dir))
+  expect_equal(res$citation_key, "jones2019BeaverEcology")
+  expect_equal(res$verified, "yes")
+  expect_equal(res$notes, "checked")
+})
+
+test_that("Quarto chapters order and name by their number, with no warning (#73)", {
+  expect_identical(
+    expect_no_warning(.chapter_order(c("0100-habitat.qmd", "0200-beaver.Rmd", "x/0050-intro.QMD"))),
+    c(100L, 200L, 50L)
+  )
+  expect_identical(.section_name(c("0100-habitat.qmd", "0200-beaver.Rmd", "0300-fry.rmd")),
+                   c("habitat", "beaver", "0300-fry.rmd"))
+})
+
+test_that("crd_aud_write audits Quarto chapters in order, without cross-reference rows (#73)", {
+  rmd_dir <- tempfile("qmd_")
+  dir.create(rmd_dir)
+  on.exit(unlink(rmd_dir, recursive = TRUE))
+  writeLines(c(
+    "# Beaver {#sec-beaver}",
+    "",
+    "As @fig-dams shows, beaver dams raise summer water tables [@jones2019BeaverEcology]."
+  ), file.path(rmd_dir, "0200-beaver.qmd"))
+  writeLines(c(
+    "# Habitat",
+    "",
+    "See @sec-beaver. Fry counts fell sharply in every surveyed reach [@smith2020SalmonHabitat]."
+  ), file.path(rmd_dir, "0100-habitat.qmd"))
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(out), add = TRUE)
+  expect_no_warning(suppressMessages(
+    crd_aud_write(rmd_dir = rmd_dir, out_file = out, pattern = "^[0-9]{4}-.*\\.qmd$")
+  ))
+  res <- readr::read_csv(out, show_col_types = FALSE)
+  expect_equal(res$section, c("habitat", "beaver"))
+  expect_equal(res$citation_key, c("smith2020SalmonHabitat", "jones2019BeaverEcology"))
+})

@@ -43,6 +43,17 @@ crd_chnk_strip <- function(lines) {
 #' opens with `2019. ` or `> 5` stays in its sentence. A leading YAML front
 #' matter block is skipped.
 #'
+#' A key inside an HTML comment that opens and closes on one line
+#' (`<!-- ... -->`) is not read. A key in a comment over several lines is
+#' read: whether pandoc hides it depends on the block it sits in, and a row
+#' to review is cheaper than a citation missed. The comment's text stays in
+#' the paragraph, so the paraphrase of a citation beside it is the sentence as
+#' written.
+#'
+#' In a Quarto document (`.qmd`), a key of the form `@<type>-<label>` with one
+#' of Quarto's cross-reference types (`sec`, `fig`, `tbl`, `eq` and the rest)
+#' is a cross-reference, not a citation, and is not read. An `.Rmd` reads it.
+#'
 #' Each paragraph is split into sentences by the rules [crd_sent_ext_key()]
 #' uses, and each (sentence, key) gives one row, so a key cited in two
 #' sentences of one paragraph gets a row for each, checked on its own. Rows
@@ -51,7 +62,7 @@ crd_chnk_strip <- function(lines) {
 #' lower-case or with markup) gives the whole paragraph instead, the same text
 #' for every key it cites; two such sentences of one key are one row.
 #'
-#' @param rmd_file `character(1)` path to an `.Rmd` file.
+#' @param rmd_file `character(1)` path to an `.Rmd` or `.qmd` file.
 #' @param min_key_chars `integer(1)` minimum citation key length to keep.
 #'   Shorter matches are likely false positives (e.g. stray `@r`).
 #'   Default `8L`.
@@ -95,12 +106,10 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 # Older texts are classified with crd_sent_ext_key()'s own matcher, which read
 # `[@key-suppl]` as citing `key`, because that matcher wrote them.
 .cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
-  lines <- readLines(rmd_file, warn = FALSE, encoding = "UTF-8")
-  lines <- crd_chnk_strip(lines)
-  lines <- .yaml_strip(lines)
-  paras <- .rmd_paragraphs(lines)
+  rd <- .cit_read(rmd_file)
+  lines <- rd$lines
+  paras <- rd$paras
 
-  key_pat <- "@([A-Za-z][A-Za-z0-9_:./-]+)"
   rows <- list()
   # Whether a line held more than one sentence citing the key, by the old
   # matcher, so that its old text held this sentence with another
@@ -109,14 +118,9 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   }
 
   for (p in paras) {
-    m <- stringr::str_match_all(p$text, key_pat)[[1]]
-    if (nrow(m) == 0L) next
-    pos <- stringr::str_locate_all(p$text, key_pat)[[1]][, "start"]
-
-    keys <- gsub("[.,:;!?]+$", "", m[, 2L])
-    keep <- nchar(keys) >= min_key_chars
-    keys <- keys[keep]
-    pos  <- pos[keep]
+    found <- .para_keys(p, rd, min_key_chars)
+    keys <- found$key
+    pos  <- found$pos
     if (length(keys) == 0L) next
 
     fr   <- .sent_frags(p$text)
@@ -181,6 +185,128 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   rows[first, , drop = FALSE]
 }
 
+# A document as the audit reads it: its lines with code chunks and YAML front
+# matter blanked, its paragraphs, and the spans of its one-line HTML comments, as
+# character positions in the lines joined by "\n" (`line_start` maps a line
+# back into that text).
+.cit_read <- function(rmd_file) {
+  lines <- readLines(rmd_file, warn = FALSE, encoding = "UTF-8")
+  lines <- crd_chnk_strip(lines)
+  lines <- .yaml_strip(lines)
+  paras <- .rmd_paragraphs(lines)
+  list(
+    lines      = lines,
+    paras      = paras,
+    comments   = .comment_spans(lines),
+    line_start = cumsum(c(1L, nchar(lines[-length(lines)]) + 1L)),
+    qmd        = grepl("[.]qmd$", rmd_file, ignore.case = TRUE)
+  )
+}
+
+# Quarto's cross-reference types, from valid_ref_types() in Quarto 1.4.553's
+# filters (main.lua): its theorem types, its crossref categories (floats and
+# callouts, and the proof), `eq` and `sec`. In a .qmd, `@<type>-<label>` is a
+# cross-reference, not a citation, in any case of the type. Custom types (`crossref: custom`) are not
+# known here.
+.quarto_ref_types <- c(
+  "thm", "lem", "cor", "prp", "cnj", "def", "exm", "exr",
+  "fig", "tbl", "lst", "nte", "wrn", "cau", "tip", "imp", "prf", "rem", "sol",
+  "eq", "sec"
+)
+
+# The citation keys a paragraph cites, as the audit reads them, and where each
+# starts in the paragraph's text. A key inside a one-line HTML comment is left
+# out, and so is a Quarto cross-reference in
+# a .qmd.
+.para_keys <- function(p, rd, min_key_chars = 8L) {
+  key_pat <- "@([A-Za-z][A-Za-z0-9_:./-]+)"
+  m <- stringr::str_match_all(p$text, key_pat)[[1]]
+  if (nrow(m) == 0L) return(list(key = character(), pos = integer()))
+  pos <- stringr::str_locate_all(p$text, key_pat)[[1]][, "start"]
+
+  keys <- gsub("[.,:;!?]+$", "", m[, 2L])
+  keep <- nchar(keys) >= min_key_chars & !.in_comment(pos, p, rd)
+  if (isTRUE(rd$qmd)) {
+    xref <- paste0("^(", paste(.quarto_ref_types, collapse = "|"), ")-")
+    # Quarto lower-cases the type (refType()), so `@Fig-temp`, a reference
+    # opening a sentence, is a cross-reference too
+    keep <- keep & !grepl(xref, keys, ignore.case = TRUE)
+  }
+  list(key = keys[keep], pos = pos[keep])
+}
+
+# Every key occurrence the audit reads in a file, in document order: what
+# data-raw/citation_compare-pandoc.R and the oracle test compare with pandoc.
+.cit_keys_file <- function(rmd_file, min_key_chars = 8L) {
+  rd <- .cit_read(rmd_file)
+  keys <- lapply(rd$paras, function(p) .para_keys(p, rd, min_key_chars)$key)
+  as.character(unlist(keys, use.names = FALSE))
+}
+
+# Spans of the HTML comments the audit hides: those that open and close (at
+# the first `-->`) on one line. pandoc's rule for a comment
+# across lines depends on the block it sits in (a top-level paragraph lets it
+# run on; a list item, quote, table row, footnote, or a block pandoc reads
+# word for word, such as `~~~` code or raw LaTeX, does not), and the audit does
+# not parse blocks as pandoc does, so it reads the keys in such a comment: a
+# wrong guess then costs a row to review, never a citation dropped unseen.
+# `<!-->` and `<!--->` are empty comments, as pandoc reads them. An `<!--`
+# escaped by an odd number of backslashes (`\<!--`; `\\<!--` is an escaped
+# backslash, then a comment) is text, and so is one followed by `--!>` or
+# `--` and spaces, tabs or form feeds and `>` before its `-->`, which pandoc
+# rejects. An `<!--` pandoc does not read
+# as a comment at all (in inline code, math, a link title) still opens one
+# here, which drops the keys to the `-->` on that line. research/citation-extraction.md lists
+# where this differs from pandoc. Returns a two-column matrix (start, end) of
+# positions in the lines joined by "\n".
+.comment_spans <- function(lines) {
+  none <- matrix(integer(), ncol = 2L)
+  spans <- list()
+  line_start <- cumsum(c(1L, nchar(lines[-length(lines)]) + 1L))
+  for (l in grep("<!--", lines, fixed = TRUE)) {
+    x <- lines[l]
+    from <- 1L
+    repeat {
+      o <- regexpr("<!--", substring(x, from), fixed = TRUE)
+      if (o == -1L) break
+      o <- from + as.integer(o) - 1L
+      slashes <- attr(regexpr("\\\\*$", substr(x, 1L, o - 1L)), "match.length")
+      rest <- substring(x, o + 4L)
+      if (slashes %% 2L == 1L) {                       # escaped: text
+        from <- o + 4L
+        next
+      }
+      if (startsWith(rest, ">") || startsWith(rest, "->")) {   # empty comment
+        from <- o + 4L + if (startsWith(rest, ">")) 1L else 2L
+        next
+      }
+      c_at <- regexpr("-->", rest, fixed = TRUE)
+      if (c_at == -1L) break                           # not closed on this line: read
+      if (grepl("--!>|--[ \t\f]+>", substr(rest, 1L, c_at - 1L))) {   # pandoc rejects it: text
+        from <- o + 4L
+        next
+      }
+      end <- o + 4L + as.integer(c_at) + 1L            # the comment's last `>`
+      spans[[length(spans) + 1L]] <- line_start[l] + c(o, end) - 1L
+      from <- end + 1L
+    }
+  }
+  if (length(spans) == 0L) return(none)
+  do.call(rbind, spans)
+}
+
+# Whether each position in a paragraph's text falls inside an HTML comment:
+# the position maps to its line, then to that line's own column by adding
+# back what .rmd_paragraphs() trimmed from the line's start.
+.in_comment <- function(pos, p, rd) {
+  if (nrow(rd$comments) == 0L) return(rep(FALSE, length(pos)))
+  i   <- findInterval(pos, p$offset)
+  col <- pos - p$offset[i] + 1L + p$lead[i]
+  at  <- rd$line_start[p$line[i]] + col - 1L
+  vapply(at, function(a) any(rd$comments[, 1L] <= a & a <= rd$comments[, 2L]),
+         logical(1L))
+}
+
 # Blank a leading YAML front matter block, so its fields are not read as prose.
 .yaml_strip <- function(lines) {
   if (length(lines) < 2L || trimws(lines[1L]) != "---") return(lines)
@@ -234,12 +360,16 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   }
 
   lapply(split(seq_along(lines), id), function(idx) {
-    parts <- trimws(lines[idx])
+    raw   <- lines[idx]
+    parts <- trimws(raw, "left")
     if (kind[id[idx[1L]]] == "quote") parts <- sub("^>\\s?", "", parts)
+    lead  <- nchar(raw) - nchar(parts)
+    parts <- trimws(parts, "right")
     list(
       text   = paste(parts, collapse = " "),
       line   = idx,
-      offset = cumsum(c(1L, nchar(parts[-length(parts)]) + 1L))
+      offset = cumsum(c(1L, nchar(parts[-length(parts)]) + 1L)),
+      lead   = lead
     )
   })
 }

@@ -525,9 +525,8 @@
 #'
 #' `source` has **no default value**. Configure it with
 #' `options(cred.store_source = )` or the `CRED_STORE_SOURCE` environment
-#' variable, in the shape `s3://<bucket>/<prefix>/`. Pushing a store is out of
-#' scope for this package — it is a build-side operation performed rarely by
-#' whoever built the store.
+#' variable, in the shape `s3://<bucket>/<prefix>/`. Whoever builds a store
+#' pushes it there, and records it in the manifest, with [crd_store_push()].
 #'
 #' @param store `character(1)` store name (e.g. `"vca_refs"`), or a path to an
 #'   existing `.duckdb` file.
