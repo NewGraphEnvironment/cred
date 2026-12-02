@@ -46,7 +46,7 @@ keeps it, so one that opens there and closes outside is text and the citations a
 render; in a block pandoc reads word for word (`~~~` code, `<script>`, raw LaTeX, a
 multiline table cell) an `<!--` is text; `<!-->` and `<!--->` are empty comments; an
 `<!--` never closed, escaped by an odd number of backslashes, or followed by `--!>` or
-`-- >` before its `-->` is text.
+`--`, whitespace and `>` before its `-->` is text.
 
 The audit does not parse blocks as pandoc does, so it hides a key only in a comment that
 opens and closes on one line, and reads a key in a comment across lines. Two richer rules
@@ -60,7 +60,8 @@ a missed citation costs a claim nobody checks. The real commented-out citations 
 above are all one-line comments.
 
 This runs on the document after code chunks and YAML front matter are blanked, so a
-`<!--` inside a code chunk opens nothing.
+`<!--` inside a ```` ``` ```` chunk opens nothing (a `~~~` or indented block is not
+blanked).
 
 A key inside a comment is masked, not deleted with the comment: the paragraph's text, and
 so the paraphrase of every rendered citation sharing it, stays as written, and
@@ -70,8 +71,9 @@ the text.
 
 ## Where the audit still differs from pandoc
 
-The oracle test in `tests/testthat/test-rmd.R` holds every case below, and each case that
-agrees, and fails when one changes direction. Its comment cases probe each construct
+The oracle test in `tests/testthat/test-rmd.R` holds a case for most forms below (not
+the table column boundaries or the YAML string), and for each form that agrees, and fails
+when one changes direction. Its comment cases probe each construct
 review found able to hold an `<!--` or a `-->`: paragraphs, list forms, quotes, headings,
 table forms, footnotes, definition lists, line blocks, fenced divs, raw HTML and LaTeX,
 code, math, links, attributes and escapes. Decided by the owner on 2026-12-01: none of
@@ -94,8 +96,8 @@ these occurs in the measured chapters, so each waits for a document that needs i
   opened earlier), math, a link or image destination or title, an angle-bracket
   autolink, an attribute value (on a span, link, code or HTML tag), inline raw LaTeX
   (`\verb`, `\url{}`, any `\cmd{}`), a one-line `<script>`, a processing instruction
-  `<?x ... ?>`, superscript and subscript, a footnote label, a grid or simple table's
-  column boundary, and a mid-document YAML string. The mask reaches only to that `-->`.
+  `<?x ... ?>`, superscript and subscript, a footnote label, a grid, simple or multiline
+  table's column boundary, and a mid-document YAML string. The mask reaches only to that `-->`.
 
 ## Quarto cross-references
 

@@ -627,6 +627,7 @@ test_that("the audit reads the keys pandoc reads, and errs loud where it differs
     bang_close = "Text <!-- x --!> then [@aaaa2020Aaaa] -->.",
     space_close = "Text <!-- x -- > then [@aaaa2020Aaaa] -->.",
     tab_close = "Text <!-- x --\t> then [@aaaa2020Aaaa] -->.",
+    formfeed_close = "Text <!-- x --\f> then [@aaaa2020Aaaa] -->.",
     dash_bang_ok = "Text <!-- x -- !> then [@aaaa2020Aaaa] -->.",
     empty_dash = "Empty <!---> then [@aaaa2020Aaaa] and -->.",
     block_early = "<!-->\ntext [@aaaa2020Aaaa]\n-->",
@@ -677,10 +678,11 @@ test_that("the audit reads the keys pandoc reads, and errs loud where it differs
     math_comment = "Math $a <!-- b$ then [@aaaa2020Aaaa] and -->.",
     link_title = "See [t](http://x.org \"<!--\") then [@aaaa2020Aaaa] and -->.",
     autolink_angle = "See <http://x.org/a<!--b> then [@aaaa2020Aaaa] and -->.",
-    script_inline = "<script>var a = '<!--';</script> then [@aaaa2020Aaaa] and -->.",
+    script_block = "<script>var a = '<!--';</script> then [@aaaa2020Aaaa] and -->.",
+    script_inline = "Text <script>var a = '<!--';</script> then [@aaaa2020Aaaa] and -->.",
     latex_verb = "See \\verb|<!--| then [@aaaa2020Aaaa] and -->.",
     superscript = "See ^<!--^ then [@aaaa2020Aaaa] and -->.",
-    footnote_label = "Text[^<!--] then [@aaaa2020Aaaa] and -->.",
+    footnote_label = "Text[^<!--] then [@aaaa2020Aaaa] and -->.\n\n[^<!--]: The note.",
     processing = "See <?x <!-- ?> then [@aaaa2020Aaaa] and -->."
   )
 

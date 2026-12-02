@@ -22,24 +22,26 @@ additions) and are loud or agree by design.
 
 | round-6 row | verdict now | where it is held |
 |---|---|---|
-| tokenizer early close (`--!>`, `-- >`, tab, `--- >`) | agree (fixed after round 6) | oracle `bang_close`, `space_close`, `tab_close`; `dash_bang_ok` agrees |
+| tokenizer early close (`--!>`, `-- >`, tab, form feed, `--- >`) | agree (fixed after rounds 6 and 7) | oracle `bang_close`, `space_close`, `tab_close`, `formfeed_close`; `dash_bang_ok` agrees |
 | inline code (1, 2 or 3 backticks, opened earlier), raw inline code | silent, recorded | oracle `code_comment`; research Silent list "inline code (including raw inline code and a code span opened earlier)" |
 | inline and display math | silent, recorded | oracle `math_comment`; research "math" |
 | link or image destination | silent, recorded | oracle `link_dest`; research "a link or image destination or title" |
 | link or image title | silent, recorded (new) | oracle `link_title`; research |
 | angle-bracket autolink | silent, recorded (new) | oracle `autolink_angle`; research |
 | attribute value (span, link, code, HTML tag) | silent, recorded | oracle `attr_value`; research |
-| one-line `<script>` | silent, recorded (new) | oracle `script_inline`; research |
+| one-line `<script>`, as a block or mid-line | silent, recorded (new) | oracle `script_block`, `script_inline`; research |
 | inline raw LaTeX (`\verb`, `\url{}`, any `\cmd{}`) | silent, recorded (new) | oracle `latex_verb`; research |
 | processing instruction | silent, recorded (new) | oracle `processing`; research |
 | superscript, subscript | silent, recorded (new) | oracle `superscript`; research |
 | footnote label | silent, recorded (new) | oracle `footnote_label`; research |
-| grid or simple table column boundary | silent, recorded (new) | research (no oracle case: needs a full table) |
+| grid, simple or multiline table column boundary | silent, recorded (new) | research (no oracle case: needs a full table) |
 | mid-document YAML string list | silent, recorded (new) | research (no oracle case) |
 | every other row (entities, escapes, bare URL, email autolink, `<style>`/`<pre>`, pipe tables, strikeout, bracketed span, raw HTML block, reference definitions, header attribute, code-block lines) | agree | round-6 table; escapes in the oracle |
 
-Nothing in the set is silent without being recorded. Oracle as of this record: 108
-cases, 63 agree, 32 loud, 13 silent.
+Nothing in the set is silent without being recorded. Oracle as of this record: 110
+cases, 64 agree, 32 loud, 14 silent. Round 7 reviewed the round-6 fix and added form
+feed to the rejection, the multiline table boundary to the Silent list, and fixtures that
+reach a mid-line `<script>` and a defined footnote label.
 
 ## Prose claims, each against its evidence
 

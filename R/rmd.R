@@ -253,7 +253,8 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 # `<!-->` and `<!--->` are empty comments, as pandoc reads them. An `<!--`
 # escaped by an odd number of backslashes (`\<!--`; `\\<!--` is an escaped
 # backslash, then a comment) is text, and so is one followed by `--!>` or
-# `-- >` before its `-->`, which pandoc rejects. An `<!--` pandoc does not read
+# `--` and spaces, tabs or form feeds and `>` before its `-->`, which pandoc
+# rejects. An `<!--` pandoc does not read
 # as a comment at all (in inline code, math, a link title) still opens one
 # here, which drops the keys to the `-->` on that line. research/citation-extraction.md lists
 # where this differs from pandoc. Returns a two-column matrix (start, end) of
@@ -281,7 +282,7 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
       }
       c_at <- regexpr("-->", rest, fixed = TRUE)
       if (c_at == -1L) break                           # not closed on this line: read
-      if (grepl("--!>|--[ \t]+>", substr(rest, 1L, c_at - 1L))) {   # pandoc rejects it: text
+      if (grepl("--!>|--[ \t\f]+>", substr(rest, 1L, c_at - 1L))) {   # pandoc rejects it: text
         from <- o + 4L
         next
       }
