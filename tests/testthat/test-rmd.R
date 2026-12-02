@@ -411,3 +411,155 @@ test_that("a bare `>` line separates two quoted paragraphs", {
     "Fry counts fell sharply in every surveyed reach [@smith2020SalmonHabitat].")
   expect_equal(res$line_num, 3L)
 })
+
+# HTML comments (#72): pandoc renders nothing inside `<!-- ... -->`, so a key
+# there is not a citation the reader sees.
+
+test_that("a key inside a one-line HTML comment gives no row", {
+  tmp <- write_tmp_rmd(c(
+    "<!-- Fry counts fell in every reach [@smith2020SalmonHabitat]. -->",
+    "",
+    "Beaver dams raise water tables in small valleys [@jones2019BeaverEcology]."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$citation_key, "jones2019BeaverEcology")
+})
+
+test_that("a comment spanning lines and blank lines hides every key inside it", {
+  tmp <- write_tmp_rmd(c(
+    "<!-- An earlier draft said",
+    "fry counts fell in every reach [@smith2020SalmonHabitat].",
+    "",
+    "Beaver dams were blamed [@doe2021NoFile].",
+    "-->",
+    "",
+    "Beaver dams raise water tables in small valleys [@jones2019BeaverEcology]."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$citation_key, "jones2019BeaverEcology")
+  expect_equal(res$line_num, 7L)
+})
+
+test_that("a comment inside a paragraph hides its key and leaves the text as written", {
+  line <- paste(
+    "Beaver dams raise water tables in small valleys",
+    "<!-- check [@smith2020SalmonHabitat] --> [@jones2019BeaverEcology]."
+  )
+  tmp <- write_tmp_rmd(line)
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$citation_key, "jones2019BeaverEcology")
+  expect_equal(res$paraphrase, line)
+})
+
+test_that("a comment wrapped over lines of a paragraph is masked across them", {
+  tmp <- write_tmp_rmd(c(
+    "  Beaver dams raise water tables in small valleys <!-- see",
+    "  also [@smith2020SalmonHabitat] --> [@jones2019BeaverEcology].",
+    "",
+    "> Quoted text <!-- [@doe2021NoFile] --> that cites nothing else."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$citation_key, "jones2019BeaverEcology")
+  expect_equal(res$line_num, 2L)
+})
+
+test_that("only a closed comment hides a key, and a close before an open hides nothing", {
+  tmp <- write_tmp_rmd(c(
+    "Beaver dams --> raise water tables [@jones2019BeaverEcology] in valleys.",
+    "",
+    "Fry counts fell in every surveyed reach <!-- and [@smith2020SalmonHabitat]."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$citation_key, c("jones2019BeaverEcology", "smith2020SalmonHabitat"))
+})
+
+test_that("two comments on a line hide only their own keys", {
+  tmp <- write_tmp_rmd(paste(
+    "Beaver dams <!-- [@smith2020SalmonHabitat] --> raise water tables",
+    "[@jones2019BeaverEcology] <!-- [@doe2021NoFile] --> in small valleys."
+  ))
+  on.exit(unlink(tmp))
+  expect_equal(crd_cit_ext_rmd(tmp)$citation_key, "jones2019BeaverEcology")
+})
+
+test_that("a comment inside a code chunk is already blanked with the chunk", {
+  tmp <- write_tmp_rmd(c(
+    "```{r}",
+    "x <- '<!--'",
+    "```",
+    "Beaver dams raise water tables in small valleys [@jones2019BeaverEcology].",
+    "Fry counts fell in every reach [@smith2020SalmonHabitat] -->."
+  ))
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$citation_key, c("jones2019BeaverEcology", "smith2020SalmonHabitat"))
+})
+
+# pandoc as the oracle (#72; research/citation-extraction.md). The forms the
+# audit reads as pandoc does, and the ones it is known to read differently,
+# which wait until a document needs them. A change on either side shows here.
+cite_oracle <- function(txt) {
+  tf <- tempfile(fileext = ".md")
+  on.exit(unlink(tf))
+  writeLines(txt, tf)
+  js <- system2("pandoc", c(
+    "--from", "markdown+autolink_bare_uris+tex_math_single_backslash",
+    "--to", "json", shQuote(tf)
+  ), stdout = TRUE)
+  keys <- character()
+  walk <- function(x) {
+    if (!is.list(x)) return(invisible())
+    if (identical(x$t, "Cite")) {
+      for (ct in x$c[[1L]]) keys <<- c(keys, ct$citationId)
+    }
+    for (e in x) walk(e)
+  }
+  walk(jsonlite::fromJSON(paste(js, collapse = ""), simplifyVector = FALSE))
+  keys
+}
+
+test_that("the audit reads the keys pandoc reads, apart from the known forms", {
+  skip_on_cran()   # pandoc's reading of a form can move between its releases
+  skip_if(!nzchar(Sys.which("pandoc")), "pandoc not installed")
+  agree <- c(
+    narrative      = "As @smith2020SalmonHabitat showed.",
+    bracket_two    = "Shown [@smith2020SalmonHabitat; @jones2019BeaverEcology].",
+    suppress       = "Smith says so [-@smith2020SalmonHabitat].",
+    locator        = "So [@smith2020SalmonHabitat, p. 4; @jones2019BeaverEcology, ch. 2].",
+    prefix         = "See [see @smith2020SalmonHabitat, pp. 33-35 and passim].",
+    inner_dot      = "Ends @smith2020Salmon.Habitat. Next one.",
+    trailing_colon = "Key [@smith2020SalmonHabitat:]",
+    handle         = "Ping @newgraphenv on the site.",
+    bookdown_ref   = "Figure \\@ref(fig:temp-plot) shows it.",
+    comment        = "Text <!-- [@smith2020SalmonHabitat] --> more [@jones2019BeaverEcology].",
+    comment_lines  = "Text <!-- open\n[@smith2020SalmonHabitat] --> [@jones2019BeaverEcology].",
+    comment_block  = "<!-- open\n\n[@smith2020SalmonHabitat]\n\n-->\n\nShown [@jones2019BeaverEcology].",
+    unclosed       = "Text <!-- open [@smith2020SalmonHabitat] more."
+  )
+  known <- c(
+    email       = "Write to someone.else@example.org about it.",
+    url         = "At https://example.org/@smith2020SalmonHabitat here.",
+    escaped     = "Escaped \\@smith2020SalmonHabitat here.",
+    inline_code = "Code `@smith2020SalmonHabitat` here.",
+    braces      = "Braced @{smith2020SalmonHabitat} here.",
+    short_key   = "As shown [@doe2021].",
+    code_comment = "`<!--` then [@smith2020SalmonHabitat] and `-->`."
+  )
+  ours <- function(txt) {
+    tmp <- write_tmp_rmd(strsplit(txt, "\n", fixed = TRUE)[[1L]])
+    on.exit(unlink(tmp))
+    .cit_keys_file(tmp)
+  }
+  for (n in names(agree)) {
+    expect_identical(ours(agree[[n]]), cite_oracle(agree[[n]]), label = n)
+  }
+  differs <- vapply(names(known), function(n) {
+    !identical(ours(known[[n]]), cite_oracle(known[[n]]))
+  }, logical(1L))
+  expect_identical(names(known)[differs], names(known))
+})

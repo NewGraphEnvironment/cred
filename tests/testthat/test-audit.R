@@ -2293,3 +2293,37 @@ test_that("a short sentence takes only its own paragraph row, and a joined row's
   }
   expect_equal(n, 30L)
 })
+
+test_that("crd_aud_upd keeps the review of a rendered key beside a commented one (#72)", {
+  # The comment's key is masked, not its text deleted, so the rendered key's
+  # sentence is the paraphrase an older audit holds and the exact join keeps it.
+  rmd_dir <- tempfile("rmd_")
+  dir.create(rmd_dir)
+  on.exit(unlink(rmd_dir, recursive = TRUE))
+  sentence <- paste(
+    "Beaver dams raise water tables in small valleys",
+    "<!-- check [@smith2020SalmonHabitat] --> [@jones2019BeaverEcology]."
+  )
+  writeLines(sentence, file.path(rmd_dir, "0100-intro.Rmd"))
+  audit_file <- tempfile("audit_", fileext = ".csv")
+  on.exit(unlink(audit_file), add = TRUE)
+  suppressMessages(crd_aud_write(rmd_dir = rmd_dir, out_file = audit_file))
+
+  # What an audit written before the mask held: a row for each key
+  d <- readr::read_csv(audit_file, show_col_types = FALSE)
+  expect_equal(d$citation_key, "jones2019BeaverEcology")
+  expect_equal(d$paraphrase, sentence)
+  d$verified <- "yes"
+  d$notes <- "checked"
+  old <- d
+  old$citation_key <- "smith2020SalmonHabitat"
+  old$verified <- NA
+  old$notes <- NA
+  old$row_id <- max(d$row_id) + 1L
+  readr::write_csv(dplyr::bind_rows(d, old), audit_file, na = "")
+
+  res <- suppressMessages(crd_aud_upd(audit_file, rmd_dir = rmd_dir))
+  expect_equal(res$citation_key, "jones2019BeaverEcology")
+  expect_equal(res$verified, "yes")
+  expect_equal(res$notes, "checked")
+})

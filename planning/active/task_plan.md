@@ -32,12 +32,12 @@ The probe ran in the scratchpad and will be committed as `data-raw/`. It compare
 
 ## Phase 1: Batch 13a — measure the regex against pandoc, skip HTML comments (#72)
 
-- [ ] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 77 <branch> --batch 13` (T from `soul_published_tree`). On a non-zero exit or any line but `FREE`, build nothing of this batch: write the line under `## Open decisions` and stop
-- [ ] `data-raw/citation_compare-pandoc.R`: the probe, taking report directories as arguments (no paths in the file), printing per-key disagreements by pattern
-- [ ] Tests first in `tests/testthat/test-rmd.R`: a key in a one-line comment gives no row; a comment spanning lines; a commented-out paragraph; a rendered key in the same paragraph as a commented one keeps its row, and its paraphrase includes the comment text unchanged; `crd_chnk_strip()` behaviour untouched
-- [ ] A pandoc-oracle test (`skip_if(!nzchar(Sys.which("pandoc")))`) over a synthetic fixture: the regex and pandoc agree on the forms handled. The known disagreements (the six forms) are asserted as exactly that set, so a change in either is noticed
-- [ ] Implement the comment mask in `R/rmd.R` (`.cit_ext_rmd()`, a small helper beside `.yaml_strip()`), and document it in `crd_cit_ext_rmd()`'s roxygen
-- [ ] `research/citation-extraction.md` (header: Verified, Issues #72 #73, Produced by `data-raw/citation_compare-pandoc.R`): the measurement in aggregate (no report named), the comment class, the agreeing forms, the six unmeasured forms with what each does today, and the decision. Add a row to `research/README.md`
+- [x] Before building: `bash "$T/skills/_shared/members_check.sh" <origin> 77 <branch> --batch 13` (T from `soul_published_tree`). On a non-zero exit or any line but `FREE`, build nothing of this batch: write the line under `## Open decisions` and stop
+- [x] `data-raw/citation_compare-pandoc.R`: the probe, taking report directories as arguments (no paths in the file), printing per-key disagreements by pattern
+- [x] Tests first in `tests/testthat/test-rmd.R`: a key in a one-line comment gives no row; a comment spanning lines; a commented-out paragraph; a rendered key in the same paragraph as a commented one keeps its row, and its paraphrase includes the comment text unchanged; `crd_chnk_strip()` behaviour untouched
+- [x] A pandoc-oracle test (`skip_if(!nzchar(Sys.which("pandoc")))`) over a synthetic fixture: the regex and pandoc agree on the forms handled. The known disagreements (the six forms) are asserted as exactly that set, so a change in either is noticed
+- [x] Implement the comment mask in `R/rmd.R` (`.cit_ext_rmd()`, a small helper beside `.yaml_strip()`), and document it in `crd_cit_ext_rmd()`'s roxygen
+- [x] `research/citation-extraction.md` (header: Verified, Issues #72 #73, Produced by `data-raw/citation_compare-pandoc.R`): the measurement in aggregate (no report named), the comment class, the agreeing forms, the six unmeasured forms with what each does today, and the decision. Add a row to `research/README.md`
 
 ## Phase 2: Batch 13b — Quarto documents (#73)
 

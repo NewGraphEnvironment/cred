@@ -97,7 +97,29 @@ Scratchpad probe, to be committed as `data-raw/citation_compare-pandoc.R`. Regex
   trailing `:` stripped, `@handle` (pandoc cites it too), `\@ref()` (neither).
 - Quarto `@sec-x` / `[@fig-x]` are `Cite` elements to pandoc too: the skip is Quarto's rule.
 
+## Comment edge cases, pandoc 3.9.0.2 (2026-12-02)
+
+A comment runs from `<!--` to the first `-->`, across lines and blank lines (`block_span_blank`,
+`inline_span_lines`, `inline_span_blank` all hide the key). An unclosed `<!--`, block or inline,
+is text: its keys render. A `-->` before `<!--` is text. Two comments on a line each hide only
+their own keys. `--` inside a comment does not close it. An indented (3-space) comment block
+hides. `<!--` inside inline code is not a comment.
+
+## Mechanism notes
+
+- `.cit_read()` / `.para_keys()` / `.cit_keys_file()` split out of `.cit_ext_rmd()` so the
+  extractor, the data-raw comparison and the oracle test read keys through one function.
+- `.rmd_paragraphs()` gained `lead` (characters trimmed from each line's start, `>` included),
+  so a paragraph position maps back to its raw line column for the comment mask.
+- `line_multi()` uses `.sent_cites()` on the raw line, so a line holding a rendered and a
+  commented citation of one key reads "multi" and adds that line's text to `wider_paraphrase`.
+  That text is matched only exactly, against an old row, so it moves no review.
+- Mutation check: removing `!.in_comment()` turns 10 expectations red (test-rmd.R 426-558).
+- After the change, the comparison over the five reports: 774 keys each, 0 disagreements
+  (778 regex keys before, the 4 commented ones being the whole difference).
+
 ## Errors Encountered
 
 | Error | Resolution |
 |-------|------------|
+| `data-raw` script run from another directory: `pkgload_no_desc` | Run from the package root, as its header says |
