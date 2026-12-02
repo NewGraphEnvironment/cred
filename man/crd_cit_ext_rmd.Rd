@@ -35,10 +35,11 @@ opens with \code{2019. } or \verb{> 5} stays in its sentence. A leading YAML fro
 matter block is skipped.
 
 A key inside an HTML comment that opens and closes on one line
-(\verb{<!-- ... -->}) is not read, because pandoc renders nothing there. A key in
-a comment over several lines is read: whether pandoc hides it depends on the
-block it sits in, and a row to review is cheaper than a citation missed. The comment's text stays in the paragraph, so the
-paraphrase of a citation beside it is the sentence as written.
+(\verb{<!-- ... -->}) is not read. A key in a comment over several lines is
+read: whether pandoc hides it depends on the block it sits in, and a row
+to review is cheaper than a citation missed. The comment's text stays in
+the paragraph, so the paraphrase of a citation beside it is the sentence as
+written.
 
 In a Quarto document (\code{.qmd}), a key of the form \verb{@<type>-<label>} with one
 of Quarto's cross-reference types (\code{sec}, \code{fig}, \code{tbl}, \code{eq} and the rest)

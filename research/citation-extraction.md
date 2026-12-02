@@ -22,8 +22,8 @@ reads against `pandoc --to json`'s `Cite` elements.
 - Before #72: the regex read 778 keys and pandoc 774. All 4 extra keys were one form, a
   citation inside an HTML comment (`<!-- ... [@key] -->`), which pandoc renders as
   nothing: 2 keys, each in 2 files.
-- After #72, which hides a key inside a one-line or block comment: 774 and 774, no
-  disagreement.
+- After #72, which hides a key inside a comment that opens and closes on one line: 774
+  and 774, no disagreement (re-run after each change to the rule).
 
 No other form differed in real text. pandoc was given each file with its code chunks
 stripped as the audit strips them, so a difference that turns on a chunk's contents is
@@ -45,7 +45,8 @@ lines, even from mid-paragraph; a list item, blockquote, heading, table row or f
 keeps it, so one that opens there and closes outside is text and the citations after it
 render; in a block pandoc reads word for word (`~~~` code, `<script>`, raw LaTeX, a
 multiline table cell) an `<!--` is text; `<!-->` and `<!--->` are empty comments; an
-`<!--` never closed, or escaped by an odd number of backslashes, is text.
+`<!--` never closed, escaped by an odd number of backslashes, or followed by `--!>` or
+`-- >` before its `-->` is text.
 
 The audit does not parse blocks as pandoc does, so it hides a key only in a comment that
 opens and closes on one line, and reads a key in a comment across lines. Two richer rules
@@ -54,12 +55,12 @@ containers with the line classes `.rmd_paragraphs()` knows (it misread fancy and
 definition lists, simple and grid tables, a list inside a quote), and one treating an
 unindented `<!--` after a blank line as a block comment (it is text inside `~~~` code,
 `<script>`, raw LaTeX or a multiline table, and the mask ran on to a later `-->`). Where
-the audit is unsure it errs loud: a row for a citation pandoc hides costs a review, where
+the audit is unsure it errs loud, apart from the same-line forms under Silent below: a row for a citation pandoc hides costs a review, where
 a missed citation costs a claim nobody checks. The real commented-out citations measured
 above are all one-line comments.
 
 This runs on the document after code chunks and YAML front matter are blanked, so a
-`<!--` inside an R string opens nothing.
+`<!--` inside a code chunk opens nothing.
 
 A key inside a comment is masked, not deleted with the comment: the paragraph's text, and
 so the paraphrase of every rendered citation sharing it, stays as written, and
@@ -88,9 +89,13 @@ these occurs in the measured chapters, so each waits for a document that needs i
 - a braced key, `@{key}`, which the audit does not read;
 - a key under 8 characters (`[@doe2021]`), dropped by `min_key_chars`, an argument a
   document with short keys lowers;
-- an `<!--` pandoc prints as text, closed by a `-->` later on the same line: in inline
-  code, math, a link destination or an attribute value. The mask reaches only to that
-  `-->`.
+- an `<!--` pandoc does not read as opening a comment, closed by a `-->` later on the
+  same line. Review found it in inline code (including raw inline code and a code span
+  opened earlier), math, a link or image destination or title, an angle-bracket
+  autolink, an attribute value (on a span, link, code or HTML tag), inline raw LaTeX
+  (`\verb`, `\url{}`, any `\cmd{}`), a one-line `<script>`, a processing instruction
+  `<?x ... ?>`, superscript and subscript, a footnote label, a grid or simple table's
+  column boundary, and a mid-document YAML string. The mask reaches only to that `-->`.
 
 ## Quarto cross-references
 

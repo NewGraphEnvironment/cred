@@ -44,10 +44,11 @@ crd_chnk_strip <- function(lines) {
 #' matter block is skipped.
 #'
 #' A key inside an HTML comment that opens and closes on one line
-#' (`<!-- ... -->`) is not read, because pandoc renders nothing there. A key in
-#' a comment over several lines is read: whether pandoc hides it depends on the
-#' block it sits in, and a row to review is cheaper than a citation missed. The comment's text stays in the paragraph, so the
-#' paraphrase of a citation beside it is the sentence as written.
+#' (`<!-- ... -->`) is not read. A key in a comment over several lines is
+#' read: whether pandoc hides it depends on the block it sits in, and a row
+#' to review is cheaper than a citation missed. The comment's text stays in
+#' the paragraph, so the paraphrase of a citation beside it is the sentence as
+#' written.
 #'
 #' In a Quarto document (`.qmd`), a key of the form `@<type>-<label>` with one
 #' of Quarto's cross-reference types (`sec`, `fig`, `tbl`, `eq` and the rest)
@@ -185,7 +186,7 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 }
 
 # A document as the audit reads it: its lines with code chunks and YAML front
-# matter blanked, its paragraphs, and the spans of its HTML comments, as
+# matter blanked, its paragraphs, and the spans of its one-line HTML comments, as
 # character positions in the lines joined by "\n" (`line_start` maps a line
 # back into that text).
 .cit_read <- function(rmd_file) {
@@ -215,7 +216,7 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 
 # The citation keys a paragraph cites, as the audit reads them, and where each
 # starts in the paragraph's text. A key inside a one-line HTML comment is left
-# out, because pandoc renders nothing there, and so is a Quarto cross-reference in
+# out, and so is a Quarto cross-reference in
 # a .qmd.
 .para_keys <- function(p, rd, min_key_chars = 8L) {
   key_pat <- "@([A-Za-z][A-Za-z0-9_:./-]+)"
@@ -242,8 +243,8 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
   as.character(unlist(keys, use.names = FALSE))
 }
 
-# Spans of the HTML comments the audit is sure pandoc hides: those that open
-# and close (at the first `-->`) on one line. pandoc's rule for a comment
+# Spans of the HTML comments the audit hides: those that open and close (at
+# the first `-->`) on one line. pandoc's rule for a comment
 # across lines depends on the block it sits in (a top-level paragraph lets it
 # run on; a list item, quote, table row, footnote, or a block pandoc reads
 # word for word, such as `~~~` code or raw LaTeX, does not), and the audit does
@@ -251,7 +252,10 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 # wrong guess then costs a row to review, never a citation dropped unseen.
 # `<!-->` and `<!--->` are empty comments, as pandoc reads them. An `<!--`
 # escaped by an odd number of backslashes (`\<!--`; `\\<!--` is an escaped
-# backslash, then a comment) is text. research/citation-extraction.md lists
+# backslash, then a comment) is text, and so is one followed by `--!>` or
+# `-- >` before its `-->`, which pandoc rejects. An `<!--` pandoc does not read
+# as a comment at all (in inline code, math, a link title) still opens one
+# here, which drops the keys to the `-->` on that line. research/citation-extraction.md lists
 # where this differs from pandoc. Returns a two-column matrix (start, end) of
 # positions in the lines joined by "\n".
 .comment_spans <- function(lines) {
@@ -277,6 +281,10 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
       }
       c_at <- regexpr("-->", rest, fixed = TRUE)
       if (c_at == -1L) break                           # not closed on this line: read
+      if (grepl("--!>|--[ \t]+>", substr(rest, 1L, c_at - 1L))) {   # pandoc rejects it: text
+        from <- o + 4L
+        next
+      }
       end <- o + 4L + as.integer(c_at) + 1L            # the comment's last `>`
       spans[[length(spans) + 1L]] <- line_start[l] + c(o, end) - 1L
       from <- end + 1L

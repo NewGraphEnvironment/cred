@@ -3,7 +3,7 @@
 # Whether the audit reads the citation keys pandoc renders (#72;
 # research/citation-extraction.md). For each chapter file it takes the keys
 # the audit's extractor reads (.cit_keys_file(): code chunks, YAML front matter
-# and HTML comments left out, keys under 8 characters dropped) and pandoc's
+# and one-line HTML comments left out, keys under 8 characters dropped) and pandoc's
 # `Cite` elements from the same file with its code chunks stripped, then
 # compares the two as multisets of keys. In a .qmd, pandoc's Cite elements for
 # Quarto cross-references are dropped first, since Quarto renders them as
