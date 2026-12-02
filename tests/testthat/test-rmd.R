@@ -563,3 +563,53 @@ test_that("the audit reads the keys pandoc reads, apart from the known forms", {
   }, logical(1L))
   expect_identical(names(known)[differs], names(known))
 })
+
+# Quarto cross-references (#73): `@sec-x`, `@fig-x` are Quarto's, not citations.
+
+write_tmp_doc <- function(lines, ext) {
+  tmp <- tempfile(fileext = ext)
+  writeLines(lines, tmp)
+  tmp
+}
+
+test_that("a Quarto cross-reference in a .qmd gives no row, and the citation beside it keeps its own", {
+  doc <- c(
+    "Section @sec-habitat describes the reaches surveyed for juvenile fish.",
+    "",
+    "As @fig-temp shows, beaver dams raise summer water tables [@jones2019BeaverEcology].",
+    "",
+    "The proof in @prf-bound and the note in @nte-caveat hold for every surveyed reach."
+  )
+  tmp <- write_tmp_doc(doc, ".qmd")
+  on.exit(unlink(tmp))
+  res <- crd_cit_ext_rmd(tmp)
+  expect_equal(res$citation_key, "jones2019BeaverEcology")
+  expect_equal(.cit_keys_file(tmp), "jones2019BeaverEcology")
+})
+
+test_that("the same text in an .Rmd keeps every key it held before", {
+  tmp <- write_tmp_doc(
+    "As @fig-temp shows, beaver dams raise summer water tables [@jones2019BeaverEcology].",
+    ".Rmd"
+  )
+  on.exit(unlink(tmp))
+  expect_equal(crd_cit_ext_rmd(tmp)$citation_key, c("fig-temp", "jones2019BeaverEcology"))
+})
+
+test_that("in a .qmd a key that merely starts like a prefix is still a citation", {
+  tmp <- write_tmp_doc(c(
+    "Beaver dams raise summer water tables [@figueroa2020Habitat; @sec2019Survey].",
+    "Fry counts fell sharply in every surveyed reach [@eqbal2021-FryCounts]."
+  ), ".QMD")
+  on.exit(unlink(tmp))
+  expect_equal(crd_cit_ext_rmd(tmp)$citation_key,
+               c("figueroa2020Habitat", "sec2019Survey", "eqbal2021-FryCounts"))
+})
+
+test_that("every Quarto cross-reference type is skipped in a .qmd", {
+  refs <- paste0("@", .quarto_ref_types, "-label")
+  tmp <- write_tmp_doc(paste("See", paste(refs, collapse = ", "), "for details."), ".qmd")
+  on.exit(unlink(tmp))
+  expect_length(.cit_keys_file(tmp), 0L)
+  expect_length(.quarto_ref_types, 21L)
+})

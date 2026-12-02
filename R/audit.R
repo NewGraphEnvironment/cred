@@ -1605,10 +1605,15 @@ crd_aud_fmt_xlsx <- function(audit_file, out_file = NULL) {
   out
 }
 
+# A chapter's section and order come from its file name, `0100-habitat.Rmd`
+# or `0100-habitat.qmd` (any case of `qmd`, #73). Any other name keeps its whole
+# basename as the section, as before.
+.chapter_ext <- "[.](Rmd|[qQ][mM][dD])$"
+
 .section_name <- function(f) {
-  sub("^[0-9]+-(.+)\\.Rmd$", "\\1", basename(f))
+  sub(paste0("^[0-9]+-(.+)", .chapter_ext), "\\1", basename(f))
 }
 
 .chapter_order <- function(f) {
-  as.integer(sub("^([0-9]+)-.*\\.Rmd$", "\\1", basename(f)))
+  as.integer(sub(paste0("^([0-9]+)-.*", .chapter_ext), "\\1", basename(f)))
 }

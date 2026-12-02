@@ -41,10 +41,10 @@ The probe ran in the scratchpad and will be committed as `data-raw/`. It compare
 
 ## Phase 2: Batch 13b — Quarto documents (#73)
 
-- [ ] Tests first: in `.qmd`, `See @sec-habitat.` gives no row, and `As @fig-temp shows ... [@doe2021NoFile]` gives only the real key, with no `fig-temp` in its claim group; the same text in `.Rmd` keeps `sec-habitat` (rows unchanged); a real key like `figueroa2020Habitat` in `.qmd` is kept; `.chapter_order()` and `.section_name()` on `0100-habitat.qmd` give `100` and `habitat`, with no warning
-- [ ] Confirm the prefix list against the installed Quarto's crossref resources; record it in `research/citation-extraction.md`
-- [ ] Implement: a prefix skip in `.cit_ext_rmd()` keyed on the file extension, and `.chapter_order()` / `.section_name()` stripping any extension (`R/audit.R`)
-- [ ] An end-to-end `crd_aud_write(pattern = "[.]qmd$")` test on two toy `.qmd` chapters (order and rows)
+- [x] Tests first: in `.qmd`, `See @sec-habitat.` gives no row, and `As @fig-temp shows ... [@doe2021NoFile]` gives only the real key, with no `fig-temp` in its claim group; the same text in `.Rmd` keeps `sec-habitat` (rows unchanged); a real key like `figueroa2020Habitat` in `.qmd` is kept; `.chapter_order()` and `.section_name()` on `0100-habitat.qmd` give `100` and `habitat`, with no warning
+- [x] Confirm the prefix list against the installed Quarto's crossref resources; record it in `research/citation-extraction.md`
+- [x] Implement: a prefix skip in `.cit_ext_rmd()` keyed on the file extension, and `.chapter_order()` / `.section_name()` stripping any extension (`R/audit.R`)
+- [x] An end-to-end `crd_aud_write(pattern = "[.]qmd$")` test on two toy `.qmd` chapters (order and rows)
 
 ## Phase 3: Batch 14 — store connect doc (#74)
 

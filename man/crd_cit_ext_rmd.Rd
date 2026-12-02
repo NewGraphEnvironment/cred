@@ -7,7 +7,7 @@
 crd_cit_ext_rmd(rmd_file, min_key_chars = 8L)
 }
 \arguments{
-\item{rmd_file}{\code{character(1)} path to an \code{.Rmd} file.}
+\item{rmd_file}{\code{character(1)} path to an \code{.Rmd} or \code{.qmd} file.}
 
 \item{min_key_chars}{\code{integer(1)} minimum citation key length to keep.
 Shorter matches are likely false positives (e.g. stray \verb{@r}).
@@ -39,6 +39,10 @@ renders nothing there. As pandoc reads it, a comment runs from \verb{<!--} to th
 first \verb{-->} after it, across lines and blank lines, and an \verb{<!--} that never
 closes is text. The comment's text stays in the paragraph, so the paraphrase
 of a citation beside it is the sentence as written.
+
+In a Quarto document (\code{.qmd}), a key of the form \verb{@<type>-<label>} with one
+of Quarto's cross-reference types (\code{sec}, \code{fig}, \code{tbl}, \code{eq} and the rest)
+is a cross-reference, not a citation, and is not read. An \code{.Rmd} reads it.
 
 Each paragraph is split into sentences by the rules \code{\link[=crd_sent_ext_key]{crd_sent_ext_key()}}
 uses, and each (sentence, key) gives one row, so a key cited in two

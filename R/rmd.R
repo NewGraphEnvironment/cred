@@ -49,6 +49,10 @@ crd_chnk_strip <- function(lines) {
 #' closes is text. The comment's text stays in the paragraph, so the paraphrase
 #' of a citation beside it is the sentence as written.
 #'
+#' In a Quarto document (`.qmd`), a key of the form `@<type>-<label>` with one
+#' of Quarto's cross-reference types (`sec`, `fig`, `tbl`, `eq` and the rest)
+#' is a cross-reference, not a citation, and is not read. An `.Rmd` reads it.
+#'
 #' Each paragraph is split into sentences by the rules [crd_sent_ext_key()]
 #' uses, and each (sentence, key) gives one row, so a key cited in two
 #' sentences of one paragraph gets a row for each, checked on its own. Rows
@@ -57,7 +61,7 @@ crd_chnk_strip <- function(lines) {
 #' lower-case or with markup) gives the whole paragraph instead, the same text
 #' for every key it cites; two such sentences of one key are one row.
 #'
-#' @param rmd_file `character(1)` path to an `.Rmd` file.
+#' @param rmd_file `character(1)` path to an `.Rmd` or `.qmd` file.
 #' @param min_key_chars `integer(1)` minimum citation key length to keep.
 #'   Shorter matches are likely false positives (e.g. stray `@r`).
 #'   Default `8L`.
@@ -192,13 +196,26 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
     lines      = lines,
     paras      = .rmd_paragraphs(lines),
     comments   = .comment_spans(lines),
-    line_start = cumsum(c(1L, nchar(lines[-length(lines)]) + 1L))
+    line_start = cumsum(c(1L, nchar(lines[-length(lines)]) + 1L)),
+    qmd        = grepl("[.]qmd$", rmd_file, ignore.case = TRUE)
   )
 }
 
+# Quarto's cross-reference types, from valid_ref_types() in Quarto 1.4.553's
+# filters (main.lua): its theorem types, its crossref categories (floats and
+# callouts, and the proof), `eq` and `sec`. In a .qmd, `@<type>-<label>` is a
+# cross-reference, not a citation. Custom types (`crossref: custom`) are not
+# known here.
+.quarto_ref_types <- c(
+  "thm", "lem", "cor", "prp", "cnj", "def", "exm", "exr",
+  "fig", "tbl", "lst", "nte", "wrn", "cau", "tip", "imp", "prf", "rem", "sol",
+  "eq", "sec"
+)
+
 # The citation keys a paragraph cites, as the audit reads them, and where each
 # starts in the paragraph's text. A key inside an HTML comment is left out,
-# because pandoc renders nothing there.
+# because pandoc renders nothing there, and so is a Quarto cross-reference in
+# a .qmd.
 .para_keys <- function(p, rd, min_key_chars = 8L) {
   key_pat <- "@([A-Za-z][A-Za-z0-9_:./-]+)"
   m <- stringr::str_match_all(p$text, key_pat)[[1]]
@@ -207,6 +224,10 @@ crd_cit_ext_rmd <- function(rmd_file, min_key_chars = 8L) {
 
   keys <- gsub("[.,:;!?]+$", "", m[, 2L])
   keep <- nchar(keys) >= min_key_chars & !.in_comment(pos, p, rd)
+  if (isTRUE(rd$qmd)) {
+    xref <- paste0("^(", paste(.quarto_ref_types, collapse = "|"), ")-")
+    keep <- keep & !grepl(xref, keys)
+  }
   list(key = keys[keep], pos = pos[keep])
 }
 

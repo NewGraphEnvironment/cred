@@ -2327,3 +2327,36 @@ test_that("crd_aud_upd keeps the review of a rendered key beside a commented one
   expect_equal(res$verified, "yes")
   expect_equal(res$notes, "checked")
 })
+
+test_that("Quarto chapters order and name by their number, with no warning (#73)", {
+  expect_identical(
+    expect_no_warning(.chapter_order(c("0100-habitat.qmd", "0200-beaver.Rmd", "x/0050-intro.QMD"))),
+    c(100L, 200L, 50L)
+  )
+  expect_identical(.section_name(c("0100-habitat.qmd", "0200-beaver.Rmd", "0300-fry.rmd")),
+                   c("habitat", "beaver", "0300-fry.rmd"))
+})
+
+test_that("crd_aud_write audits Quarto chapters in order, without cross-reference rows (#73)", {
+  rmd_dir <- tempfile("qmd_")
+  dir.create(rmd_dir)
+  on.exit(unlink(rmd_dir, recursive = TRUE))
+  writeLines(c(
+    "# Beaver {#sec-beaver}",
+    "",
+    "As @fig-dams shows, beaver dams raise summer water tables [@jones2019BeaverEcology]."
+  ), file.path(rmd_dir, "0200-beaver.qmd"))
+  writeLines(c(
+    "# Habitat",
+    "",
+    "See @sec-beaver. Fry counts fell sharply in every surveyed reach [@smith2020SalmonHabitat]."
+  ), file.path(rmd_dir, "0100-habitat.qmd"))
+  out <- tempfile(fileext = ".csv")
+  on.exit(unlink(out), add = TRUE)
+  expect_no_warning(suppressMessages(
+    crd_aud_write(rmd_dir = rmd_dir, out_file = out, pattern = "^[0-9]{4}-.*\\.qmd$")
+  ))
+  res <- readr::read_csv(out, show_col_types = FALSE)
+  expect_equal(res$section, c("habitat", "beaver"))
+  expect_equal(res$citation_key, c("smith2020SalmonHabitat", "jones2019BeaverEcology"))
+})

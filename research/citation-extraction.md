@@ -69,6 +69,19 @@ argument, so a document with short keys lowers it.
 
 ## Quarto cross-references
 
-Quarto writes a cross-reference as `@<type>-<label>`. pandoc reads it as a `Cite`, and
-Quarto's own filter turns it into a cross-reference, so the skip is Quarto's rule, not
-pandoc's. See #73 below.
+Quarto writes a cross-reference as `@<type>-<label>` (`@sec-habitat`, `@fig-temp`). pandoc
+reads it as a `Cite`, and Quarto's own filter turns it into a cross-reference, so the skip
+is Quarto's rule, not pandoc's. In a `.qmd` (any case), the audit skips a key that starts
+with one of Quarto's types and a `-`; an `.Rmd` keeps every key, so a real citation key
+that starts that way is still read there, and an `.Rmd` audit's rows do not change.
+
+The types are Quarto 1.4.553's `valid_ref_types()` (its `share/filters/main.lua`): the
+theorem types `thm`, `lem`, `cor`, `prp`, `cnj`, `def`, `exm`, `exr`; the crossref
+categories `fig`, `tbl`, `lst`, the callouts `nte`, `wrn`, `cau`, `tip`, `imp`, and `prf`,
+`rem`, `sol`; and `eq`, `sec`. Lists written from memory (the issue's, and this move's
+plan) carried `alg`, which 1.4.553 does not know, and missed `prf`. Custom types declared
+under `crossref: custom` are not skipped.
+
+A Quarto chapter is ordered and named by its number, `0100-habitat.qmd` as
+`0100-habitat.Rmd` is. A Quarto book ordered by `_quarto.yml` with unnumbered files
+(`index.qmd`, `intro.qmd`) is not: its chapters get no order.

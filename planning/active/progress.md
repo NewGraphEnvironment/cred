@@ -14,3 +14,11 @@
   `crd_aud_upd()` review test; `data-raw/citation_compare-pandoc.R` (0 disagreements on five
   reports); `research/citation-extraction.md`. Plan review folded in (`review-plan.md`).
 - Next: Phase 2, Quarto
+
+## Phase 2, 2026-12-02
+
+- Completed: Quarto cross-reference skip in `.qmd` (any case) from Quarto 1.4.553's
+  `valid_ref_types()`, 21 types (the plan's list had `alg` and lacked `prf`; measured list
+  used); `.chapter_order()` / `.section_name()` read `.qmd`; tests in test-rmd.R and an
+  end-to-end `crd_aud_write()` on two `.qmd` chapters; mutation: 9 failures without the fixes.
+- Next: Phase 3, store connect doc
