@@ -42,7 +42,7 @@ counts them): run `/backlog-sweep` again, the backlog is not finished.
 | - [x] 4 | #61 | 9, 10: docs, pre-commit hook (4 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/75 | B | 2, 3, 5 | sonnet |
 | - [x] 5 | #67 | 11, 12: sentence rows, grouped review (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/70 | C | — | fable then opus |
 | - [x] 6 | #76 | 12: grouped review (2 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/79 | A | — | fable then opus |
-| - [ ] 7 | #77 | 13, 14: citation extraction, store connect doc (3 issues) | open | B | 6 | opus |
+| - [x] 7 | #77 | 13, 14: citation extraction, store connect doc (3 issues) | done: https://github.com/NewGraphEnvironment/cred/pull/80 | B | 6 | opus |
 
 Tracks are separate efforts, not moves: none in this repo.
 
@@ -193,7 +193,7 @@ results and the reviewer's unsaved edits, re-applied by row identity rather than
 
 ### 13. Citation extraction
 
-- [ ] Carried by move 7, #77
+- [x] Carried by move 7, #77 (merged in https://github.com/NewGraphEnvironment/cred/pull/80)
 
 **Touches:** `R/rmd.R`, `R/sentence.R`, `R/audit.R`, `tests/testthat/test-rmd.R`, `tests/testthat/test-sentence.R`, `README.Rmd`, `vignettes/citation-audit.Rmd`, a new `research/citation-extraction.md`
 
@@ -201,7 +201,7 @@ results and the reviewer's unsaved edits, re-applied by row identity rather than
 
 ### 14. Store connect doc
 
-- [ ] Carried by move 7, #77
+- [x] Carried by move 7, #77 (merged in https://github.com/NewGraphEnvironment/cred/pull/80)
 
 **Touches:** `R/store.R`, `man/crd_store_connect.Rd`
 
