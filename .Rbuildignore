@@ -17,3 +17,5 @@
 ^research$
 ^data-raw$
 ^dev$
+^\.pre-commit-config\.yaml$
+^\.gitleaks\.toml$
